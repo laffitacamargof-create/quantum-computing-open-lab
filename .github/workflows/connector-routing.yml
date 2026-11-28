@@ -24,7 +24,7 @@ jobs:
   routing:
     name: Connector routing (desktop + mobile)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,6 +40,8 @@ jobs:
         env:
           CI_RESULTS_DIR: ci-results
         run: node tests/browser/connector-routing.cjs
+      - name: All four quantum tools — CPU API, Founder, invalid and multi-connector
+        run: node tests/browser/connector-routing-all-tools.cjs
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
