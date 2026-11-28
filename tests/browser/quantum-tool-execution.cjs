@@ -106,6 +106,7 @@ async function waitForPyCall(frame,iframeId){
     // even when no Founder URL is configured.
     await openModule(page,MODULES[2]);
     const puzzle=await findFrame(page,MODULES[2].file);
+    const puzzleExecFramePromise=page.waitForEvent('framenavigated',f=>f.parentFrame()===puzzle&&f.url().startsWith('about:srcdoc'),{timeout:15000});
     const puzzleSetup=await puzzle.evaluate(()=>{
       const resolved=resolvePuzzleServerUrl('');
       const app={
@@ -114,11 +115,11 @@ async function waitForPyCall(frame,iframeId){
         html_code:'<!doctype html><html><head><meta charset="utf-8"></head><body><button id="run" onclick="window.pyCall(\'ping\').then(v=>document.body.dataset.result=String(v)).catch(e=>document.body.dataset.error=e.message)">Run</button></body></html>',
         server_url:'',nexusSlot:'cpu',nexusModule:'quantum-puzzle'
       };
+      document.getElementById('execAppModal')?.classList.add('open');
       executeWithStudio(app);
       return {resolved};
     });
-    const puzzleExecFrame=puzzle.childFrames().find(f=>f.url().startsWith('about:srcdoc'));
-    if(!puzzleExecFrame)throw new Error('Puzzle execution srcdoc frame missing');
+    const puzzleExecFrame=await puzzleExecFramePromise;
     await puzzleExecFrame.waitForFunction(()=>typeof window.pyCall==='function',{timeout:12000});
     await puzzleExecFrame.locator('#run').click();
     await puzzleExecFrame.waitForFunction(()=>!!(document.body.dataset.result||document.body.dataset.error),{timeout:15000});
