@@ -69,7 +69,11 @@ async function waitForPyCall(frame,iframeId){
     const ids=await page.evaluate(async()=>{
       const NC=window.QuOLabNexusConnectors,out={};
       for(const [key,tool] of [['a','open_lab'],['b','notebook'],['c','apps'],['d','app_studio']]){
-        const rec=await NC.Make.ext({name:'EXEC '+key.toUpperCase(),category:'classical',baseUrl:'https://'+key+'.test/v1',auth:'apikey',secret:'dummy-test-key',usage:'always',tools:[]});
+        // Regression: QPU is deliberately assigned first. CPU discovery must inspect
+        // the CPU slot, not whichever external connector happens to sort first.
+        const qpu=await NC.Make.ext({name:'EXEC '+key.toUpperCase()+' QPU',category:'quantum',baseUrl:'https://qpu-'+key+'.test/v1',auth:'apikey',secret:'dummy-qpu-key',usage:'always',tools:[]});
+        NC.Store.upsert(qpu);NC.Assignments.bind(qpu.id,tool,'qpu');out[key+'_qpu']=qpu.id;
+        const rec=await NC.Make.ext({name:'EXEC '+key.toUpperCase()+' CPU',category:'classical',baseUrl:'https://'+key+'.test/v1',auth:'apikey',secret:'dummy-test-key',usage:'always',tools:[]});
         NC.Store.upsert(rec);NC.Assignments.bind(rec.id,tool,'cpu');out[key]=rec.id;
       }
       return out;
@@ -80,7 +84,6 @@ async function waitForPyCall(frame,iframeId){
     await openModule(page,MODULES[0]);
     const open=await findFrame(page,MODULES[0].file);
     report.open_lab=await open.evaluate(async()=>{
-      engineURL='https://nexus-connectors.invalid';engineOK=true;
       document.getElementById('code-ta').value='from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)';
       await runServerCode();
       return {output:document.getElementById('out-body').innerText,engineURL,engineOK};
@@ -91,7 +94,6 @@ async function waitForPyCall(frame,iframeId){
     await openModule(page,MODULES[1]);
     const notebook=await findFrame(page,MODULES[1].file);
     report.notebook=await notebook.evaluate(async()=>{
-      engineURL='https://nexus-connectors.invalid';engineOK=true;
       if(!cells.length)addCellAt(-1,'circuit');
       const cell=cells[0];cell.type='circuit';
       cell.hiddenCode='from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)\nprint("NOTEBOOK_CPU_OK")';
