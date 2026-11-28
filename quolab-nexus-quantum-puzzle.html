@@ -777,6 +777,14 @@ function resolvePuzzleServerUrl(appUrl) {
             if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return normalized;
         } catch (_) { /* Try the next configured source. */ }
     }
+    // An assigned Nexus CPU connector is itself a usable route. The virtual
+    // URL is only a transport marker; the parent shell resolves the connector.
+    // This keeps Quantum Puzzle independent of a separately configured Founder URL.
+    const nc = window.QuOLabNexusConnectors;
+    const assigned = nc && nc.Policy && nc.Policy.pick('ext', 'apps');
+    if (assigned && assigned.ext && assigned.ext.category === 'classical') {
+        return 'https://nexus-connectors.invalid';
+    }
     return '';
 }
 
@@ -1327,7 +1335,7 @@ async function _runPythonRemote(code, serverUrl, nexusRoute) {
         throw new Error('La URL del servidor CPU debe usar HTTP o HTTPS.');
     }
 
-    const isHF = base.includes('hf.space') || base.includes('huggingface');
+    const isHF = base.includes('hf.space') || base.includes('huggingface') || base.includes('nexus-connectors.invalid');
 
     // Execute directly against the same endpoint used by Quantum App Studio.
     // Do not gate POST /run/predict behind a separate /health probe: on Docker
