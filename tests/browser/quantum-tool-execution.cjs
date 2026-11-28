@@ -110,7 +110,7 @@ async function waitForPyCall(frame,iframeId){
       const resolved=resolvePuzzleServerUrl('');
       const app={
         id:'ci-puzzle-execution',name:'CPU route test',
-        python_code:'def ping():\\n    return "PUZZLE_CPU_OK"',
+        python_code:'def ping():\n    return "PUZZLE_CPU_OK"',
         html_code:'<!doctype html><html><head><meta charset="utf-8"></head><body><button id="run" onclick="window.pyCall(\'ping\').then(v=>document.body.dataset.result=String(v)).catch(e=>document.body.dataset.error=e.message)">Run</button></body></html>',
         server_url:'',nexusSlot:'cpu',nexusModule:'quantum-puzzle'
       };
