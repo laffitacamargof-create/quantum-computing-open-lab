@@ -99,6 +99,7 @@ async function apiCall(page,m,options) {
     // With no connector assigned, each module must use the configured Founder CPU service.
     for(const m of MODULES){
       await page.evaluate(({id,tool})=>window.QuOLabNexusConnectors.Assignments.unbind(id,tool),{id:ids[m.tool==='open_lab'?'a':m.tool==='notebook'?'b':m.tool==='apps'?'c':'d'],tool:m.tool});
+      await openModule(page,m);
       const r=await apiCall(page,m,{method:'POST',path:'/route-probe',body:{tool:m.tool}});
       const marker=(()=>{try{return JSON.parse(r.text||'{}').marker||null}catch(_){return null}})();
       report.founder[m.tool]={source:r.source||null,marker,error:r.error||null};
@@ -113,6 +114,7 @@ async function apiCall(page,m,options) {
     for(const m of MODULES){
       await page.evaluate(({id,tool})=>window.QuOLabNexusConnectors.Assignments.bind(id,tool,'cpu'),{id:bad,tool:m.tool});
       const before=hits.bad;
+      await openModule(page,m);
       const r=await apiCall(page,m,{method:'POST',path:'/route-probe',body:{tool:m.tool}});
       report.failure[m.tool]={failed:!r.ok,error:r.error||null,badEndpointHits:hits.bad-before};
       if(r.ok || hits.bad-before!==1 || !/failed|reach|network|route|connector/i.test(r.error||'')) report.status='failed';
@@ -128,6 +130,7 @@ async function apiCall(page,m,options) {
       NC.Assignments.bind(badRec.id,'apps','cpu'); NC.Assignments.bind(goodRec.id,'apps','cpu');
       return {bad:badRec.id,good:goodRec.id};
     });
+    await openModule(page,puzzle);
     const beforeBad=hits.bad,beforeC=hits.c;
     const multi=await apiCall(page,puzzle,{method:'GET',path:'/route-probe'});
     report.puzzleMulti={ok:multi.ok,source:multi.source||null,connector:multi.connector===puzzleIds.good?'good':multi.connector||null,badHits:hits.bad-beforeBad,goodHits:hits.c-beforeC,error:multi.error||null};
