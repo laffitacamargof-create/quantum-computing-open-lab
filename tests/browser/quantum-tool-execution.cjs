@@ -79,8 +79,8 @@ async function waitForPyCall(frame,iframeId){
     // Quantum Open Lab: invoke the same runServerCode function wired to its RUN button.
     await openModule(page,MODULES[0]);
     const open=await findFrame(page,MODULES[0].file);
+    await open.waitForFunction(()=>engineURL==='https://nexus-connectors.invalid'&&engineOK===true,{timeout:12000});
     report.open_lab=await open.evaluate(async()=>{
-      engineURL='https://nexus-connectors.invalid';engineOK=true;
       document.getElementById('code-ta').value='from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)';
       await runServerCode();
       return {output:document.getElementById('out-body').innerText,engineURL,engineOK};
@@ -90,8 +90,8 @@ async function waitForPyCall(frame,iframeId){
     // Quantum Notebook: run an actual circuit cell, not a direct broker probe.
     await openModule(page,MODULES[1]);
     const notebook=await findFrame(page,MODULES[1].file);
+    await notebook.waitForFunction(()=>engineURL==='https://nexus-connectors.invalid'&&engineOK===true,{timeout:15000});
     report.notebook=await notebook.evaluate(async()=>{
-      engineURL='https://nexus-connectors.invalid';engineOK=true;
       if(!cells.length)addCellAt(-1,'circuit');
       const cell=cells[0];cell.type='circuit';
       cell.hiddenCode='from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)\nprint("NOTEBOOK_CPU_OK")';
