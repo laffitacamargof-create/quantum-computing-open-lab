@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.NEXUS_MODULE_BUILD='20261127-connector-routing-per-tool-1';
+window.NEXUS_MODULE_BUILD='20261128-cpu-slot-resolution-1';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -781,8 +781,10 @@ function resolvePuzzleServerUrl(appUrl) {
     // URL is only a transport marker; the parent shell resolves the connector.
     // This keeps Quantum Puzzle independent of a separately configured Founder URL.
     const nc = window.QuOLabNexusConnectors;
-    const assigned = nc && nc.Policy && nc.Policy.pick('ext', 'apps');
-    if (assigned && assigned.ext && assigned.ext.category === 'classical') {
+    const assigned = nc && nc.Assignments && nc.Assignments.resolve('apps', 'cpu').find(r =>
+        r && r.kind === 'ext' && r.ext && r.ext.category === 'classical' && r.usage !== 'off' &&
+        (!nc.Policy || nc.Policy.allowed(r, 'apps')));
+    if (assigned) {
         return 'https://nexus-connectors.invalid';
     }
     return '';
