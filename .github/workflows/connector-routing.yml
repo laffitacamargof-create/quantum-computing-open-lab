@@ -24,7 +24,7 @@ jobs:
   routing:
     name: Connector routing (desktop + mobile)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,6 +41,24 @@ jobs:
           CI_RESULTS_DIR: ci-results
         run: node tests/browser/connector-routing.cjs
       - name: All four quantum tools — CPU API, Founder, invalid and multi-connector
+        run: node tests/browser/connector-routing-all-tools.cjs
+      - name: Wait for GitHub Pages deployment
+        if: github.event_name == 'push'
+        env:
+          BASE_URL: https://laffitacamargof-create.github.io/quantum-computing-open-lab/
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS "$BASE_URL" -o /dev/null; then
+              echo "GitHub Pages is responding."
+              break
+            fi
+            sleep 5
+          done
+          curl -fsS "$BASE_URL" -o /dev/null
+      - name: Test all four quantum tools against deployed GitHub Pages
+        if: github.event_name == 'push'
+        env:
+          BASE_URL: https://laffitacamargof-create.github.io/quantum-computing-open-lab/
         run: node tests/browser/connector-routing-all-tools.cjs
       - name: Upload results
         if: always()
