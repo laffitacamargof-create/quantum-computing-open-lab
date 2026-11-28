@@ -106,33 +106,23 @@ async function waitForPyCall(frame,iframeId){
     // even when no Founder URL is configured.
     await openModule(page,MODULES[2]);
     const puzzle=await findFrame(page,MODULES[2].file);
-    report.puzzle=await puzzle.evaluate(async()=>{
+    const puzzleSetup=await puzzle.evaluate(()=>{
       const resolved=resolvePuzzleServerUrl('');
       const app={
         id:'ci-puzzle-execution',name:'CPU route test',
-        python_code:'def ping():\n    return "PUZZLE_CPU_OK"',
-        html_code:'<!doctype html><html><head><meta charset="utf-8"></head><body><button id="run" onclick="window.pyCall(\'ping\').then(v=>document.body.dataset.result=String(v)).catch(e=>document.body.dataset.error=e.message)">Run</button></body></html>',
+        python_code:'def ping():\\n    return "PUZZLE_CPU_OK"',
+        html_code:'<!doctype html><html><head><meta charset="utf-8"></head><body><button id="run" onclick="window.pyCall(\\'ping\\').then(v=>document.body.dataset.result=String(v)).catch(e=>document.body.dataset.error=e.message)">Run</button></body></html>',
         server_url:'',nexusSlot:'cpu',nexusModule:'quantum-puzzle'
       };
       executeWithStudio(app);
-      await new Promise((resolve,reject)=>{
-        const iframe=document.getElementById('execIframe'),start=Date.now();
-        const timer=setInterval(()=>{
-          try{if(iframe?.contentWindow&&typeof iframe.contentWindow.pyCall==='function'){clearInterval(timer);resolve();return;}}catch(_){}
-          if(Date.now()-start>12000){clearInterval(timer);reject(new Error('Puzzle execution iframe did not expose pyCall'));}
-        },50);
-      });
-      const iframe=document.getElementById('execIframe');
-      iframe.contentDocument.getElementById('run').click();
-      await new Promise((resolve,reject)=>{
-        const start=Date.now(),timer=setInterval(()=>{
-          const body=iframe.contentDocument?.body;
-          if(body?.dataset.result||body?.dataset.error){clearInterval(timer);resolve();}
-          else if(Date.now()-start>15000){clearInterval(timer);reject(new Error('Puzzle CPU call timed out'));}
-        },50);
-      });
-      return {resolved,result:iframe.contentDocument.body.dataset.result||'',error:iframe.contentDocument.body.dataset.error||''};
+      return {resolved};
     });
+    const puzzleExecFrame=puzzle.childFrames().find(f=>f.url().startsWith('about:srcdoc'));
+    if(!puzzleExecFrame)throw new Error('Puzzle execution srcdoc frame missing');
+    await puzzleExecFrame.waitForFunction(()=>typeof window.pyCall==='function',{timeout:12000});
+    await puzzleExecFrame.locator('#run').click();
+    await puzzleExecFrame.waitForFunction(()=>!!(document.body.dataset.result||document.body.dataset.error),{timeout:15000});
+    report.puzzle={resolved:puzzleSetup.resolved,...await puzzleExecFrame.evaluate(()=>({result:document.body.dataset.result||'',error:document.body.dataset.error||''}))};
     if(report.puzzle.resolved!==VIRTUAL||report.puzzle.result!=='EXECUTED_C'||report.puzzle.error)report.status='failed';
 
     // Quantum App Studio: open a new app, preview it, and invoke its Python bridge.
