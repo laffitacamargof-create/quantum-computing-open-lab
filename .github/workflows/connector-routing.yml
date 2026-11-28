@@ -24,7 +24,7 @@ jobs:
   routing:
     name: Connector routing (desktop + mobile)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,6 +42,8 @@ jobs:
         run: node tests/browser/connector-routing.cjs
       - name: All four quantum tools — CPU API, Founder, invalid and multi-connector
         run: node tests/browser/connector-routing-all-tools.cjs
+      - name: Actual CPU execution through all four tool UIs
+        run: node tests/browser/quantum-tool-execution.cjs
       - name: Wait for GitHub Pages deployment
         if: github.event_name == 'push'
         env:
@@ -60,6 +62,11 @@ jobs:
         env:
           BASE_URL: https://laffitacamargof-create.github.io/quantum-computing-open-lab/
         run: node tests/browser/connector-routing-all-tools.cjs
+      - name: Actual CPU execution through all four deployed tool UIs
+        if: github.event_name == 'push'
+        env:
+          BASE_URL: https://laffitacamargof-create.github.io/quantum-computing-open-lab/
+        run: node tests/browser/quantum-tool-execution.cjs
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
