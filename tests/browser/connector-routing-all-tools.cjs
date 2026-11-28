@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 
-const BASE = 'http://127.0.0.1:4173/';
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
 const FOUNDER = 'https://founder.test';
 const MODULES = [
   { title:'QUANTUM OPEN LAB', screen:'architect', file:'quolab-nexus-architect.html', tool:'open_lab', module:'architect', id:'open_lab' },
@@ -58,7 +58,7 @@ async function apiCall(page,m,options) {
 }
 
 (async()=>{
-  const server=spawn('python3',['-m','http.server','4173','--bind','127.0.0.1'],{stdio:'ignore'});
+  const server=process.env.BASE_URL ? null : spawn('python3',['-m','http.server','4173','--bind','127.0.0.1'],{stdio:'ignore'});
   let browser;
   try {
     await waitForServer();
@@ -150,5 +150,5 @@ async function apiCall(page,m,options) {
     await context.close();
     if(report.status!=='passed') process.exitCode=1;
   } catch(e){console.error(e);process.exitCode=1;}
-  finally {if(browser) await browser.close();server.kill('SIGTERM');}
+  finally {if(browser) await browser.close();if(server) server.kill('SIGTERM');}
 })();
