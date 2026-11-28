@@ -126,6 +126,8 @@ async function waitForPyCall(frame,iframeId){
     report.puzzle={resolved:puzzleSetup.resolved,...await puzzleExecFrame.evaluate(()=>({result:document.body.dataset.result||'',error:document.body.dataset.error||''}))};
     if(report.puzzle.resolved!==VIRTUAL||report.puzzle.result!=='EXECUTED_C'||report.puzzle.error)report.status='failed';
 
+    // Close the Puzzle runner overlay before opening the nested App Studio modal.
+    await puzzle.evaluate(()=>document.getElementById('execAppModal')?.classList.remove('open'));
     // Quantum App Studio: open a new app, preview it, and invoke its Python bridge.
     await puzzle.evaluate(()=>openQuantumAppStudio());
     const studio=page.frames().find(f=>f.url().includes('quolab-nexus-app-studio.html'));
