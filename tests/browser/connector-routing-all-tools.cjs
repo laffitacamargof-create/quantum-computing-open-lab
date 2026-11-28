@@ -1,5 +1,5 @@
 'use strict';
-/* End-to-end CPU connector routing for all four Quantum tools.
+/* Live/local end-to-end CPU connector routing for all four Quantum tools.
    Uses disposable *.test endpoints intercepted by Playwright; never calls real providers or uses real keys. */
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
