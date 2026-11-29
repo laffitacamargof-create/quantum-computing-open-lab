@@ -1,10 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-const invalidConsoleErrors = [];
-
 test.beforeEach(async ({ page }) => {
-  invalidConsoleErrors.length = 0;
-  page.on('pageerror', error => invalidConsoleErrors.push(error.message));
   // Exercise the native textarea path deterministically, including on desktop.
   await page.route('https://esm.sh/**', route => route.abort());
   await page.goto('http://127.0.0.1:4173/?nexus-test=1');
@@ -45,6 +41,8 @@ test('bot nexus-buttons blocks render safe clickable buttons', async ({ page }) 
 });
 
 test('invalid JSON and disallowed actions are ignored without JavaScript errors', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
   await page.evaluate(() => {
     window.QuOLabNexus._testAddAIMsg('Invalid:\n\`\`\`nexus-buttons\n[{"label":"Broken"}\n\`\`\`', 'bot');
     window.QuOLabNexus._testAddAIMsg(
@@ -55,5 +53,5 @@ test('invalid JSON and disallowed actions are ignored without JavaScript errors'
     );
   });
   await expect(page.locator('#ai-messages .ai-action-button')).toHaveCount(0);
-  expect(invalidConsoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
 });
