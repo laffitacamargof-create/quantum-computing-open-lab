@@ -3287,7 +3287,7 @@ When useful, you may append one fenced code block labeled nexus-buttons containi
   function addAIMsg(text, role) {
     let buttonSpecs = [];
     if (role === 'bot') {
-      const block = String(text == null ? '' : text).match(/```nexus-buttons\\s*([\\s\\S]*?)```/i);
+      const block = String(text == null ? '' : text).match(/```nexus-buttons\s*([\s\S]*?)```/i);
       if (block) {
         text = String(text).replace(block[0], '').trim();
         try { const parsed = JSON.parse(block[1]); if (Array.isArray(parsed)) buttonSpecs = parsed.slice(0, 6); } catch (error) { buttonSpecs = []; }
@@ -3313,7 +3313,7 @@ When useful, you may append one fenced code block labeled nexus-buttons containi
       actions.className = 'ai-action-buttons';
       buttonSpecs.forEach(spec => {
         if (!spec || typeof spec !== 'object' || typeof spec.label !== 'string') return;
-        const label = spec.label.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').trim().slice(0, 40);
+        const label = spec.label.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
         if (!label) return;
         let activate = null;
         if (spec.action === 'prompt' && typeof spec.text === 'string' && spec.text.trim()) activate = () => sendAI(spec.text.trim());
