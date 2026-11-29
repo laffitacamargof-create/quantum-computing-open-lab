@@ -12,6 +12,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/?nexus-test=1');
   await page.waitForLoadState('load');
   await page.waitForTimeout(1200);
+  await page.locator('.hdr-right button.ai-btn').click();
   const diagnostics = await page.evaluate(() => ({
     readyState: document.readyState,
     href: location.href,
