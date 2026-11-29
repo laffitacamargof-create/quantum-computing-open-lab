@@ -3319,7 +3319,7 @@ CONTEXT (staged and size-limited): ${c}`;
         if (!label) return;
         let activate = null;
         if (spec.action === 'prompt' && typeof spec.text === 'string' && spec.text.trim()) activate = () => sendAI(spec.text.trim());
-        else if (spec.action === 'open' && allowedTools.has(spec.tool)) activate = () => nav(spec.tool);
+        else if (spec.action === 'open' && allowedTools.has(spec.tool)) activate = () => { void execAIAction({ type: 'nav', screen: spec.tool }); };
         if (!activate) return;
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'ai-action-button'; button.textContent = label;
@@ -3441,6 +3441,8 @@ CONTEXT (staged and size-limited): ${c}`;
       fallback.rows = 2;
       fallback.style.cssText = 'width:100%;min-height:42px;max-height:130px;resize:vertical;background:transparent;border:0;outline:0;color:var(--tx);font:inherit;padding:.35rem .45rem;';
       editorContainer.replaceChildren(fallback);
+      editorContainer.dataset.editorMode = 'fallback';
+      window.__NEXUS_EDITOR_MODE = 'fallback';
       const doc = {
         toString: () => fallback.value,
         get length() { return fallback.value.length; }
