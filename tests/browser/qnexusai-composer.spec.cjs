@@ -25,11 +25,11 @@ test('fallback composer hides the pseudo placeholder and tracks typed text', asy
 
 test('bot nexus-buttons blocks render safe clickable buttons', async ({ page }) => {
   await page.evaluate(() => window.QuOLabNexus._testAddAIMsg(
-    'Choose an action.\n\n\`\`\`nexus-buttons\n' +
+    'Choose an action.\n\n```nexus-buttons\n' +
     JSON.stringify([
       { label: 'Open Quantum Notebook', action: 'open', tool: 'architect-pro' },
       { label: 'Show connector status', action: 'prompt', text: 'Show connector routing status' }
-    ]) + '\n\`\`\`',
+    ]) + '\n```',
     'bot'
   ));
   const buttons = page.locator('#ai-messages .ai-action-button');
@@ -44,11 +44,11 @@ test('invalid JSON and disallowed actions are ignored without JavaScript errors'
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.evaluate(() => {
-    window.QuOLabNexus._testAddAIMsg('Invalid:\n\`\`\`nexus-buttons\n[{"label":"Broken"}\n\`\`\`', 'bot');
+    window.QuOLabNexus._testAddAIMsg('Invalid:\n```nexus-buttons\n[{"label":"Broken"}\n```', 'bot');
     window.QuOLabNexus._testAddAIMsg(
-      'Disallowed:\n\`\`\`nexus-buttons\n' +
+      'Disallowed:\n```nexus-buttons\n' +
       JSON.stringify([{ label: 'Run arbitrary code', action: 'open', tool: 'evil-tool' }]) +
-      '\n\`\`\`',
+      '\n```',
       'bot'
     );
   });
