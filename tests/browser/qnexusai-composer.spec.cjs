@@ -2,15 +2,29 @@ const { test, expect } = require('@playwright/test');
 
 test.beforeEach(async ({ page }) => {
   const pageErrors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  page.on('requestfailed', request => failedRequests.push(request.url() + ' :: ' + (request.failure()?.errorText || 'failed')));
   // Exercise the native textarea path deterministically, including on desktop.
   await page.route('https://esm.sh/**', route => route.abort());
   await page.goto('http://127.0.0.1:4173/?nexus-test=1');
-  await page.waitForFunction(() => document.readyState === 'complete');
-  await page.waitForFunction(() => window.__NEXUS_EDITOR_MODE === 'fallback');
-  await page.waitForFunction(() => document.querySelector('#ai-editor textarea.ai-editor-fallback'));
-  const diagnostics = await page.evaluate(() => ({ globalType: typeof window.QuOLabNexus, hookType: typeof window.QuOLabNexus?._testAddAIMsg, editorMode: window.__NEXUS_EDITOR_MODE }));
-  if (diagnostics.hookType !== 'function') throw new Error('QNexusAi test hook unavailable: ' + JSON.stringify(diagnostics) + '; page errors: ' + pageErrors.join(' | '));
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(1200);
+  const diagnostics = await page.evaluate(() => ({
+    readyState: document.readyState,
+    href: location.href,
+    editorMode: window.__NEXUS_EDITOR_MODE ?? null,
+    globalType: typeof window.QuOLabNexus,
+    hookType: typeof window.QuOLabNexus?._testAddAIMsg,
+    editorExists: !!document.querySelector('#ai-editor'),
+    fallbackExists: !!document.querySelector('#ai-editor textarea.ai-editor-fallback'),
+    bodyText: document.body.innerText.slice(0, 300)
+  }));
+  if (diagnostics.editorMode !== 'fallback' || !diagnostics.fallbackExists || diagnostics.hookType !== 'function') {
+    throw new Error('QNexusAi browser boot diagnostics: ' + JSON.stringify({ diagnostics, pageErrors, consoleErrors, failedRequests }));
+  }
 });
 
 test('fallback composer hides the pseudo placeholder and tracks typed text', async ({ page }) => {
