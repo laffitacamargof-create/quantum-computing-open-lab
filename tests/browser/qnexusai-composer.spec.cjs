@@ -1,0 +1,59 @@
+const { test, expect } = require('@playwright/test');
+
+const invalidConsoleErrors = [];
+
+test.beforeEach(async ({ page }) => {
+  invalidConsoleErrors.length = 0;
+  page.on('pageerror', error => invalidConsoleErrors.push(error.message));
+  // Exercise the native textarea path deterministically, including on desktop.
+  await page.route('https://esm.sh/**', route => route.abort());
+  await page.goto('http://127.0.0.1:4173/?nexus-test=1');
+  await page.waitForFunction(() => window.QuOLabNexus && window.QuOLabNexus._testAddAIMsg);
+  await page.waitForFunction(() => document.querySelector('#ai-editor textarea.ai-editor-fallback'));
+});
+
+test('fallback composer hides the pseudo placeholder and tracks typed text', async ({ page }) => {
+  const editor = page.locator('#ai-editor');
+  const textarea = editor.locator('textarea');
+  await expect(editor).toHaveAttribute('data-editor-mode', 'fallback');
+  await expect(textarea).toHaveAttribute('placeholder', 'Chat with QNexusAi…');
+  await expect(textarea).toHaveAttribute('aria-label', 'Chat with QNexusAi');
+  expect(await editor.evaluate(el => getComputedStyle(el, '::before').display)).toBe('none');
+  await expect(editor).toHaveClass(/empty/);
+
+  await textarea.fill('No ghost text');
+  await expect(editor).not.toHaveClass(/empty/);
+  expect(await editor.evaluate(el => getComputedStyle(el, '::before').display)).toBe('none');
+  await expect(textarea).toHaveValue('No ghost text');
+});
+
+test('bot nexus-buttons blocks render safe clickable buttons', async ({ page }) => {
+  await page.evaluate(() => window.QuOLabNexus._testAddAIMsg(
+    'Choose an action.\n\n\`\`\`nexus-buttons\n' +
+    JSON.stringify([
+      { label: 'Open Quantum Notebook', action: 'open', tool: 'architect-pro' },
+      { label: 'Show connector status', action: 'prompt', text: 'Show connector routing status' }
+    ]) + '\n\`\`\`',
+    'bot'
+  ));
+  const buttons = page.locator('#ai-messages .ai-action-button');
+  await expect(buttons).toHaveCount(2);
+  await expect(buttons.nth(0)).toHaveText('Open Quantum Notebook');
+  await expect(buttons.nth(1)).toHaveText('Show connector status');
+  await buttons.nth(0).click();
+  await expect(page.locator('#screen-architect-pro')).toHaveClass(/active/);
+});
+
+test('invalid JSON and disallowed actions are ignored without JavaScript errors', async ({ page }) => {
+  await page.evaluate(() => {
+    window.QuOLabNexus._testAddAIMsg('Invalid:\n\`\`\`nexus-buttons\n[{"label":"Broken"}\n\`\`\`', 'bot');
+    window.QuOLabNexus._testAddAIMsg(
+      'Disallowed:\n\`\`\`nexus-buttons\n' +
+      JSON.stringify([{ label: 'Run arbitrary code', action: 'open', tool: 'evil-tool' }]) +
+      '\n\`\`\`',
+      'bot'
+    );
+  });
+  await expect(page.locator('#ai-messages .ai-action-button')).toHaveCount(0);
+  expect(invalidConsoleErrors).toEqual([]);
+});
