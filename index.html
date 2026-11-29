@@ -350,12 +350,18 @@ body::before{content:'';position:fixed;inset:0;
 #ai-panel-wrapper .ai-msg.bot::before{content:'✦';position:absolute;left:0;top:.05rem;width:1.55rem;height:1.55rem;border-radius:50%;display:grid;place-items:center;font-size:.8rem;color:#00ffdd;background:linear-gradient(135deg,#0a3a78,#0a6ad0);border:1px solid rgba(0,255,221,.35)}
 #ai-panel-wrapper .ai-msg.usr{align-self:flex-end;max-width:86%;padding:.6rem .95rem;background:rgba(0,136,255,.24);border:1px solid rgba(0,136,255,.4);border-radius:18px 18px 4px 18px}
 #ai-panel-wrapper .ai-msg .markdown-body pre{max-width:100%;overflow-x:auto}
+.ai-action-buttons{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:.85rem;max-width:100%}
+.ai-action-button{min-height:44px;padding:.62rem .9rem;border:1px solid rgba(0,200,255,.48);border-radius:10px;background:linear-gradient(135deg,rgba(0,88,180,.32),rgba(0,200,255,.12));color:var(--tx);font:600 .78rem var(--exo);text-align:left;cursor:pointer;transition:border-color .18s,background .18s,transform .18s;overflow-wrap:anywhere}
+.ai-action-button:hover,.ai-action-button:focus-visible{border-color:var(--cy);background:rgba(0,136,255,.28);outline:2px solid rgba(0,255,221,.35);outline-offset:2px}
+.ai-action-button:active{transform:translateY(1px)}
+@media(max-width:600px){.ai-action-buttons{display:grid;grid-template-columns:1fr}.ai-action-button{width:100%;font-size:.84rem}}
 #ai-panel-wrapper .ai-msg .markdown-body table{display:block;overflow-x:auto;max-width:100%}
 #ai-panel-wrapper .ai-loading{margin:0 .9rem .4rem 3.1rem;padding:.2rem 0;background:transparent;border:none}
 #ai-panel-wrapper .ai-input-row{margin:.35rem .7rem .2rem;padding:.3rem .3rem .3rem .75rem;border:1px solid rgba(0,136,255,.4);border-radius:26px;background:rgba(0,0,0,.35);align-items:flex-end;gap:.4rem;transition:border-color .15s}
 #ai-panel-wrapper .ai-input-row:focus-within{border-color:rgba(0,200,255,.75)}
 #ai-editor{flex:1;min-width:0;position:relative}
 #ai-editor.empty::before{content:attr(data-ph);position:absolute;left:.55rem;top:.42rem;color:var(--mu);font-size:.9rem;pointer-events:none;z-index:1}
+#ai-editor[data-editor-mode="fallback"]::before{display:none}
 #ai-editor .cm-editor{background:transparent!important;border:none!important;max-height:132px}
 #ai-editor .cm-scroller{max-height:132px;overflow:auto;font-family:var(--exo)}
 #ai-editor .cm-gutters{display:none!important}
@@ -2713,6 +2719,8 @@ Supported actions:
 \`\`\`
 Use module-specific manual instructions and live controls. Projects, Puzzle, nested App Studio, Nexus Connectors and Help are operated through visible UI. Never call private functions or bypass permissions. Preserve unrelated notebook cells. Save, run, export and publish are separate operations.
 
+When useful, you may append one fenced code block labeled nexus-buttons containing a JSON array of up to 6 user-clickable actions. Each item is {"label":"plain-text button label","action":"prompt","text":"message to send"} or {"label":"plain-text button label","action":"open","tool":"architect|architect-pro|quantum-puzzle|quantum-app-studio|nexus-connectors|projects"}. Use this format only for optional actions the user may want to click; never use it for automatic actions or to imply that anything has already been executed.
+
 CONTEXT (staged and size-limited): ${c}`;
   }
 
@@ -2968,12 +2976,13 @@ CONTEXT (staged and size-limited): ${c}`;
     const cells=ctx?.user_context?.module?.cells||ctx?.module?.cells||[];
     return Array.isArray(cells)&&cells.some(x=>String(x.output||x.result||'').trim()||(Array.isArray(x.outputs)&&x.outputs.some(v=>String(v||'').trim())));
   }
-  async function sendAI(){
-    if(aiTaskInProgress || !cmEditor)return;
-    const msg=cmEditor.state.doc.toString().trim();if(!msg)return;
+  async function sendAI(promptText){
+    const suppliedText = typeof promptText === 'string';
+    if(aiTaskInProgress || (!cmEditor && !suppliedText))return;
+    const msg=(suppliedText ? promptText : cmEditor.state.doc.toString()).trim();if(!msg)return;
     aiTaskInProgress=true;
     founderFallbackApprovedForCurrentTask = false;
-    cmEditor.dispatch({changes:{from:0,to:cmEditor.state.doc.length,insert:''}});
+    if (!suppliedText) cmEditor.dispatch({changes:{from:0,to:cmEditor.state.doc.length,insert:''}});
     addAIMsg(msg,'usr');document.getElementById('ai-loading').classList.add('show');
     let reply='';
     if(isAIAvailable()){
@@ -3278,6 +3287,14 @@ CONTEXT (staged and size-limited): ${c}`;
   }
 
   function addAIMsg(text, role) {
+    let buttonSpecs = [];
+    if (role === 'bot') {
+      const block = String(text == null ? '' : text).match(/```nexus-buttons\s*([\s\S]*?)```/i);
+      if (block) {
+        text = String(text).replace(block[0], '').trim();
+        try { const parsed = JSON.parse(block[1]); if (Array.isArray(parsed)) buttonSpecs = parsed.slice(0, 6); } catch (error) { buttonSpecs = []; }
+      }
+    }
     const msgs = document.getElementById('ai-messages');
     const d = document.createElement('div');
     d.className = 'ai-msg ' + role;
@@ -3292,6 +3309,25 @@ CONTEXT (staged and size-limited): ${c}`;
     contentDiv.innerHTML = renderChatMarkdown(text);
     if (!window.katex && /\$|\\\(|\\\[/.test(text)) window.addEventListener('load', () => { contentDiv.innerHTML = renderChatMarkdown(text); }, { once: true });
     d.appendChild(contentDiv);
+    if (role === 'bot' && buttonSpecs.length) {
+      const allowedTools = new Set(['architect','architect-pro','quantum-puzzle','quantum-app-studio','nexus-connectors','projects']);
+      const actions = document.createElement('div');
+      actions.className = 'ai-action-buttons';
+      buttonSpecs.forEach(spec => {
+        if (!spec || typeof spec !== 'object' || typeof spec.label !== 'string') return;
+        const label = spec.label.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 40);
+        if (!label) return;
+        let activate = null;
+        if (spec.action === 'prompt' && typeof spec.text === 'string' && spec.text.trim()) activate = () => sendAI(spec.text.trim());
+        else if (spec.action === 'open' && allowedTools.has(spec.tool)) activate = () => { void execAIAction({ type: 'nav', screen: spec.tool }); };
+        if (!activate) return;
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'ai-action-button'; button.textContent = label;
+        button.addEventListener('click', activate);
+        actions.appendChild(button);
+      });
+      if (actions.childElementCount) d.appendChild(actions);
+    }
     
     msgs.appendChild(d);
     msgs.scrollTop = msgs.scrollHeight;
@@ -3384,8 +3420,7 @@ CONTEXT (staged and size-limited): ${c}`;
     }
 
     const editorContainer = document.getElementById('ai-editor');
-    const aiEs = /^es(?:-|$)/i.test(navigator.language || '');
-    editorContainer.dataset.ph = aiEs ? 'Escribe a QNexusAi…' : 'Message QNexusAi…';
+    editorContainer.dataset.ph = 'Chat with QNexusAi…';
     editorContainer.classList.add('empty');
     if (EditorView && basicSetup && markdown) {
       cmEditor = new EditorView({
@@ -3400,11 +3435,14 @@ CONTEXT (staged and size-limited): ${c}`;
       // Small native editor fallback keeps the superagent composer usable offline.
       const fallback = document.createElement('textarea');
       fallback.className = 'ai-editor-fallback';
-      fallback.setAttribute('aria-label', aiEs ? 'Escribe a QNexusAi' : 'Message QNexusAi');
+      fallback.setAttribute('aria-label', 'Chat with QNexusAi');
       fallback.placeholder = editorContainer.dataset.ph;
+      fallback.addEventListener('input', () => editorContainer.classList.toggle('empty', fallback.value.length === 0));
       fallback.rows = 2;
       fallback.style.cssText = 'width:100%;min-height:42px;max-height:130px;resize:vertical;background:transparent;border:0;outline:0;color:var(--tx);font:inherit;padding:.35rem .45rem;';
       editorContainer.replaceChildren(fallback);
+      editorContainer.dataset.editorMode = 'fallback';
+      window.__NEXUS_EDITOR_MODE = 'fallback';
       const doc = {
         toString: () => fallback.value,
         get length() { return fallback.value.length; }
@@ -3516,6 +3554,7 @@ CONTEXT (staged and size-limited): ${c}`;
   return { 
     nav, toggleShare, share, shareScreen, addShortcut, aiOpt, openAuth, closeAuth, doLogin, doRegister, doFounder, doLogout,
     toggleAI, toggleAIMinimized, toggleAIMax, sendAI, notify, init, getUser:()=>curUser,
+    _testAddAIMsg: new URLSearchParams(location.search).has('nexus-test') ? addAIMsg : undefined,
     _refreshUI: refreshUIFromConfig,
     _broadcastConfig: broadcastConfigToModules
   };
