@@ -2719,7 +2719,9 @@ Supported actions:
 \`\`\`
 Use module-specific manual instructions and live controls. Projects, Puzzle, nested App Studio, Nexus Connectors and Help are operated through visible UI. Never call private functions or bypass permissions. Preserve unrelated notebook cells. Save, run, export and publish are separate operations.
 
-When useful, you may append one fenced code block labeled nexus-buttons containing a JSON array of up to 6 user-clickable actions. Each item is {"label":"plain-text button label","action":"prompt","text":"message to send"} or {"label":"plain-text button label","action":"open","tool":"architect|architect-pro|quantum-puzzle|quantum-app-studio|nexus-connectors|projects"}. Use this format only for optional actions the user may want to click; never use it for automatic actions or to imply that anything has already been executed.\n\nCONTEXT (staged and size-limited): ${c}`;
+When useful, you may append one fenced code block labeled nexus-buttons containing a JSON array of up to 6 user-clickable actions. Each item is {"label":"plain-text button label","action":"prompt","text":"message to send"} or {"label":"plain-text button label","action":"open","tool":"architect|architect-pro|quantum-puzzle|quantum-app-studio|nexus-connectors|projects"}. Use this format only for optional actions the user may want to click; never use it for automatic actions or to imply that anything has already been executed.
+
+CONTEXT (staged and size-limited): ${c}`;
   }
 
   function extractActions(text) {
