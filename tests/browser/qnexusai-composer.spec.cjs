@@ -1,10 +1,16 @@
 const { test, expect } = require('@playwright/test');
 
 test.beforeEach(async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
   // Exercise the native textarea path deterministically, including on desktop.
   await page.route('https://esm.sh/**', route => route.abort());
   await page.goto('http://127.0.0.1:4173/?nexus-test=1');
-  await page.waitForFunction(() => window.QuOLabNexus && window.QuOLabNexus._testAddAIMsg);
+  await page.waitForFunction(() => document.readyState === 'complete');
+  await page.waitForFunction(() => window.__NEXUS_EDITOR_MODE === 'fallback');
+  await page.waitForFunction(() => window.QuOLabNexus !== undefined);
+  const hook = await page.evaluate(() => typeof window.QuOLabNexus._testAddAIMsg);
+  if (hook !== 'function') throw new Error('QNexusAi test hook unavailable; page errors: ' + pageErrors.join(' | '));
   await page.waitForFunction(() => document.querySelector('#ai-editor textarea.ai-editor-fallback'));
 });
 
