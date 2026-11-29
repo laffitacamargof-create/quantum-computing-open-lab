@@ -69,7 +69,11 @@ async function waitForPyCall(frame,iframeId){
     const ids=await page.evaluate(async()=>{
       const NC=window.QuOLabNexusConnectors,out={};
       for(const [key,tool] of [['a','open_lab'],['b','notebook'],['c','apps'],['d','app_studio']]){
-        const rec=await NC.Make.ext({name:'EXEC '+key.toUpperCase(),category:'classical',baseUrl:'https://'+key+'.test/v1',auth:'apikey',secret:'dummy-test-key',usage:'always',tools:[]});
+        // Regression: QPU is deliberately assigned first. CPU discovery must inspect
+        // the CPU slot, not whichever external connector happens to sort first.
+        const qpu=await NC.Make.ext({name:'EXEC '+key.toUpperCase()+' QPU',category:'quantum',baseUrl:'https://qpu-'+key+'.test/v1',auth:'apikey',secret:'dummy-qpu-key',usage:'always',tools:[]});
+        NC.Store.upsert(qpu);NC.Assignments.bind(qpu.id,tool,'qpu');out[key+'_qpu']=qpu.id;
+        const rec=await NC.Make.ext({name:'EXEC '+key.toUpperCase()+' CPU',category:'classical',baseUrl:'https://'+key+'.test/v1',auth:'apikey',secret:'dummy-test-key',usage:'always',tools:[]});
         NC.Store.upsert(rec);NC.Assignments.bind(rec.id,tool,'cpu');out[key]=rec.id;
       }
       return out;

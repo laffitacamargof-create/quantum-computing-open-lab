@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.NEXUS_MODULE_BUILD='20261127-connector-routing-per-tool-1';
+window.NEXUS_MODULE_BUILD='20261128-cpu-slot-resolution-1';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -3522,8 +3522,10 @@ async function checkEngine() {
 
 function useNexusExternalEngine(){
     const nc=window.QuOLabNexusConnectors;
-    const rec=nc&&nc.Policy&&nc.Policy.pick('ext','open_lab');
-    if(!rec||!rec.ext||rec.ext.category!=='classical')return false;
+    const rec=nc&&nc.Assignments&&nc.Assignments.resolve('open_lab','cpu').find(r=>
+        r&&r.kind==='ext'&&r.ext&&r.ext.category==='classical'&&r.usage!=='off'&&
+        (!nc.Policy||nc.Policy.allowed(r,'open_lab')));
+    if(!rec)return false;
     engineURL='https://nexus-connectors.invalid';engineOK=true;
     const badge=document.getElementById('eng-badge');
     const status=document.getElementById('compiler-status');
