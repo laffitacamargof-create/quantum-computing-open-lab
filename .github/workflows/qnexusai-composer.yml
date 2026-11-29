@@ -1,6 +1,12 @@
 name: QNexusAi composer browser tests
 
 on:
+  push:
+    branches: [fix/qnexusai-composer]
+    paths:
+      - 'index.html'
+      - 'tests/browser/**'
+      - '.github/workflows/qnexusai-composer.yml'
   pull_request:
     branches: [main]
     paths:
