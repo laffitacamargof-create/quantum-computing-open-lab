@@ -8,10 +8,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/?nexus-test=1');
   await page.waitForFunction(() => document.readyState === 'complete');
   await page.waitForFunction(() => window.__NEXUS_EDITOR_MODE === 'fallback');
-  await page.waitForFunction(() => window.QuOLabNexus !== undefined);
-  const hook = await page.evaluate(() => typeof window.QuOLabNexus._testAddAIMsg);
-  if (hook !== 'function') throw new Error('QNexusAi test hook unavailable; page errors: ' + pageErrors.join(' | '));
   await page.waitForFunction(() => document.querySelector('#ai-editor textarea.ai-editor-fallback'));
+  const diagnostics = await page.evaluate(() => ({ globalType: typeof window.QuOLabNexus, hookType: typeof window.QuOLabNexus?._testAddAIMsg, editorMode: window.__NEXUS_EDITOR_MODE }));
+  if (diagnostics.hookType !== 'function') throw new Error('QNexusAi test hook unavailable: ' + JSON.stringify(diagnostics) + '; page errors: ' + pageErrors.join(' | '));
 });
 
 test('fallback composer hides the pseudo placeholder and tracks typed text', async ({ page }) => {
