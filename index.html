@@ -785,6 +785,18 @@ body::before{content:'';position:fixed;inset:0;
     </div>
   </div>
 
+  <!-- QUANTUM APP STUDIO -->
+  <div class="screen" id="screen-quantum-app-studio">
+    <div class="screen-hdr">
+      <button class="btn-back" onclick="QuOLabNexus.nav('home')">← MENU</button>
+      <div class="screen-title">🧪 QUANTUM APP STUDIO</div>
+      <button class="hbtn ai-btn" onclick="QuOLabNexus.toggleAI()">QNexusAi</button>
+    </div>
+    <div class="module-iframe-wrap" id="quantum-app-studio-wrap">
+      <div id="quantum-app-studio-ph"></div>
+    </div>
+  </div>
+
   <!-- NEW MODULE: QUANTUM PUZZLE (formerly MODULE LAB) -->
   <div class="screen" id="screen-quantum-puzzle">
     <div class="screen-hdr">
@@ -1078,6 +1090,7 @@ class QuOLabNexusConfigSyncReader {
     founder:        'quolab-nexus-founder.html',
     help:           'quolab-nexus-help.html',
     'quantum-puzzle':'quolab-nexus-quantum-puzzle.html',
+    'quantum-app-studio':'quolab-nexus-app-studio.html',
   };
 
   let curUser = null;
@@ -2110,6 +2123,7 @@ class QuOLabNexusConfigSyncReader {
       founder:        { icon:'👑', title:'FOUNDER PANEL',         desc:'Ecosystem configuration and management.' },
       help:           { icon:'❓', title:'HELP',                  desc:'Ecosystem usage guide.' },
       'quantum-puzzle':{ icon:'🧩', title:'QUANTUM PUZZLE',        desc:'Quantum app store: run real programs on the compiler without installation.' },
+      'quantum-app-studio':{ icon:'🧪', title:'QUANTUM APP STUDIO', desc:'Create and manage specialized quantum applications.' },
     };
     const i = info[screen] || { icon:'📦', title:'MODULE', desc:'' };
     return `<div class="module-placeholder">
@@ -2215,6 +2229,12 @@ class QuOLabNexusConfigSyncReader {
         title:'HELP', badge:'', badgeTxt:'',
         desc:'Complete documentation, quick start guides and frequently asked questions about the Quolab ecosystem.',
         delay:.35, show:true,
+      },
+      {
+        screen:'quantum-app-studio',
+        icon:'🧪', title:'QUANTUM APP STUDIO', badge:'badge-new', badgeTxt:'STUDIO',
+        desc:'Create, customize and manage specialized quantum applications within the QuOLab ecosystem.',
+        delay:.42, show:true,
       },
       {
         screen:'quantum-puzzle',
