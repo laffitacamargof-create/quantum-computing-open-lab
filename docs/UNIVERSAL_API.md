@@ -38,7 +38,7 @@ The MCP gateway implements protocol negotiation, initialization, ping, tool disc
 
 ## Runtime execution
 
-The MCP runtime tools are `quolab.runtime.status` and `quolab.runtime.execute_python`. The MCP function reads `QUOLAB_RUNTIME_URL`, checks `/health`, and forwards authenticated code to `/run`.
+The MCP runtime tools are `quolab.runtime.status` and `quolab.runtime.execute_python`. The MCP function reads `QUOLAB_RUNTIME_URL`, checks `/health`, and forwards authenticated code to `/run`. The deployed MCP gateway now refuses execution unless the runtime health payload proves Supabase identity configuration, signed-in/active-user enforcement, and Bubblewrap sandbox readiness (`security_ready = true`).
 
 The Python runtime:
 - accepts up to 20 KB of Python source;
