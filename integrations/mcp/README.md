@@ -90,6 +90,6 @@ Do not put a service-role key or provider API key in this client. The token must
 
 QCOL2 is the active Supabase project. Five additive migrations were applied on 2026-12-02: private app drafts and activity, connector assignment proposals, scoped draft-link tokens, shared workspaces/artifacts and share workflows, then anonymous-session RLS hardening and the shared-artifact correlation fix. Migration history, table existence, RLS state and RPC grants were queried after application. No existing user data or accounts were rewritten.
 
-The MCP Edge Function is ACTIVE on QCOL2 at version 2 with `verify_jwt=true`. The unauthenticated REST boundary was checked live and returned HTTP 401. CI now includes an unauthenticated live smoke test and optionally authenticated discovery/resource checks when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
+The MCP Edge Function is ACTIVE on QCOL2 at version 3 with `verify_jwt=true`. The unauthenticated REST boundary was checked live and returned HTTP 401. CI now includes an unauthenticated live smoke test and optionally authenticated discovery/resource checks when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
 
 The PR remains a draft and is not merged to `main`. The whole ecosystem is not production-complete until the remaining server-side runtime adapters, OAuth client onboarding, secure server-side connector credential integration, operator service deployment and authenticated end-to-end client tests are completed.
