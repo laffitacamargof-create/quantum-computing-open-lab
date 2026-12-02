@@ -563,8 +563,8 @@ body::before{content:'';position:fixed;inset:0;
     <div id="auth-login">
       <div class="modal-title">⚛ LOGIN</div>
       <div class="modal-sub">Access your account</div>
-      <div class="form-g"><label class="form-l">USERNAME</label>
-        <input class="form-i" id="l-user" type="text" placeholder="your_username"></div>
+      <div class="form-g"><label class="form-l">EMAIL OR LEGACY USERNAME</label>
+        <input class="form-i" id="l-user" type="text" autocomplete="username" placeholder="you@example.com"></div>
       <div class="form-g"><label class="form-l">PASSWORD</label>
         <input class="form-i" id="l-pass" type="password" placeholder="••••••••"
           onkeydown="if(event.key==='Enter')QuOLabNexus.doLogin()"></div>
@@ -579,7 +579,9 @@ body::before{content:'';position:fixed;inset:0;
       <div class="form-g"><label class="form-l">FULL NAME</label>
         <input class="form-i" id="r-name" type="text" placeholder="Your full name"></div>
       <div class="form-g"><label class="form-l">USERNAME</label>
-        <input class="form-i" id="r-user" type="text" placeholder="unique_username"></div>
+        <input class="form-i" id="r-user" type="text" autocomplete="username" placeholder="unique_username"></div>
+      <div class="form-g"><label class="form-l">EMAIL</label>
+        <input class="form-i" id="r-email" type="email" autocomplete="email" placeholder="you@example.com"></div>
       <div class="form-g"><label class="form-l">PASSWORD</label>
         <input class="form-i" id="r-pass" type="password" placeholder="••••••••"></div>
       <button class="btn-submit" onclick="QuOLabNexus.doRegister()">CREATE MY ACCOUNT</button>
