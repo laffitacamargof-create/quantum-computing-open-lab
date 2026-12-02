@@ -83,9 +83,9 @@ assert.ok(secureIdentitySql.includes("create or replace function public.nexus_ha
 assert.ok(secureIdentitySql.includes("revoke update on public.nexus_user_profiles from authenticated"));
 assert.ok(activeGuardSql.includes("account_status = 'active'"));
 assert.match(activeGuardSql, /nexus_connector_active_owner_guard/);
-assert.match(vaultPrivateSql, /connector_private\\.nexus_store_connector_secret/);
+assert.ok(vaultPrivateSql.includes("connector_private.nexus_store_connector_secret"));
 assert.match(vaultPrivateSql, /security invoker/);
-assert.match(sharePrivateSql, /connector_private\\.nexus_approve_agent_share/);
+assert.ok(sharePrivateSql.includes("connector_private.nexus_approve_agent_share"));
 assert.match(sharePrivateSql, /security invoker/);
 assert.match(secureIdentitySql, /username_ci/);
 assert.match(oauthConsent, /quolab_nexus_server_auth_v1/);
