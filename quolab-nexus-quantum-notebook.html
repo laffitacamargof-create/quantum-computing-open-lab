@@ -921,7 +921,7 @@ function renderOutput(outArea, d, elapsed, cellId){
     let circuitBlock=[];
     let textBlock=[];
     let inCircuit=false;
-    const _stc = (d._struct && d._struct.ops && nexusHasComposite(d._struct)) ? d._struct : null;
+    const _stc = (d._struct && Array.isArray(d._struct.ops) && d._struct.ops.length) ? d._struct : null;
     const circHtml = (blk) => {
       if(_stc){
         const nW = blk.filter(l=>/^\s*(q_?\d+|q\[\d+\]|qr\[\d+\])\s*:/.test(l)).length;
@@ -1900,7 +1900,11 @@ const QCOL_PROBE_PY = [
   '            __op = __ci.operation',
   "            if __op.name in ('barrier', 'delay'):",
   '                continue',
-  "            __d = {'n': __op.name, 'q': [__qc.find_bit(__q).index for __q in __ci.qubits]}",
+  "            __d = {'n': __op.name, 'q': [__qc.find_bit(__q).index for __q in __ci.qubits], 'p': []}
+  try:
+   __d['p'] = [float(__x) for __x in __op.params]
+  except Exception:
+   __d['p'] = []",
   "            if __op.name.startswith('qtg_'):",
   "                __lb = str(getattr(__op, 'label', '') or '')",
   "                __d['info'] = {'qtg': __op.name[4:], 'v': int(__lb.split('@')[1]) if '@' in __lb else None, 'p': [float(__x) for __x in __op.params]}",
@@ -1944,7 +1948,7 @@ function nexusExtractStruct(output) {
   const text = String(output || '').replace(/__QCOL_STRUCT__(\{.*\})\n?/g, (m, js) => { try { struct = JSON.parse(js); } catch (e) {} return ''; });
   return { text, struct };
 }
-const _QOP_MAP = { h:'H', x:'X', y:'Y', z:'Z', s:'S', t:'T', sx:'SX', rx:'RX', ry:'RY', rz:'RZ', p:'RZ', cx:'CX', cz:'CZ', swap:'SWAP', cp:'CZ', ccx:'CCX', cswap:'CSW', mcx:'CCX' };
+const _QOP_MAP = { id:'I', i:'I', h:'H', x:'X', y:'Y', z:'Z', s:'S', sdg:'SDG', t:'T', tdg:'TDG', sx:'SX', rx:'RX', ry:'RY', rz:'RZ', p:'P', phase:'P', u:'U', u1:'P', u2:'U', u3:'U', cx:'CX', cnot:'CX', cy:'CY', cz:'CZ', ch:'CH', crx:'CRX', cry:'CRY', crz:'CRZ', cp:'CP', swap:'SWAP', ccx:'CCX', toffoli:'CCX', ccz:'CCZ', cswap:'CSW', mcx:'CCX' };
 const _QOP_CLR = { H:'#1a5fb4', X:'#c01c28', Y:'#7a3e99', Z:'#1c71d8', S:'#c64600', T:'#26a269', SX:'#c01c28', RX:'#0077c2', RY:'#005f6a', RZ:'#5e35b1', CX:'#007070', CZ:'#00695c', SWAP:'#1565c0', CCX:'#005f6a', CSW:'#283593', M:'#6d4c41' };
 function nexusHasComposite(st) { return (st.ops || []).some(o => (o.info && !o.info.qtg) || (o.n !== 'measure' && !_QOP_MAP[String(o.n).toLowerCase()])); }
 function nexusBlockLabel(o) {
@@ -1966,9 +1970,10 @@ function nexusStructToData(st) {
     const id = o.info ? null : _QOP_MAP[String(o.n).toLowerCase()];
     if (!id) { const bt = nexusBlockLabel(o); gates.push({ id:'BLK', q:Math.min(...qs), q2:Math.max(...qs), qs, def:{ bg:'#6a1b9a', sym:'▦' }, block:{ label:bt.label, sub:bt.sub, tip:bt.tip, w:o.info ? 3 : 1 } }); continue; }
     const def = { bg:_QOP_CLR[id] || '#1a4a8a', sym:id };
-    if (qs.length === 1) gates.push({ id, q:qs[0], def });
-    else if (qs.length === 2) gates.push({ id, q:Math.min(qs[0], qs[1]), q2:Math.max(qs[0], qs[1]), def });
-    else { const so = [...qs].sort((a, b) => a - b); gates.push({ id, q:so[0], q2:so[1], q3:so[2], def }); }
+    const params = Array.isArray(o.p) ? o.p.map(Number).filter(Number.isFinite) : [];
+    if (qs.length === 1) gates.push({ id, q:qs[0], ...(params.length?{params}:{}), def });
+    else if (qs.length === 2) gates.push({ id, q:Math.min(qs[0], qs[1]), q2:Math.max(qs[0], qs[1]), ...(params.length?{params}:{}), def });
+    else { const so = [...qs].sort((a, b) => a - b); gates.push({ id, q:so[0], q2:so[1], q3:so[2], ...(params.length?{params}:{}), def }); }
   }
   return { qubits: st.nq, gates };
 }
