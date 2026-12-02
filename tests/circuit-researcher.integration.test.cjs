@@ -40,7 +40,8 @@ check('Notebook exposes Research action on visual circuit cells', () => {
 });
 check('Notebook preserves numeric RX/RY/RZ parameters', () => {
   has(files.notebook, /function parseResearchAngle\(value\)/, 'Missing safe angle parser');
-  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),\+m\[3\],undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
+  has(files.notebook, /const target=Number\(m\[3\]\?\?m\[4\]\)/, 'Rotation target index is not normalized');
+  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),target,undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
 });
 check('Both editors expand theoretical gates into primitive researcher operations', () => {
   has(files.notebook, /function expandResearchTheoretical\(g\)/, 'Notebook theoretical-gate adapter missing');
