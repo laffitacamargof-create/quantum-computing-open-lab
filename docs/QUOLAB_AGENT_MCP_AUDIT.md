@@ -4,10 +4,10 @@
 
 ## Current deployment state
 
-- Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 13**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
+- Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 15**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
 - Live unauthenticated checks: protected-resource metadata returned HTTP 200; `/api/v1/resources` and `/api/v1/operator/status` returned HTTP 401.
 - Fourteen additive migrations are recorded in the active QCOL2 migration history. The workspace, artifact, artifact-share, explicit read/write/execute permission, activity, connector assignment, Vault-secret and private draft tables are present.
-- No new migration or live database mutation was part of the latest code update.
+- No migration was applied during the latest code update. A new profile-privilege hardening migration is committed in the feature branch but remains unapplied.
 - PR #172 remains open and draft; it is not merged to `main`. The Vercel check currently fails because of a build-rate-limit response. GitHub Actions checks were not visible for the latest commits.
 - An authenticated MCP end-to-end test has not been run because no real signed-in test-user JWT was available. Do not paste a JWT or provider secret into chat.
 
@@ -21,7 +21,7 @@
 - Quantum Puzzle published apps and pending submissions remain distinct from private Studio drafts.
 - The selected large model remains under Nexus Connectors control. The small operator does not select or replace the large model.
 
-## Implemented remote domain operations
+## App Studio submission and Puzzle publication lifecycle\n\n- Draft edits use optimistic version checks and reset readiness to `draft`; a successful isolated Python test marks the exact unchanged version `ready`.\n- `quolab.app.submit_draft` moves a tested owned draft into the pending Puzzle review queue. Submission never publishes.\n- First-party admin tools list/read pending source and approve/reject submissions. Approval creates or increments a published catalogue version; rejection returns the draft to editable state. External OAuth clients cannot moderate.\n- Moderation fails closed until `QUOLAB_FOUNDER_USER_ID` is set to the immutable founder Auth user UUID in Edge Function secrets. The profile's `role` field alone is not trusted because the current self-update RLS policy does not restrict privileged columns.\n- Migration `20261202070000_lock_nexus_user_profile_privileged_fields.sql` adds a trigger preventing authenticated users from changing `role` or `account_status`. It is committed but **not applied**; apply only after the migration history is reconciled.\n\n## Implemented remote domain operations
 
 - **Quantum Circuit Researcher:** registered as a first-class QNexusAi module; browser adapter supports load, step, play, pause and state inspection with acknowledgements. The shell accepts handoffs only from Open Lab and Notebook, preserves the originating notebook cell, and provides Return and Save with a bounded local research snapshot. External MCP clients can call `quolab.circuit_researcher.prepare` for normalized payloads or `quolab.circuit_researcher.import_code` for Qiskit, Cirq, PennyLane and Amazon Braket source snippets; both return direct researcher URLs. Source parsing is restricted and runs locally on Founder CPU with routing disabled; the MCP service never evaluates or remotely executes source. Ideal/noiseless only, maximum 8 qubits; no measurement collapse, noise, classical feed-forward or QPU dispatch.
 - **Quantum Open Lab:** create/read/update saved Qiskit circuit artifacts in an owned workspace; optimistic version checks; isolated runtime execution; saved execution receipts.
@@ -45,14 +45,14 @@
 
 ## Remaining production gates
 
-1. **OCI deployment:** provision the Oracle Linux runtime/operator host using `deploy/oci/README.md`; then set `QUOLAB_RUNTIME_URL`, `QUOLAB_OPERATOR_URL` and `QUOLAB_OPERATOR_API_KEY` in Supabase Edge Function secrets.
-2. **OAuth 2.1:** enable Supabase's hosted OAuth Server in the QCOL2 Dashboard; publish the consent page from the default branch; register a client; test authorization-code/PKCE, refresh, denial and revocation with ChatGPT/Claude or other target clients. Metadata is live, but hosted OAuth enablement and token exchange are not verified.
-3. **Authenticated E2E:** run MCP discovery, tools/list, workspace/artifact permissions, runtime execution and operator status with a dedicated test user. Use a GitHub Actions secret for the token; never commit it or paste it into chat.
-4. **Quantum hardware:** implement and verify real provider adapters/QPU job dispatch. Local Qiskit/Aer runtime execution is not QPU execution.
-5. **Circuit source interoperability:** Circuit Researcher accepts normalized circuit payloads and a restricted straight-line source subset for Qiskit, Cirq, PennyLane and Amazon Braket. Arbitrary Python, loops, dynamic control flow, custom gates and unsupported framework features are rejected rather than evaluated or approximated.
-6. **App lifecycle:** full HTML/JS App Studio preview and verification; Puzzle save/duplicate/evolve, review/submission and publication approval workflows.
-7. **Broader connector operations:** live provider execution adapters and quota-aware failover, preserving the selected primary model and avoiding duplicate billing.
-8. **Collaboration:** current sharing is artifact-level with explicit read/write/execute grants and approval. Full workspace-level multi-agent collaboration and conflict resolution remain incomplete.
+1. **Database security migration:** reconcile the migration history, then apply `20261202070000_lock_nexus_user_profile_privileged_fields.sql`; configure `QUOLAB_FOUNDER_USER_ID` in Supabase Edge Function secrets before enabling moderation.\n2. **OCI deployment:** provision the Oracle Linux runtime/operator host using `deploy/oci/README.md`; then set `QUOLAB_RUNTIME_URL`, `QUOLAB_OPERATOR_URL` and `QUOLAB_OPERATOR_API_KEY` in Supabase Edge Function secrets.
+3. **OAuth 2.1:** enable Supabase's hosted OAuth Server in the QCOL2 Dashboard; publish the consent page from the default branch; register a client; test authorization-code/PKCE, refresh, denial and revocation with ChatGPT/Claude or other target clients. Metadata is live, but hosted OAuth enablement and token exchange are not verified.
+4. **Authenticated E2E:** run MCP discovery, tools/list, workspace/artifact permissions, runtime execution and operator status with a dedicated test user. Use a GitHub Actions secret for the token; never commit it or paste it into chat.
+5. **Quantum hardware:** implement and verify real provider adapters/QPU job dispatch. Local Qiskit/Aer runtime execution is not QPU execution.
+6. **Circuit source interoperability:** Circuit Researcher accepts normalized circuit payloads and a restricted straight-line source subset for Qiskit, Cirq, PennyLane and Amazon Braket. Arbitrary Python, loops, dynamic control flow, custom gates and unsupported framework features are rejected rather than evaluated or approximated.
+7. **App lifecycle:** full HTML/JS App Studio preview and verification; Puzzle save/duplicate/evolve, review/submission and publication approval workflows.
+8. **Broader connector operations:** live provider execution adapters and quota-aware failover, preserving the selected primary model and avoiding duplicate billing.
+9. **Collaboration:** current sharing is artifact-level with explicit read/write/execute grants and approval. Full workspace-level multi-agent collaboration and conflict resolution remain incomplete.
 
 ## Existing project warnings
 
