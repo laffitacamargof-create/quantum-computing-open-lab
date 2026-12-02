@@ -42,6 +42,13 @@ assert.match(app, /execute_isolated\(code\)/);
 assert.match(flask, /execute_isolated\(code\)/);
 assert.doesNotMatch(app, /\bexec\s*\(/);
 assert.doesNotMatch(flask, /\bexec\s*\(/);
+assert.match(app, /verify_supabase_user/);
+assert.match(app, /allow_execution/);
+assert.match(flask, /verify_supabase_user/);
+assert.match(flask, /allow_execution/);
+assert.match(runtimeAuth, /auth\\/v1\\/user/);
+assert.match(runtimeAuth, /is_anonymous/);
+assert.match(runtimeAuth, /MAX_REQUESTS_PER_WINDOW/);
 
 assert.match(config, /sb_publishable_/);
 assert.doesNotMatch(config, /sb_secret_|SUPABASE_SERVICE_ROLE_KEY/);
