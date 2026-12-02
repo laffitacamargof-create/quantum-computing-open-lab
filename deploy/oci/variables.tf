@@ -18,6 +18,10 @@ variable "ssh_ingress_cidr" {
   description = "Your current public IP in CIDR notation (for example 203.0.113.8/32). Empty disables SSH ingress."
   type        = string
   default     = ""
+  validation {
+    condition     = var.ssh_ingress_cidr == "" || can(cidrhost(var.ssh_ingress_cidr, 0))
+    error_message = "ssh_ingress_cidr must be empty or a valid CIDR such as your.public.ip/32."
+  }
 }
 
 variable "shape" {
