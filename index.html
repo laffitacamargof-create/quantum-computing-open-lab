@@ -800,6 +800,15 @@ body::before{content:'';position:fixed;inset:0;
     </div>
   </div>
 
+  <div class="screen" id="screen-circuit-researcher">
+    <div class="screen-hdr">
+      <button class="btn-back" onclick="QuOLabNexus.goBack()">← RETURN</button>
+      <div class="screen-title">⚛ QUANTUM CIRCUIT RESEARCHER</div>
+      <button class="hbtn ai-btn" onclick="QuOLabNexus.toggleAI()">QNexusAi</button>
+    </div>
+    <div class="module-iframe-wrap" id="circuit-researcher-wrap"><div id="circuit-researcher-ph"></div></div>
+  </div>
+
   <!-- NEW MODULE: QUANTUM PUZZLE (formerly MODULE LAB) -->
   <div class="screen" id="screen-quantum-puzzle">
     <div class="screen-hdr">
@@ -1094,6 +1103,7 @@ class QuOLabNexusConfigSyncReader {
     help:           'quolab-nexus-help.html',
     'quantum-puzzle':'quolab-nexus-quantum-puzzle.html',
     'quantum-app-studio':'quolab-nexus-app-studio.html',
+    'circuit-researcher':'quolab-nexus-circuit-researcher.html',
   };
 
   let curUser = null;
@@ -1517,6 +1527,29 @@ class QuOLabNexusConfigSyncReader {
       return;
     }
 
+    if (d.type === 'OPENQ_OPEN_CIRCUIT_RESEARCH') {
+      const sourceModule = e.source === (iframes.architect && iframes.architect.contentWindow) ? 'architect' :
+        e.source === (iframes['architect-pro'] && iframes['architect-pro'].contentWindow) ? 'architect-pro' : '';
+      if (!sourceModule || !d.circuit || typeof d.circuit !== 'object') return;
+      nav('circuit-researcher');
+      _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',sourceModule,sourceCellId:String(d.sourceCellId||'').slice(0,80),circuit:d.circuit});
+      return;
+    }
+    if (d.type === 'QUOLAB_RESEARCH_RETURN') {
+      const researcher = iframes['circuit-researcher'];
+      if (!researcher || e.source !== researcher.contentWindow) return;
+      const sourceModule = ['architect','architect-pro'].includes(d.sourceModule) ? d.sourceModule : '';
+      if (!sourceModule || !d.result || typeof d.result !== 'object') return;
+      const serialized = JSON.stringify(d.result);
+      if (serialized.length > 60000) { notify('Research snapshot exceeds the local save limit.'); return; }
+      const record = {saved_at:new Date().toISOString(),source_module:sourceModule,source_cell_id:String(d.sourceCellId||'').slice(0,80),result:d.result};
+      let saved = false;
+      try { localStorage.setItem('quolab.circuit_researcher.last.'+sourceModule,JSON.stringify(record)); saved = true; } catch (_) {}
+      nav(sourceModule);
+      _sendToModule(sourceModule,{type:'OPENQ_CIRCUIT_RESEARCH_RETURN',saved,result:d.result,sourceCellId:record.source_cell_id});
+      notify(saved?'Research snapshot saved. Returned to '+(sourceModule==='architect'?'Quantum Open Lab':'Quantum Notebook')+'.':'Returned to source tool; local snapshot could not be saved.');
+      return;
+    }
     if (d.type === 'OPENQ_OPEN_NB_EXPOSITION') {
       nav('architect-pro');
       { const nid = d.nb && (d.nb.id || d.nb.repo_id || d.nb.nbId) || d.id || d.nbId;
@@ -2238,6 +2271,11 @@ class QuOLabNexusConfigSyncReader {
         icon:'🧪', title:'QUANTUM APP STUDIO', badge:'badge-new', badgeTxt:'STUDIO',
         desc:'Create, customize and manage specialized quantum applications within the QuOLab ecosystem.',
         delay:.42, show:true,
+      },
+      {
+        screen:'circuit-researcher', icon:'⚛', title:'QUANTUM CIRCUIT RESEARCHER', badge:'badge-new', badgeTxt:'RESEARCH',
+        desc:'Inspect ideal quantum-state evolution, operator matrices, state vectors and Bloch vectors step by step.',
+        delay:.44, show:true,
       },
       {
         screen:'quantum-puzzle',
