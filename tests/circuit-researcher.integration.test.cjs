@@ -28,6 +28,12 @@ check('Notebook preserves numeric RX/RY/RZ parameters', () => {
   has(files.notebook, /function parseResearchAngle\(value\)/, 'Missing safe angle parser');
   has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),\+m\[3\],undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
 });
+check('Both editors expand theoretical gates into primitive researcher operations', () => {
+  has(files.notebook, /function expandResearchTheoretical\(g\)/, 'Notebook theoretical-gate adapter missing');
+  has(files.openLab, /function expandResearchTheoretical\(g\)/, 'Open Lab theoretical-gate adapter missing');
+  has(files.notebook, /TGN\.flatten\(ver,/, 'Notebook does not flatten theoretical gate definitions');
+  has(files.openLab, /TGL\.flatten\(ver,/, 'Open Lab does not flatten theoretical gate definitions');
+});
 check('Quantum Open Lab exposes Research action and circuit adapter', () => {
   has(files.openLab, /id="btn-circuit-research"/, 'Missing toolbar action');
   has(files.openLab, /function openCircuitResearcher\(\)/, 'Missing Open Lab adapter');
