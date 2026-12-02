@@ -253,7 +253,7 @@ async def health_predict_get():
 @app.post("/health/predict")
 async def health_predict_post():
     status = health_response()
-    return JSONResponse({"data": [status]}, status_code=200 if status["sandbox"]["ready"] else 503)
+    return JSONResponse({"data": [status]}, status_code=200 if status["status"] == "ok" else 503)
 
 @app.post("/run")
 async def run_post(request: Request):
