@@ -19,6 +19,8 @@ This branch introduces an additive foundation. It does not replace QNexusAi, Nex
 - Stateless JSON-RPC MCP endpoint with initialize, tools/list, tools/call, resources/list and resources/read.
 - Initial tools: ecosystem description, resources list, create/read/update private app draft and obtain direct Studio URL.
 - No publish tool is exposed; creating or editing a draft cannot publish it.
+- Optional operator delegation is exposed as quolab.operator.execute. It calls a server-side small-operator endpoint only when QUOLAB_OPERATOR_URL and QUOLAB_OPERATOR_API_KEY are configured. Without them, it immediately returns direct mode so the large model can execute the same tools itself.
+- The operator returns a bounded operation plan; the MCP host validates allowed tools and arguments, executes sequentially and returns per-step evidence. A partial failure is not automatically replayed.
 - MCP uses a signed-in Supabase user JWT and the publishable key. No service-role key or provider secret is sent to an AI client.
 
 ## Known integration gaps (must be completed before production claim)
