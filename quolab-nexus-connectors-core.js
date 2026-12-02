@@ -896,7 +896,8 @@
         await this._request('/rest/v1/rpc/nexus_store_connector_secret', 'POST',
           { p_connector_id: record.id, p_secret: secretPayload }, session);
       }
-      return { ok: true, secretStored: typeof secretPayload === 'string' && secretPayload.length > 0 };
+      const rows = await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(record.id) + '&select=secret_ref', 'GET', undefined, session);
+      return { ok: true, secretStored: Array.isArray(rows) && Boolean(rows[0] && rows[0].secret_ref) };
     },
     async test(connectorId) {
       const session = await this._session();
@@ -909,7 +910,7 @@
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const detail = String(payload.detail || payload.error || '');
-        if (response.status === 400 && detail.includes('connector_not_found')) return { notSynced: true };
+        if (response.status === 400 && (detail.includes('connector_not_found') || detail.includes('connector_secret_not_configured'))) return { notSynced: true, needsSecret: detail.includes('connector_secret_not_configured') };
         throw NexusError('server-test', detail || ('HTTP ' + response.status));
       }
       return payload;
