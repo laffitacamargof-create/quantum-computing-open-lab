@@ -22,6 +22,7 @@ assert.match(edge,/Mcp-Name/);
 assert.match(edge,/resultType:"complete"/);
 assert.ok(edge.includes("quolab.operator.execute"));
 assert.ok(edge.includes("quolab.operator.status"));
+assert.match(edge,/service_auth_configured/);
 assert.match(edge,/operator\/status/);
 assert.match(openapi,/getOperatorStatus/);
 assert.match(edge,/quolab\.operator\.plan/);
