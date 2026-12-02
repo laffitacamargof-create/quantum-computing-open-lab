@@ -166,5 +166,26 @@ qc.rz(phi/2, 0)`;
  for(let i=0;i<3;i++)if(g[i].id!==['RX','RY','RZ'][i]||Math.abs(g[i].params[0]-expected[i])>1e-10)throw new Error('Incorrect '+['RX','RY','RZ'][i]+' angle');
  if(r.warnings.length)throw new Error('Unexpected parser warnings: '+r.warnings.join('; '));
 });
+
+check('Notebook structured Qiskit import retains RX/RY/RZ parameters',()=>{
+ const nb=files.notebook;
+ if(!nb.includes("'p': []")||!nb.includes("[float(__x) for __x in __op.params]"))throw new Error('Qiskit probe drops operation parameters');
+ if(!nb.includes("Array.isArray(d._struct.ops) && d._struct.ops.length"))throw new Error('Notebook ignores structured output unless composite gates exist');
+ const start=nb.indexOf('function nexusStructToData('),end=nb.indexOf('async function runCell(',start);
+ if(start<0||end<0)throw new Error('Structured conversion function missing');
+ const convert=new Function('tgNbFromOp','tgNbGate',nb.slice(start,end)+';return nexusStructToData;')(()=>null,()=>null);
+ const data=convert({nq:1,ops:[
+  {n:'rx',q:[0],p:[Math.PI/4]},
+  {n:'ry',q:[0],p:[-Math.PI/3]},
+  {n:'rz',q:[0],p:[Math.PI/5]}
+ ]});
+ const expected=['RX','RY','RZ'],angles=[Math.PI/4,-Math.PI/3,Math.PI/5];
+ for(let i=0;i<3;i++)if(data.gates[i].id!==expected[i]||Math.abs(data.gates[i].params[0]-angles[i])>1e-10)throw new Error(expected[i]+' structured parameter was lost');
+});
+check('Notebook requests safe decomposition of custom Qiskit gates',()=>{
+ const probe=files.notebook.slice(files.notebook.indexOf('const QCOL_PROBE_PY = ['),files.notebook.indexOf('].join',files.notebook.indexOf('const QCOL_PROBE_PY = [')));
+ for(const gate of ['ry','rx','rz','u','cx','ccx'])if(!probe.includes("'"+gate+"'"))throw new Error('Decomposition basis missing '+gate);
+ if(!probe.includes('__qtranspile(__qc'))throw new Error('No Qiskit transpilation fallback for custom gates');
+});
 console.log(checks.filter(x=>x.ok).length+' integration checks passed');
 if (checks.some(x=>!x.ok)) process.exitCode=1;
