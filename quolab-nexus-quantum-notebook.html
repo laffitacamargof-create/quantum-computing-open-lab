@@ -716,8 +716,9 @@ function openCircuitResearch(cellId){
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
    const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
    if(g.matrix){out.g='UNITARY';out.t=Array.isArray(g.t)?g.t.map(Number):(Number.isInteger(q)?[q]:[]);if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);out.matrix=JSON.parse(JSON.stringify(g.matrix));}
-   else if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
-   else if(id==='CCX'||id==='TOFFOLI'){out.c=[q,q2];out.t=[q3];}
+   else if(Array.isArray(g.controls)&&Array.isArray(g.targets)){out.c=g.controls.map(Number);out.t=g.targets.map(Number);}
+   else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ'].includes(id)){out.c=[q];out.t=[q2];}
+   else if(['CCX','TOFFOLI','CCZ'].includes(id)){out.c=[q,q2];out.t=[q3];}
    else if(id==='CSW'||id==='CSWAP'||id==='FREDKIN'){out.c=[q];out.t=[q2,q3];}
    else if(id==='SWAP'){out.t=[q,q2];}
    else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
@@ -1977,8 +1978,8 @@ function nexusStructToData(st) {
     const def = { bg:_QOP_CLR[id] || '#1a4a8a', sym:id };
     const params = Array.isArray(o.p) ? o.p.map(Number).filter(Number.isFinite) : [];
     if (qs.length === 1) gates.push({ id, q:qs[0], ...(params.length?{params}:{}), def });
-    else if (qs.length === 2) gates.push({ id, q:Math.min(qs[0], qs[1]), q2:Math.max(qs[0], qs[1]), ...(params.length?{params}:{}), def });
-    else { const so = [...qs].sort((a, b) => a - b); gates.push({ id, q:so[0], q2:so[1], q3:so[2], ...(params.length?{params}:{}), def }); }
+    else if (qs.length === 2) gates.push({ id, q:Math.min(qs[0], qs[1]), q2:Math.max(qs[0], qs[1]), ...(params.length?{params}:{}), ...(['CX','CY','CZ','CH','CP','CRX','CRY','CRZ'].includes(id)?{controls:[qs[0]],targets:[qs[1]]}:{}), def });
+    else { const so = [...qs].sort((a, b) => a - b); gates.push({ id, q:so[0], q2:so[1], q3:so[2], ...(params.length?{params}:{}), ...(['CCX','CCZ','MCX'].includes(id)?{controls:qs.slice(0,-1),targets:[qs[qs.length-1]]}:id==='CSW'?{controls:[qs[0]],targets:qs.slice(1)}:{}), def }); }
   }
   return { qubits: st.nq, gates };
 }
