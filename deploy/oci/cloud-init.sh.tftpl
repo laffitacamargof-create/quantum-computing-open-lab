@@ -5,7 +5,7 @@ exec > >(tee -a /var/log/quolab-runtime-bootstrap.log) 2>&1
 REPO_BRANCH='${repo_branch}'
 RUNTIME_ENV_B64='${runtime_env_b64}'
 
-dnf install -y podman git curl jq
+dnf install -y podman git curl jq openssl
 systemctl enable --now podman.socket || true
 
 mkdir -p /opt/quolab-nexus /etc/quolab
@@ -31,10 +31,33 @@ if [ -z "$PUBLIC_IP" ] || [ "$PUBLIC_IP" = "null" ]; then
 fi
 RUNTIME_DOMAIN="$(printf '%s' "$PUBLIC_IP" | tr '.' '-').nip.io"
 
+# The operator is deployed without a model. It remains safely unconfigured and
+# the MCP host falls back to direct large-model execution until a model is added.
+if [ ! -s /etc/quolab-operator.env ]; then
+  OPERATOR_API_KEY="$(openssl rand -hex 32)"
+  cat > /etc/quolab-operator.env <<EOF
+QUOLAB_OPERATOR_API_KEY=$OPERATOR_API_KEY
+QUOLAB_OPERATOR_MODEL_BASE_URL=
+QUOLAB_OPERATOR_MODEL_NAME=
+QUOLAB_OPERATOR_MODEL_API_KEY=
+EOF
+  printf '%s\\n' "$OPERATOR_API_KEY" > /opt/quolab-operator-api-key.txt
+  chmod 600 /opt/quolab-operator-api-key.txt /etc/quolab-operator.env
+fi
+
 cat > /etc/quolab/Caddyfile <<EOF
 $RUNTIME_DOMAIN {
   encode zstd gzip
-  reverse_proxy quolab-runtime:7860
+  handle /v1/operate* {
+    reverse_proxy quolab-operator:7870
+  }
+  handle /operator-health {
+    rewrite * /health
+    reverse_proxy quolab-operator:7870
+  }
+  handle {
+    reverse_proxy quolab-runtime:7860
+  }
 }
 EOF
 chmod 644 /etc/quolab/Caddyfile
@@ -53,6 +76,26 @@ ExecStartPre=-/usr/bin/podman rm -f quolab-runtime
 ExecStart=/usr/bin/podman run --name quolab-runtime --network quolab-runtime-net --read-only --tmpfs /tmp:rw,nosuid,nodev,size=2g --memory=10g --cpus=2 --pids-limit=256 --env-file /etc/quolab-runtime.env quolab-nexus-runtime:latest
 ExecStop=/usr/bin/podman stop -t 15 quolab-runtime
 ExecStopPost=-/usr/bin/podman rm -f quolab-runtime
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/quolab-operator.service <<'EOF'
+[Unit]
+Description=QuOLab Nexus optional small-model operator planner
+Wants=network-online.target
+After=network-online.target quolab-runtime.service
+Requires=quolab-runtime.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=8
+ExecStartPre=-/usr/bin/podman rm -f quolab-operator
+ExecStart=/usr/bin/podman run --name quolab-operator --network quolab-runtime-net --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m --memory=512m --cpus=0.5 --pids-limit=64 --env-file /etc/quolab-operator.env quolab-nexus-runtime:latest uvicorn operator_service.app:app --host 0.0.0.0 --port 7870
+ExecStop=/usr/bin/podman stop -t 10 quolab-operator
+ExecStopPost=-/usr/bin/podman rm -f quolab-operator
 
 [Install]
 WantedBy=multi-user.target
@@ -84,4 +127,4 @@ systemctl enable --now quolab-caddy.service
 
 printf 'https://%s\n' "$RUNTIME_DOMAIN" > /opt/quolab-runtime-url.txt
 chmod 644 /opt/quolab-runtime-url.txt
-echo "QuOLab runtime bootstrap complete: https://$RUNTIME_DOMAIN"
+echo "QuOLab runtime bootstrap complete: https://$RUNTIME_DOMAIN"\necho "Operator service key is stored in /opt/quolab-operator-api-key.txt; copy it to Supabase Edge Function secrets as QUOLAB_OPERATOR_API_KEY and set QUOLAB_OPERATOR_URL=https://$RUNTIME_DOMAIN. The operator remains disabled until a model URL, name and API key are configured in /etc/quolab-operator.env."
