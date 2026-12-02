@@ -80,7 +80,7 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
   <span class="badge" title="No gate errors, decoherence or measurement noise">IDEAL · NOISE OFF</span>
   <span class="sub" id="meta">no circuit</span>
   <span class="sp"></span>
-  <button id="btn-return-save" type="button" title="Save this research session and return to the calling tool">↩ Return &amp; Save</button><button id="btn-load">Load circuit</button>
+  <button id="btn-return-save" type="button" style="display:none" title="Save this research session and return to the calling tool">↩ Return &amp; Save</button><button id="btn-load">Load circuit</button>
 </header>
 <main>
   <section class="panel">
@@ -574,6 +574,7 @@ const PRESETS = {
 };
 function load(input, opts = {}) {
   if (opts && (opts.source || opts.returnTo || opts.cellId)) RESEARCH_SESSION = { source: opts.source || RESEARCH_SESSION.source, returnTo: opts.returnTo || RESEARCH_SESSION.returnTo, cellId: opts.cellId || RESEARCH_SESSION.cellId };
+  $('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none';
   const sim = buildSim(typeof input === 'string' ? JSON.parse(input) : input);
   pause(); APP.sim = sim; APP.step = 0; APP.anim = null;
   $('meta').textContent = (sim.title ? sim.title + ' · ' : '') + sim.n + ' qubit' + (sim.n > 1 ? 's' : '') + ' · ' + sim.layers.length + ' step' + (sim.layers.length === 1 ? '' : 's') + (opts.source ? ' · from ' + opts.source : '');
