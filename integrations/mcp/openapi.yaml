@@ -85,6 +85,21 @@ paths:
           schema: { type: string, enum: [ai, cpu, qpu, storage, external] }
       responses:
         '200': { description: Connector metadata }
+  /connectors/{connector_id}/test-ai:
+    post:
+      operationId: testAIConnector
+      summary: Test an owned AI connector without exposing its credential
+      description: Uses the server-side Supabase Vault credential and a provider models endpoint; it does not submit a billable chat completion.
+      parameters:
+        - in: path
+          name: connector_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Provider health status and response time; no credential returned }
+        '401': { description: Missing or invalid user identity }
+        '404': { description: Connector not found or not owned }
+        '503': { description: Server vault or provider check unavailable }
   /connectors/assignment-proposals:
     get:
       operationId: listConnectorAssignmentProposals
