@@ -9,6 +9,10 @@ const hardenSql=fs.readFileSync("supabase/migrations/20261202052856_harden_nexus
 const studio=fs.readFileSync("quolab-nexus-app-studio.html","utf8");
 const openapi=fs.readFileSync("integrations/mcp/openapi.yaml","utf8");
 assert.match(edge,/signed_in_user_required/);
+assert.match(edge,/oauth-protected-resource/);
+assert.match(edge,/authorization_servers/);
+assert.match(edge,/resource_metadata=/);
+assert.match(edge,/OAUTH_ISSUER_SUFFIX/);
 assert.match(edge,/tools\/list/);
 assert.match(edge,/tools\/call/);
 assert.match(edge,/2026-07-28/);
