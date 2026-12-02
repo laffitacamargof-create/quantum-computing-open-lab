@@ -11,10 +11,10 @@ const shellSource=fs.readFileSync("index.html","utf8");
   executeUIAction:action=>{calls.push(action);return{ok:true,message:"control activated"};}
  });
  assert.equal(api.version,"1.0.0");
- assert.match(agentSource,/browser-module-adapter\\.js/);
+ assert.match(agentSource,/browser-module-adapter\.js/);
  assert.match(agentSource,/QuOLabNexusDomainOperations/);
  assert.match(shellSource,/domain_operation/);
- assert.match(shellSource,/adapter\\.execute/);
+ assert.match(shellSource,/adapter\.execute/);
  assert.equal((await api.inspect("architect")).loaded,true);
  assert.equal((await api.inspect("architect-pro")).loaded,false);
  const ui=await api.execute({module:"quantum-puzzle",operation:"ui_action",arguments:{operation:"click",selector:"#searchInput"}});
