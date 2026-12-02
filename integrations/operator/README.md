@@ -37,4 +37,8 @@ The host validates every tool name and can validate all arguments before the fir
 
 ## Deliberate integration boundary
 
-The browser adapter is available to the native browser ecosystem. The hosted MCP endpoint is a separate server-side interface. Its current remote operations cover app drafts, workspace artifacts, connector/resource metadata and Puzzle/Projects discovery; it does not tunnel an external MCP call into a user's open browser tab. Full remote Notebook/Open Lab/Puzzle runtime adapters require server-side domain services and verified identity/scopes. The small model service is optional and is not deployed or activated by this repository change.
+The browser adapter remains available to the native browser ecosystem. The hosted MCP endpoint is a separate server-side interface; it never tunnels an external MCP call into a user's open browser tab. Its remote operations now include artifact-backed Open Lab circuits and Quantum Notebook cells, isolated circuit/notebook/Puzzle/App Studio execution, private Studio drafts, workspaces and share proposals, connector metadata, Projects discovery, and operator status/execution.
+
+The OCI deployment package defines two isolated services: the Python/Qiskit runtime and this optional operator planner. The VM is not provisioned automatically. The operator starts in an unconfigured state; it does not contain or download a small model. A model endpoint and API key are added later by the account owner.
+
+External OAuth clients receive per-client QuOLab capability grants (read, write, execute, connectors, share and operator). The consent page records the selected grants, the MCP host filters tool discovery and rechecks each operation, and first-party sessions manage or revoke grants. Publishing, destructive changes, connector secret administration and paid QPU operations remain gated by their own authorization/confirmation rules.
