@@ -32,7 +32,7 @@ class RuntimeAuthTests(unittest.TestCase):
         open_url.side_effect = [FakeResponse({"id":"user-123","is_anonymous":False}), FakeResponse([{"account_status":"active"}])]
         user = verify_supabase_user("valid-access-token")
         self.assertEqual(user["id"], "user-123")
-        request = open_url.call_args.args[0]
+        request = open_url.call_args_list[0].args[0]
         self.assertEqual(request.full_url, "https://example.supabase.co/auth/v1/user")
         self.assertEqual(request.get_header("Authorization"), "Bearer valid-access-token")
         self.assertEqual(open_url.call_count, 2)
