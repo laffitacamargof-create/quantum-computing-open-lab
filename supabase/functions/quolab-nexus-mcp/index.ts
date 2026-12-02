@@ -4,6 +4,7 @@ const ALLOWED_ORIGINS = new Set(["https://laffitacamargof-create.github.io","htt
 const PROTOCOL_VERSION = "2026-07-28";
 const SUPPORTED_PROTOCOLS = [PROTOCOL_VERSION,"2025-11-25","2025-06-18","2025-03-26"];
 const MAX_BODY = 1_100_000;
+const OAUTH_ISSUER_SUFFIX = "/auth/v1";
 const buckets = new Map<string,{start:number;count:number}>();
 const catalog = [
  {id:"architect",name:"Quantum Open Lab",capabilities:["visual circuit construction","Qiskit source editing and synchronization","circuit compilation and execution","measurement and noise experiments","Bloch sphere visualization"],native_browser:{operations:["set_code","run","noise"],transport:"existing acknowledged OPENQ_AI protocol"},remote_mcp:{operations:[],status:"not_yet_exposed"},limit:"20 qubits and 150 gates in current QNexusAi catalog"},
@@ -326,15 +327,30 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  if(new URL(req.url).pathname.endsWith("/draft-link"))return await handleDraftLink(req,origin);
  const requestUrl=new URL(req.url);
  const isRest=requestUrl.pathname.includes("/api/v1/");
+ const functionPath=requestUrl.pathname.split("/api/v1/")[0].replace(/\\/+$/,"");
+ const resourceUrl=requestUrl.origin+functionPath;
+ const metadataPath=functionPath+"/.well-known/oauth-protected-resource";
+ const metadataUrl=requestUrl.origin+metadataPath;
+ const supabaseUrl=env("SUPABASE_URL");
+ if(req.method==="GET"&&requestUrl.pathname===metadataPath){
+  if(!supabaseUrl)return reply(503,{error:"oauth_issuer_not_configured"},origin);
+  return reply(200,{
+   resource:resourceUrl,
+   authorization_servers:[supabaseUrl.replace(/\\/+$/,"")+OAUTH_ISSUER_SUFFIX],
+   bearer_methods_supported:["header"],
+   resource_documentation:"https://github.com/laffitacamargof-create/quantum-computing-open-lab"
+  },origin,{"Access-Control-Allow-Methods":"GET, OPTIONS"});
+ }
  if(req.method==="GET"&&!isRest)return reply(405,{error:"post_required"},origin);
  if(req.method!=="POST"&&!(isRest&&(req.method==="GET"||req.method==="PATCH")))return reply(405,{error:"method_not_allowed"},origin);
  const auth=req.headers.get("authorization")||"";const token=auth.startsWith("Bearer ")?auth.slice(7):"";
- if(!token)return reply(401,{error:"bearer_token_required"},origin,{"WWW-Authenticate":"Bearer"});
- const supabaseUrl=env("SUPABASE_URL"),anon=env("SUPABASE_ANON_KEY")||env("SUPABASE_PUBLISHABLE_KEY");
+ const challenge='Bearer resource_metadata="'+metadataUrl+'"';
+ if(!token)return reply(401,{error:"bearer_token_required"},origin,{"WWW-Authenticate":challenge});
+ const anon=env("SUPABASE_ANON_KEY")||env("SUPABASE_PUBLISHABLE_KEY");
  if(!supabaseUrl||!anon)return reply(503,{error:"mcp_backend_not_configured"},origin);
  const db=createClient(supabaseUrl,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:userData,error:userError}=await db.auth.getUser(token);const user=userData?.user;
- if(userError||!user||user.is_anonymous===true)return reply(401,{error:"signed_in_user_required"},origin,{"WWW-Authenticate":"Bearer"});
+ if(userError||!user||user.is_anonymous===true)return reply(401,{error:"signed_in_user_required"},origin,{"WWW-Authenticate":challenge+', error="invalid_token"'});
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
  if(isRest)return await routeRest(req,requestUrl,db,user.id);
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
