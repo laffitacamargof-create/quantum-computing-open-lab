@@ -18,9 +18,10 @@ drop policy if exists "Users read their own connector assignment proposals" on p
 create policy "Users read their own connector assignment proposals" on public.nexus_connector_assignment_proposals for select to authenticated using ((select auth.uid()) = user_id);
 drop policy if exists "Users propose their own connector assignments" on public.nexus_connector_assignment_proposals;
 create policy "Users propose their own connector assignments" on public.nexus_connector_assignment_proposals for insert to authenticated with check ((select auth.uid()) = user_id);
+-- Agents can stage proposals, but cannot approve or apply them directly.
 drop policy if exists "Users review their own connector assignment proposals" on public.nexus_connector_assignment_proposals;
-create policy "Users review their own connector assignment proposals" on public.nexus_connector_assignment_proposals for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
-grant select, insert, update on public.nexus_connector_assignment_proposals to authenticated;
+revoke update on public.nexus_connector_assignment_proposals from authenticated;
+grant select, insert on public.nexus_connector_assignment_proposals to authenticated;
 
 create or replace function public.nexus_touch_quantum_app_draft()
 returns trigger
