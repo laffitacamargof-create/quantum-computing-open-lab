@@ -12,6 +12,7 @@ Audit basis: repository main at 2026-12-01, active configured Supabase project m
 - Quantum Puzzle reads published applications and handles pending submissions. Private Studio projects are not the same thing as published or pending apps.
 - The configured Supabase URL in the repository points to project rtkcfbnoqbivylejhspv (QCOL2), which was ACTIVE_HEALTHY during the audit. The older QCOL project was INACTIVE. The branch does not target the inactive projects.
 - The active project already contains user profiles, user API connection records, published/pending app tables, resource repository tables and security-hardened RPC functions.
+- Supabase reports 17 applied migrations through 20261119200334. The GitHub repository did not contain the later database migrations 20261118231452, 20261119200318 and 20261119200334 when inspected. This is schema/migration-source drift; reconcile the missing SQL before applying new production migrations.
 
 ## Critical identity finding — blocks hosted external-agent production auth
 
