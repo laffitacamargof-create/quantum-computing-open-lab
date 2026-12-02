@@ -14,6 +14,8 @@ This branch introduces an additive foundation. It does not replace QNexusAi, Nex
 
 - Private app drafts and per-user RLS.
 - Agent activity audit records.
+- Versioned shared workspaces and artifacts for apps, notebooks, circuits, algorithms, projects, files and execution reports.
+- Cross-user share proposals; artifact access is not granted until the recipient explicitly approves through the protected database function.
 - Stateless JSON-RPC MCP endpoint with initialize, tools/list, tools/call, resources/list and resources/read.
 - Initial tools: ecosystem description, resources list, create/read/update private app draft and obtain direct Studio URL.
 - No publish tool is exposed; creating or editing a draft cannot publish it.
@@ -36,6 +38,7 @@ This branch introduces an additive foundation. It does not replace QNexusAi, Nex
 - Every operation should return structured status, operation ID, evidence references and safe error codes.
 - Keep user artifacts, agent sessions and audit records isolated by owner and client identity.
 - The operator must be replaceable and optional; do not bake model-specific assumptions into the operation layer.
+- QNexusAi and external agents can collaborate through the same artifact IDs and versions. Cross-account access uses recipient-approved grants; same-account agents share the user's workspace under the user's identity.
 
 ## Deployment order
 
