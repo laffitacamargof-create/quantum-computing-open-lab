@@ -158,6 +158,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
       - name: Validate OCI Always Free runtime deployment
         run: |
+          terraform -chdir=deploy/oci fmt -diff
           terraform -chdir=deploy/oci fmt -check
           terraform -chdir=deploy/oci init -backend=false -input=false
           terraform -chdir=deploy/oci validate
