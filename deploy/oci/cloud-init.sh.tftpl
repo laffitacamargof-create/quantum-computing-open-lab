@@ -2,8 +2,8 @@
 set -euo pipefail
 exec > >(tee -a /var/log/quolab-runtime-bootstrap.log) 2>&1
 
-REPO_BRANCH='\${repo_branch}'
-RUNTIME_ENV_B64='\${runtime_env_b64}'
+REPO_BRANCH='${repo_branch}'
+RUNTIME_ENV_B64='${runtime_env_b64}'
 
 dnf install -y podman git curl jq
 systemctl enable --now podman.socket || true
