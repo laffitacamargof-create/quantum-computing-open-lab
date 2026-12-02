@@ -616,14 +616,21 @@ const NB_GATE_DEFS={
  CX:{sym:'CX',bg:'#007070',code:'qc.cx({q},{q2})'},CZ:{sym:'CZ',bg:'#00695c',code:'qc.cz({q},{q2})'},SWAP:{sym:'SW',bg:'#1565c0',code:'qc.swap({q},{q2})'},
  CCX:{sym:'CCX',bg:'#005f6a',code:'qc.ccx({q},{q2},{q3})'},CSWAP:{sym:'CSW',bg:'#283593',code:'qc.cswap({q},{q2},{q3})'},M:{sym:'M',bg:'#6d4c41',code:'qc.measure({q},{q})'}
 };
+function parseResearchAngle(value){
+ const s=String(value??'').replace(/\s+/g,'').replace(/(?:np|math)\.pi|\bpi\b/gi,'PI');
+ if(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)){const n=Number(s);return Number.isFinite(n)?n:null;}
+ const m=s.match(/^([-+]?(?:\d+(?:\.\d*)?|\.\d+)?)(?:\*)?PI(?:\/([-+]?(?:\d+(?:\.\d*)?|\.\d+)))?$/i);
+ if(!m)return null;const a=m[1]===''||m[1]==='+'?1:m[1]==='-'?-1:Number(m[1]),b=m[2]?Number(m[2]):1;
+ return Number.isFinite(a)&&Number.isFinite(b)&&b!==0?a*Math.PI/b:null;
+}
 function parseQiskitCircuitCode(source){
  const code=String(source||''),decl=code.match(/QuantumCircuit\s*\(\s*(\d+)/),gates=[],warnings=[];
  let qubits=decl?Math.max(1,Math.min(20,Number(decl[1]))):1;
- const add=(id,q,q2,q3)=>{const def=NB_GATE_DEFS[id];if(!def)return;gates.push({id,q,q2,q3,uid:gates.length+1,def:{bg:def.bg,sym:def.sym,code:def.code}});qubits=Math.max(qubits,q+1,(q2??-1)+1,(q3??-1)+1);};
+ const add=(id,q,q2,q3,params)=>{const def=NB_GATE_DEFS[id];if(!def)return;gates.push({id,q,q2,q3,params,uid:gates.length+1,def:{bg:def.bg,sym:def.sym,code:def.code}});qubits=Math.max(qubits,q+1,(q2??-1)+1,(q3??-1)+1);};
  for(const line of code.split(/\r?\n/)){let m;
   if((m=line.match(/\bqc\.([A-Z][A-Za-z0-9_]*)\s*\((.*)\)\s*(?:#.*)?$/))){const tgg=tgNbGate(m[1],m[2]);if(tgg){gates.push({...tgg,uid:gates.length+1});qubits=Math.max(qubits,...tgg.qs.map(x=>x+1));continue;}}
   if((m=line.match(/\bqc\.(h|x|y|z|s|t|sx)\s*\(\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[2]);continue;}
-  if((m=line.match(/\bqc\.(rx|ry|rz)\s*\(\s*([^,]+),\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[3]);continue;}
+  if((m=line.match(/\bqc\.(rx|ry|rz)\s*\(\s*([^,]+),\s*(\d+)\s*\)/i))){const angle=parseResearchAngle(m[2]);if(angle===null)warnings.push('Unsupported rotation parameter: '+m[2]);else add(m[1].toUpperCase(),+m[3],undefined,undefined,[angle]);continue;}
   if((m=line.match(/\bqc\.(cx|cz|swap)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[2],+m[3]);continue;}
   if((m=line.match(/\bqc\.(ccx|cswap)\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add(m[1].toLowerCase()==='cswap'?'CSWAP':'CCX',+m[2],+m[3],+m[4]);continue;}
   if((m=line.match(/\bqc\.measure\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add('M',+m[1]);continue;}
@@ -662,6 +669,32 @@ function visualCircuitCode(data){
 }
 function syncCircuitCellFromCode(cell,source){
  const parsed=parseQiskitCircuitCode(source);cell.hiddenCode=String(source||'');cell.code='';cell.circuitData=parsed.circuitData;cell.visualWarnings=parsed.warnings;return parsed;
+}
+function openCircuitResearch(cellId){
+ const cell=cells.find(c=>c.id===cellId);if(!cell||cell.type!=='circuit')return;
+ try{
+  let data=cell.circuitData,warnings=cell.visualWarnings||[];
+  if((!data||!Array.isArray(data.gates))&&(cell.hiddenCode||'').trim()){const parsed=parseQiskitCircuitCode(cell.hiddenCode);data=parsed.circuitData;warnings=parsed.warnings;}
+  if(warnings.length)throw new Error('Unsupported source operations: '+warnings.join(' · '));
+  if(!data||!Array.isArray(data.gates))throw new Error('This cell does not contain a readable visual circuit.');
+  const gates=data.gates.map(g=>{
+   if(g.tg||g.block)throw new Error('Composite and theoretical-gate blocks must be decomposed into supported primitive gates first.');
+   const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
+   const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
+   if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
+   else if(id==='CCX'||id==='TOFFOLI'){out.c=[q,q2];out.t=[q3];}
+   else if(id==='CSW'||id==='CSWAP'||id==='FREDKIN'){out.c=[q];out.t=[q2,q3];}
+   else if(id==='SWAP'){out.t=[q,q2];}
+   else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
+   else out.t=[q];
+   const p=g.params||g.p||g.theta||g.angle;if(p!==undefined)out.p=Array.isArray(p)?p:[p];
+   if(['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
+   return out;
+  });
+  const n=Number(data.qubits||data.n||1);
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',circuit:{n,init:Array(n).fill('0'),gates}});
+  notify('Opening Quantum Circuit Researcher...');
+ }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
 }
 function openCircuitEditor(cellId){
  const cell=cells.find(c=>c.id===cellId);
@@ -2377,6 +2410,7 @@ function buildCellEl(cell,i){
           <button class="circ-edit-btn" onclick="event.stopPropagation();openCircuitEditor('${cell.id}')">
             ✏ Edit Circuit
           </button>
+          ${(hasCircuit||hasCode)?`<button class="circ-edit-btn" style="background:rgba(0,200,255,.1);border-color:rgba(0,200,255,.35);color:var(--bl2);" onclick="event.stopPropagation();openCircuitResearch('${cell.id}')" title="Inspect ideal state evolution step by step">⚛ Research</button>`:''}
           ${hasCode?`<button class="circ-edit-btn" style="background:rgba(0,136,255,.1);border-color:rgba(0,136,255,.3);color:var(--bl2);"
             onclick="event.stopPropagation();runCell('${cell.id}')">▶ Run</button>`:''}
         </div>
