@@ -391,7 +391,8 @@ function explainGate(g) {
 
 /* ---------------- app state ---------------- */
 const $ = id => document.getElementById(id);
-let RESEARCH_SESSION = { source: 'standalone', returnTo: null, cellId: null };\nconst APP = { sim: null, step: 0, playing: false, timer: null, speed: 1, anim: null, view: { yaw: -0.6, pitch: 0.35, zoom: 1 }, mq: 0, trail: true, mview: { yaw: -0.6, pitch: 0.35, zoom: 1 } };
+let RESEARCH_SESSION = { source: 'standalone', returnTo: null, cellId: null };
+const APP = { sim: null, step: 0, playing: false, timer: null, speed: 1, anim: null, view: { yaw: -0.6, pitch: 0.35, zoom: 1 }, mq: 0, trail: true, mview: { yaw: -0.6, pitch: 0.35, zoom: 1 } };
 const ROWH = 96, COLW = 72, PADL = 56;
 const vecOf = (k, q) => { const b = APP.sim.an[k].qubits[q]; return [b.x, b.y, b.z]; };
 function curVecs() {
