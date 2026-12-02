@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
-import asyncio\nfrom unittest.mock import patch\nfrom app import _bearer_token, _user_is_valid, _profile_is_active, _verify_supabase_user, health_predict_post
+import asyncio
+from app import _bearer_token, _user_is_valid, _profile_is_active, _verify_supabase_user, health_predict_post
 
 
 class RuntimeIdentityTests(unittest.TestCase):
