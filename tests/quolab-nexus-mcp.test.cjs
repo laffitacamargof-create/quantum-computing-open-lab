@@ -1,11 +1,11 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const edge=fs.readFileSync("supabase/functions/quolab-nexus-mcp/index.ts","utf8");
-const sql=fs.readFileSync("supabase/migrations/20261201190000_nexus_agent_workspaces.sql","utf8");
-const links=fs.readFileSync("supabase/migrations/20261201210000_quantum_app_draft_capability_links.sql","utf8");
-const workspaceSql=fs.readFileSync("supabase/migrations/20261201220000_nexus_shared_agent_workspaces.sql","utf8");
-const proposalSql=fs.readFileSync("supabase/migrations/20261201200000_nexus_connector_assignment_proposals.sql","utf8");
-const hardenSql=fs.readFileSync("supabase/migrations/20261202060000_harden_nexus_agent_rls_and_share_lookup.sql","utf8");
+const sql=fs.readFileSync("supabase/migrations/20261202052449_nexus_agent_workspaces.sql","utf8");
+const links=fs.readFileSync("supabase/migrations/20261202052451_quantum_app_draft_capability_links.sql","utf8");
+const workspaceSql=fs.readFileSync("supabase/migrations/20261202052453_nexus_shared_agent_workspaces.sql","utf8");
+const proposalSql=fs.readFileSync("supabase/migrations/20261202052450_nexus_connector_assignment_proposals.sql","utf8");
+const hardenSql=fs.readFileSync("supabase/migrations/20261202052856_harden_nexus_agent_rls_and_share_lookup.sql","utf8");
 const studio=fs.readFileSync("quolab-nexus-app-studio.html","utf8");
 const openapi=fs.readFileSync("integrations/mcp/openapi.yaml","utf8");
 assert.match(edge,/signed_in_user_required/);
