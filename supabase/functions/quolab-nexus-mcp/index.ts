@@ -15,6 +15,11 @@ const catalog = [
 const toolDefs = [
  {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.resources.list",description:"List QuOLab modules and their documented capabilities. Read-only.",inputSchema:{type:"object",properties:{}}},
+ {name:"quolab.connectors.list",description:"List the authenticated user’s AI, CPU, QPU, storage and external API connectors without exposing credentials or secret references.",inputSchema:{type:"object",properties:{service_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]}},additionalProperties:false}},
+ {name:"quolab.puzzle.list_published_apps",description:"Search the public Quantum Puzzle catalogue. Returns metadata only.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
+ {name:"quolab.puzzle.get_published_app",description:"Read a published public Quantum Puzzle app, including its code for inspection. Does not execute or modify it.",inputSchema:{type:"object",properties:{app_id:{type:"string",maxLength:160}},required:["app_id"],additionalProperties:false}},
+ {name:"quolab.projects.search_resources",description:"Search public Projects resources such as notebooks, PDFs and videos.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},kind:{type:"string",enum:["nb","pdf","video"]},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
+ {name:"quolab.agent.activity.list",description:"Read the authenticated user’s recent QNexusAi and external-agent activity records.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false}},
  {name:"quolab.app.create_draft",description:"Create a private, unpublished Quantum App Studio draft. This tool never publishes.",inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["name"],additionalProperties:false}},
  {name:"quolab.app.get_draft",description:"Read a private app draft owned by the authenticated user.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.app.update_draft",description:"Update an owned private app draft. Does not publish or execute it.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},name:{type:"string",maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
@@ -39,7 +44,7 @@ function limited(id:string){const now=Date.now(),b=buckets.get(id);if(!b||now-b.
 function str(v:unknown,key:string,max:number,required=false):string|undefined{if(v===undefined&&!required)return;if(typeof v!=="string"||(required&&!v.trim())||v.length>max)throw new Error("invalid_"+key);return v;}
 function obj(v:unknown):Record<string,unknown>{if(v===undefined)return {};if(!v||typeof v!=="object"||Array.isArray(v))throw new Error("invalid_object");return v as Record<string,unknown>;}
 async function audit(db:any,userId:string,artifactId:string|null,agent:string,action:string,details:Record<string,unknown>={}) {
- const actor=agent==="qnexusai"?"qnexusai":agent==="user"?"user":"external_ai";
+ const actor="external_ai";
  const safe=Object.fromEntries(Object.entries(details).filter(([k])=>!/secret|token|password|api.?key|credential/i.test(k)));
  const {error:e}=await db.from("nexus_agent_activity").insert({owner_id:userId,artifact_id:artifactId,actor_type:actor,actor_id:agent.slice(0,120),action,status:"completed",details:safe});
  if(e)console.warn("activity_audit_failed",e.code);
@@ -47,6 +52,35 @@ async function audit(db:any,userId:string,artifactId:string|null,agent:string,ac
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string){
  if(name==="quolab.ecosystem.describe")return toolResult({name:"QuOLab Nexus",roles:{small_operator:"Optional operational specialist; interprets requests, knows tools and performs deterministic operations. It is not the physics/programming reasoner.",large_reasoner:"Selected by native agent through Nexus Connectors, or supplied by external AI; performs deep reasoning, mathematics, physics and programming."},fallback:"If the small operator is unavailable, the large model/client calls the same operation tools directly. Native large-model selection remains independent.",modules:catalog});
  if(name==="quolab.resources.list")return toolResult(catalog);
+ if(name==="quolab.connectors.list"){
+  const kind=str(a.service_kind,"service_kind",20);
+  let query=db.from("nexus_user_api_connections").select("id,service_kind,provider,endpoint_url,model,auth_type,display_name,enabled,created_at,updated_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(100);
+  if(kind)query=query.eq("service_kind",kind);
+  const {data,error:e}=await query;if(e)throw new Error("connector_list_failed");
+  return toolResult((data||[]).map((item:any)=>({...item,secret_available:item.auth_type!=="none",credentials_exposed:false})));
+ }
+ if(name==="quolab.puzzle.list_published_apps"){
+  const q=str(a.query,"query",120)||"";const limit=Math.min(Math.max(Number(a.limit)||30,1),50);
+  let query=db.from("quantum_published_apps").select("id,name,title,description,tags,duration,version,published_at,is_active").eq("is_active",true).order("published_at",{ascending:false}).limit(limit);
+  if(q)query=query.ilike("title","%"+q+"%");
+  const {data,error:e}=await query;if(e)throw new Error("published_apps_list_failed");return toolResult(data||[]);
+ }
+ if(name==="quolab.puzzle.get_published_app"){
+  const id=str(a.app_id,"app_id",160,true)!;
+  const {data,error:e}=await db.from("quantum_published_apps").select("id,name,title,description,tags,duration,python_code,html_code,server_url,version,published_at,is_active").eq("id",id).eq("is_active",true).maybeSingle();
+  if(e||!data)throw new Error("published_app_not_found");return toolResult(data);
+ }
+ if(name==="quolab.projects.search_resources"){
+  const q=str(a.query,"query",120)||"";const kind=str(a.kind,"kind",10);const limit=Math.min(Math.max(Number(a.limit)||30,1),50);
+  let query=db.from("repo_items").select("id,kind,slug,title,description,tags,cell_count,est_minutes,author_name,file_url,version,created_at").order("updated_at",{ascending:false}).limit(limit);
+  if(kind)query=query.eq("kind",kind);if(q)query=query.ilike("title","%"+q+"%");
+  const {data,error:e}=await query;if(e)throw new Error("project_resource_search_failed");return toolResult(data||[]);
+ }
+ if(name==="quolab.agent.activity.list"){
+  const artifact=str(a.artifact_id,"artifact_id",80);const limit=Math.min(Math.max(Number(a.limit)||30,1),100);
+  let query=db.from("nexus_agent_activity").select("id,artifact_id,actor_type,actor_id,action,status,details,created_at").eq("owner_id",userId).order("created_at",{ascending:false}).limit(limit);
+  if(artifact)query=query.eq("artifact_id",artifact);const {data,error:e}=await query;if(e)throw new Error("agent_activity_list_failed");return toolResult(data||[]);
+ }
  if(name==="quolab.app.create_draft"){
   const nameValue=str(a.name,"name",160,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
   const py=str(a.python_code,"python_code",500000)||"";const html=str(a.html_code,"html_code",500000)||"";
