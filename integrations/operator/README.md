@@ -1,35 +1,40 @@
 # Optional small-model operator
 
-The small model is not a reasoning model and is not a dependency for the ecosystem.
+The small model is an optional operational planner, not a physics, mathematics or programming reasoner. The selected large model remains responsible for domain reasoning and result verification.
 
-## Responsibilities
+## Operational scope inherited from QuOLab
 
-- Interpret the user's operational intent.
-- Read the canonical tool/module catalog and current UI/runtime state.
-- Choose the correct tool, required parameters and operation order.
-- Explain module capabilities and how to use them.
-- Monitor action receipts, syntax errors, runtime errors and state changes.
-- Ask a large reasoner for code, mathematics, physics or complex logic when required.
+The browser domain adapter is loaded by the existing QNexusAi module connector. It reuses the module's established operation interfaces rather than replacing them:
 
-It does not generate scientific algorithms or complex application code. It does not replace the large model selected in Nexus Connectors.
+- Quantum Notebook: add circuit/Markdown cells, write hidden Qiskit source, write Markdown, run a circuit cell and request a noise experiment through the existing acknowledged `OPENQ_AI_*` message protocol.
+- Quantum Open Lab: write Qiskit source, run the configured compiler and request noise experiments through its existing acknowledged message protocol.
+- Quantum Puzzle, nested App Studio, Projects, Nexus Connectors and Help: inspect the live module and perform bounded visible-control actions through the existing selector validation, role checks and confirmation gates.
+- All operations return receipts. A dispatch is not treated as proof of execution; the module's ACK/result is required. The adapter stops a sequence at the first failed step.
 
-## Contract
+The browser adapter is `integrations/domain-adapters/browser-module-adapter.js`; its public browser API is `window.QuOLabNexusDomainOperations`. It is initialized after the existing `QuOLabNexusAgent` frame connector loads.
 
-The operator-adapter.js module calls an optional operator service at /v1/operate. It sends a bounded user goal, catalog version, available tool names and a sanitized context snapshot. The service receives request_id, goal, catalog_version, available_tools (full tool schemas), modules, a sanitized context snapshot and agent identity. It returns a bounded structured operation plan with status=planned and steps containing tool, arguments, purpose and verification.
+## Operator service contract
 
-The host validates every tool against the exact per-request allowed_tools set, then validates arguments, permissions and confirmation requirements before execution. The operator cannot invent tools or expand its own permissions. The operator never receives provider API keys or raw connector secrets.
+`operator-adapter.js` calls an optional service at `/v1/operate`. It sends a bounded user goal, catalog version, only the allowed tool schemas, module descriptions and sanitized context. The service returns a bounded structured plan.
+
+The host validates every tool name and can validate all arguments before the first side effect. It then executes steps sequentially through a supplied trusted executor. It never trusts the operator to execute its own plan.
 
 ## Failure semantics
 
-- No endpoint configured: return mode=direct.
-- Timeout, HTTP error, malformed response or invalid tool plan: return mode=direct.
-- The large model continues with the same domain tools; there is no wait loop and no model-selection change.
-- A plan is not an execution receipt. The host executes and verifies each operation.
-- Never replay a non-idempotent action after an ambiguous result.
+- No endpoint or no permitted tools: use direct mode.
+- Timeout, HTTP error, malformed plan, unlisted tool or preflight schema rejection: use direct mode before any side effect.
+- Once a plan starts executing, a failed step stops the sequence. Completed operations are not replayed and the host does not silently fall back and duplicate them.
+- The large model receives partial receipts and decides how to recover.
+- Operator failure never changes the user's selected large-model provider.
 
-## Two integrations
+## Security
 
-- Native QNexusAi: the large model remains the selected Nexus Connectors model. The adapter can later be inserted before the existing action loop as an optional operational planner.
-- External MCP clients: the external large model can later call an operator delegation tool. When unavailable, the same MCP tools remain directly available to the external model.
+- Never send provider credentials, raw API keys, passwords, JWTs or session tokens to the operator.
+- Module actions retain existing role checks and confirmation dialogs.
+- UI selectors are validated by the canonical QNexusAi connector.
+- Notebook/Open Lab execution still uses the user's configured runtime and connector permissions.
+- Publishing, deletion, connector administration and paid QPU operations remain subject to their existing confirmation/authorization gates.
 
-The adapter is deliberately not wired into the live agent in this first stage. That avoids changing current QNexusAi behavior before the operator server and account authorization are ready.
+## Deliberate integration boundary
+
+The browser adapter is available to the native browser ecosystem. The hosted MCP endpoint is a separate server-side interface. Its current remote operations cover app drafts, workspace artifacts, connector/resource metadata and Puzzle/Projects discovery; it does not tunnel an external MCP call into a user's open browser tab. Full remote Notebook/Open Lab/Puzzle runtime adapters require server-side domain services and verified identity/scopes. The small model service is optional and is not deployed or activated by this repository change.
