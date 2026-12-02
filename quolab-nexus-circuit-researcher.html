@@ -573,6 +573,7 @@ const PRESETS = {
   'Bell with phase (RY)': { title: 'RY + CNOT', n: 2, gates: [{ g: 'RY', t: [0], p: [Math.PI / 3] }, { g: 'CX', c: [0], t: [1] }] }
 };
 function load(input, opts = {}) {
+  if (opts && (opts.source || opts.returnTo || opts.cellId)) RESEARCH_SESSION = { source: opts.source || RESEARCH_SESSION.source, returnTo: opts.returnTo || RESEARCH_SESSION.returnTo, cellId: opts.cellId || RESEARCH_SESSION.cellId };
   const sim = buildSim(typeof input === 'string' ? JSON.parse(input) : input);
   pause(); APP.sim = sim; APP.step = 0; APP.anim = null;
   $('meta').textContent = (sim.title ? sim.title + ' · ' : '') + sim.n + ' qubit' + (sim.n > 1 ? 's' : '') + ' · ' + sim.layers.length + ' step' + (sim.layers.length === 1 ? '' : 's') + (opts.source ? ' · from ' + opts.source : '');
