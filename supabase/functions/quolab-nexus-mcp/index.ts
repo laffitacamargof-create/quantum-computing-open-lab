@@ -121,14 +121,14 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(!allowed.length||allowed.length>24||allowed.some((x:unknown)=>typeof x!=="string"||!toolDefs.some(t=>t.name===x)||x==="quolab.operator.execute"))throw new Error("invalid_allowed_tools");
   const endpoint=env("QUOLAB_OPERATOR_URL").replace(/\\/+$/,"");const apiKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!apiKey||!safeEndpoint(endpoint))return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
-  const context=obj(a.context);const safeContext=JSON.parse(JSON.stringify(context,(key,value)=>/secret|token|password|api.?key|credential/i.test(key)?"[REDACTED]":value).slice(0,24000));
+  const context=obj(a.context);const serializedContext=JSON.stringify(context,(key,value)=>/secret|token|password|api.?key|credential/i.test(key)?"[REDACTED]":value);const safeContext=serializedContext.length>24000?{truncated:true,serialized_preview:serializedContext.slice(0,23000)}:JSON.parse(serializedContext);
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
   try{
    const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({goal,catalog:toolDefs.filter(t=>allowed.includes(t.name)),modules:catalog,context:safeContext,agent:String(a.agent||"external_ai").slice(0,80)})});
    if(!response.ok)throw new Error("operator_http_"+response.status);plan=await response.json();
   }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",next_action:"Continue directly with the available quolab.* tools; do not wait for the small operator."});}
   finally{clearTimeout(timeout);}
-  if(!plan||plan.status!=="planned"||!Array.isArray(plan.steps)||plan.steps.length>20)return toolResult({available:false,mode:"direct",reason:"operator_invalid_plan",next_action:"Continue directly with the available quolab.* tools."});
+  if(!plan||plan.status!=="planned"||!Array.isArray(plan.steps)||!plan.steps.length||plan.steps.length>20)return toolResult({available:false,mode:"direct",reason:"operator_invalid_plan",next_action:"Continue directly with the available quolab.* tools."});
   const results:any[]=[];
   for(let i=0;i<plan.steps.length;i++){
    const step=plan.steps[i];if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments)){results.push({index:i,status:"rejected",error:"operator_step_invalid_or_not_allowed"});break;}
