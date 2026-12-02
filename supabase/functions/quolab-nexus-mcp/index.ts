@@ -31,7 +31,7 @@ const toolDefs = [
 function env(k:string){return Deno.env.get(k)?.trim()||"";}
 function reply(status:number,body:unknown,origin:string|null,extra:Record<string,string>={}) {
  const allowed=origin&&ALLOWED_ORIGINS.has(origin)?origin:"https://laffitacamargof-create.github.io";
- return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
+ return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version","Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
 }
 function result(id:unknown,value:unknown){return {jsonrpc:"2.0",id,result:value};}
 function error(id:unknown,code:number,message:string){return {jsonrpc:"2.0",id,error:{code,message}};}
@@ -190,13 +190,36 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  throw new Error("unknown_tool");
 }
+async function routeRest(req:Request,url:URL,db:any,userId:string){
+ const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
+ const q=url.searchParams;
+ if(method==="GET"&&path==="ecosystem"){name="quolab.ecosystem.describe";}
+ else if(method==="GET"&&path==="resources"){name="quolab.resources.list";}
+ else if(method==="GET"&&path==="resources/status"){name="quolab.resources.status";}
+ else if(method==="GET"&&path==="connectors"){name="quolab.connectors.list";if(q.get("service_kind"))args.service_kind=q.get("service_kind");}
+ else if(method==="GET"&&path==="connectors/assignment-proposals"){name="quolab.connectors.proposals.list";if(q.get("status"))args.status=q.get("status");}
+ else if(method==="POST"&&path==="connectors/assignment-proposals"){name="quolab.connectors.propose_assignment";}
+ else if(method==="GET"&&path==="puzzle/apps"){name="quolab.puzzle.list_published_apps";if(q.get("query"))args.query=q.get("query");if(q.get("limit"))args.limit=Number(q.get("limit"));}
+ else if(method==="GET"&&path.startsWith("puzzle/apps/")){name="quolab.puzzle.get_published_app";args.app_id=decodeURIComponent(path.slice("puzzle/apps/".length));}
+ else if(method==="GET"&&path==="projects/resources"){name="quolab.projects.search_resources";if(q.get("query"))args.query=q.get("query");if(q.get("kind"))args.kind=q.get("kind");if(q.get("limit"))args.limit=Number(q.get("limit"));}
+ else if(method==="GET"&&path==="activity"){name="quolab.agent.activity.list";if(q.get("artifact_id"))args.artifact_id=q.get("artifact_id");if(q.get("limit"))args.limit=Number(q.get("limit"));}
+ else if(method==="POST"&&path==="apps/drafts"){name="quolab.app.create_draft";}
+ else if((method==="GET"||method==="PATCH")&&/^apps\\/drafts\\/[0-9a-f-]{36}$/i.test(path)){const id=path.split("/")[2];args.app_id=id;name=method==="GET"?"quolab.app.get_draft":"quolab.app.update_draft";}
+ else if(method==="POST"&&/^apps\\/drafts\\/[0-9a-f-]{36}\\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
+ else return reply(404,{error:"route_not_found"},req.headers.get("origin"));
+ if(method==="POST"||method==="PATCH"){try{const parsed=JSON.parse(await body(req));if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return reply(400,{error:"invalid_json_object"},req.headers.get("origin"));args={...args,...parsed};}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},req.headers.get("origin"));}}
+ try{const result=await callTool(name,args,db,userId);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
+ catch(e){return reply(400,{error:"operation_failed",detail:e instanceof Error?e.message:"unknown_error"},req.headers.get("origin"));}
+}
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin");
  if(req.method==="OPTIONS")return origin&&!ALLOWED_ORIGINS.has(origin)?new Response(null,{status:403}):reply(204,null,origin);
  if(origin&&!ALLOWED_ORIGINS.has(origin))return reply(403,{error:"origin_not_allowed"},origin);
  if(new URL(req.url).pathname.endsWith("/draft-link"))return await handleDraftLink(req,origin);
- if(req.method==="GET")return reply(405,{error:"post_required"},origin);
- if(req.method!=="POST")return reply(405,{error:"method_not_allowed"},origin);
+ const requestUrl=new URL(req.url);
+ const isRest=requestUrl.pathname.includes("/api/v1/");
+ if(req.method==="GET"&&!isRest)return reply(405,{error:"post_required"},origin);
+ if(req.method!=="POST"&&!(isRest&&(req.method==="GET"||req.method==="PATCH")))return reply(405,{error:"method_not_allowed"},origin);
  const auth=req.headers.get("authorization")||"";const token=auth.startsWith("Bearer ")?auth.slice(7):"";
  if(!token)return reply(401,{error:"bearer_token_required"},origin,{"WWW-Authenticate":"Bearer"});
  const supabaseUrl=env("SUPABASE_URL"),anon=env("SUPABASE_ANON_KEY")||env("SUPABASE_PUBLISHABLE_KEY");
@@ -205,6 +228,7 @@ Deno.serve(async(req:Request)=>{
  const {data:userData,error:userError}=await db.auth.getUser(token);const user=userData?.user;
  if(userError||!user||user.is_anonymous===true)return reply(401,{error:"signed_in_user_required"},origin,{"WWW-Authenticate":"Bearer"});
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
+ if(isRest)return await routeRest(req,requestUrl,db,user.id);
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
  if(msg?.jsonrpc!=="2.0"||typeof msg.method!=="string")return reply(400,error(msg?.id,-32600,"Invalid JSON-RPC request"),origin);
  if(msg.method.startsWith("notifications/"))return reply(202,null,origin);
