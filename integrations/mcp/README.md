@@ -40,15 +40,17 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 - Public Puzzle app/resource discovery operations.
 - Optional small-operator delegation with tool allowlisting, bounded sequential execution and direct-mode fallback.
 - OpenAPI contract, operator adapter contract, security/identity migration plan, tests and CI checks.
-- Proposed SQL migration files are included in the repository branch but have **not** been applied to the active Supabase project.
+- Four additive workspace, artifact, activity, connector-proposal and scoped-draft-link migrations have been applied to QCOL2 on 2026-12-02; the active migration history and resulting tables were queried after application.
 
 ## Not production complete
 
 - The current QuOLab browser account flow is local-browser identity; it is not a secure server identity for external OAuth. Hosted ChatGPT/Claude integration still requires server-backed identity and OAuth 2.1 authorization code + PKCE, scopes, client consent, token rotation and revocation.
 - The full real domain adapters for Notebook, Open Lab, Studio runtime, Puzzle lifecycle and execution evidence are not complete. A catalog entry or static tool schema is not proof that a module operation is implemented.
 - The optional operator service is not deployed, and the adapter is not yet wired into the live native QNexusAi action loop.
-- Live Supabase schema drift must be reconciled before any migration is applied.
-- Browser E2E, OAuth/MCP client interoperability, RLS ownership and live runtime tests remain required.
+- The four new migrations are now recorded in the active QCOL2 migration history; the older baseline history was left untouched.
+- The deployed endpoint has not yet been proven with a real signed-in external client token. CI now includes an unauthenticated live smoke test and can run authenticated discovery/resource checks when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
+- Hosted remote execution for Open Lab/Notebook, Python/Qiskit runtime dispatch, real QPU jobs and provider-specific connector health tests are not yet implemented. The current hosted MCP server does not tunnel into a browser tab.
+- OAuth 2.1 client registration/consent and per-client scopes are not implemented; current access uses a signed-in Supabase user JWT.
 
 ## JavaScript client SDK
 
@@ -86,6 +88,6 @@ Do not put a service-role key or provider API key in this client. The token must
 
 ## Database and deployment status
 
-This GitHub work does not authorize or perform a production database migration, user-account conversion, credential migration or Edge Function deployment. The SQL files are proposed source changes only. Reconcile the active project's migration history and obtain explicit authorization before applying them.
+QCOL2 is the active Supabase project. The four new additive migrations were applied in order on 2026-12-02 and verified by querying migration history, table existence, RLS enablement and share RPC execute grants. No existing user data or accounts were rewritten. Reconcile the active project's migration history and obtain explicit authorization before applying them.
 
-The PR is a published source-code proposal, not a production deployment. Do not merge or describe the integration as production-ready until the identity, domain adapters and end-to-end release criteria are complete.
+The MCP Edge Function was previously deployed and remains JWT-protected. A new deployment is required after the latest share-decision tool addition. The PR remains a draft proposal; the whole ecosystem is not production-complete until remote execution adapters, OAuth client onboarding, operator service deployment and authenticated end-to-end tests are completed.
