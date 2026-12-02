@@ -146,7 +146,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.puzzle.get_published_app"){
   const id=str(a.app_id,"app_id",160,true)!;
   const {data,error:e}=await db.from("quantum_published_apps").select("id,name,title,description,tags,duration,python_code,html_code,server_url,version,published_at,is_active").eq("id",id).eq("is_active",true).maybeSingle();
-  if(e||!data)throw new Error("published_app_not_found");return toolResult(data);
+  if(e||!data)throw new Error("published_app_not_found");return toolResult({...data,server_url:safeEndpoint(data.server_url)});
  }
  if(name==="quolab.projects.search_resources"){
   const q=str(a.query,"query",120)||"";const kind=str(a.kind,"kind",10);const limit=Math.min(Math.max(Number(a.limit)||30,1),50);
@@ -172,8 +172,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   return toolResult({...data,editor_url:editorUrl,published:false,editor_link_expires_in_seconds:86400});
  }
  if(name==="quolab.app.get_draft"){
-  const id=str(a.app_id,"app_id",80,true)!;const {data,error:e}=await db.from("quantum_app_drafts").select("*").eq("id",id).maybeSingle();
-  if(e||!data)throw new Error("draft_not_found_or_not_owned");await audit(db,userId,id,"external_ai","app.get_draft");return toolResult(data);
+  const id=str(a.app_id,"app_id",80,true)!;const {data,error:e}=await db.from("quantum_app_drafts").select("id,name,description,python_code,html_code,server_url,nexus_slot,nexus_connector_id,manifest,status,version,created_by_agent,updated_by_agent,created_at,updated_at").eq("id",id).maybeSingle();
+  if(e||!data)throw new Error("draft_not_found_or_not_owned");await audit(db,userId,id,"external_ai","app.get_draft");return toolResult({...data,server_url:safeEndpoint(data.server_url)});
  }
  if(name==="quolab.app.update_draft"){
   const id=str(a.app_id,"app_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
