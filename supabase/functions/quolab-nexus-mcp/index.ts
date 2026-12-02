@@ -200,7 +200,8 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
   return normalized;
  });
 }
-async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string=""):Promise<any>{
+async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string="",clientPermissions:Set<string>=FULL_CLIENT_PERMISSIONS,clientId:string|null=null):Promise<any>{
+ if(!canUseTool(name,clientPermissions,clientId))throw new Error("oauth_client_permission_denied:"+permissionForTool(name));
  if(name==="quolab.operator.status"){
   const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\/+$/,"");
   const serviceKey=env("QUOLAB_OPERATOR_API_KEY");
@@ -267,7 +268,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   for(let i=0;i<plan.steps.length;i++){
    const step=plan.steps[i];if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments)){results.push({index:i,status:"rejected",error:"operator_step_invalid_or_not_allowed"});break;}
    if(JSON.stringify(step.arguments).length>64000){results.push({index:i,status:"rejected",error:"operator_arguments_too_large"});break;}
-   try{const outcome=await callTool(step.tool,step.arguments,db,userId,accessToken);results.push({index:i,tool:step.tool,purpose:String(step.purpose||"").slice(0,300),verification:String(step.verification||"").slice(0,300),status:outcome.isError?"failed":"completed",result:outcome.structuredContent||outcome.content});if(outcome.isError)break;}
+   try{const outcome=await callTool(step.tool,step.arguments,db,userId,accessToken,clientPermissions,clientId);results.push({index:i,tool:step.tool,purpose:String(step.purpose||"").slice(0,300),verification:String(step.verification||"").slice(0,300),status:outcome.isError?"failed":"completed",result:outcome.structuredContent||outcome.content});if(outcome.isError)break;}
    catch(e){results.push({index:i,tool:step.tool,status:"failed",error:e instanceof Error?e.message:"operation_failed"});break;}
   }
   const completed=results.length===plan.steps.length&&results.every(x=>x.status==="completed");
@@ -359,7 +360,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    code=cell.source;
   }
   const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
-  const executionResult=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:String(a.agent||"external_ai")},db,userId,accessToken);
+  const executionResult=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:String(a.agent||"external_ai")},db,userId,accessToken,clientPermissions,clientId);
   if((executionResult as any).isError)throw new Error("quantum_runtime_execution_failed");
   const execution=(executionResult as any).structuredContent?.data?.execution;
   if(!execution)throw new Error("quantum_runtime_missing_execution_receipt");
@@ -516,7 +517,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(e||!app)throw new Error("published_app_not_found");
   const code=str(app.python_code,"published_python_code",20000,true)!;
   const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
-  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_puzzle"},db,userId,accessToken);
+  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_puzzle"},db,userId,accessToken,clientPermissions,clientId);
   if((executed as any).isError)throw new Error("published_app_execution_failed");
   const execution=(executed as any).structuredContent?.data?.execution;
   if(!execution)throw new Error("published_app_missing_execution_receipt");
@@ -565,7 +566,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(e||!draft)throw new Error("draft_not_found_or_not_owned");
   const code=str(draft.python_code,"draft_python_code",20000,true)!;
   const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
-  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_app_studio"},db,userId,accessToken);
+  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_app_studio"},db,userId,accessToken,clientPermissions,clientId);
   if((executed as any).isError)throw new Error("draft_python_test_failed");
   const execution=(executed as any).structuredContent?.data?.execution;
   if(!execution)throw new Error("draft_test_missing_execution_receipt");
