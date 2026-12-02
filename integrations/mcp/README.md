@@ -79,11 +79,11 @@ Do not put a service-role key or provider API key in this client. The token must
 
 ## Quantum Circuit Researcher
 
-The authenticated MCP tool `quolab.circuit_researcher.prepare` accepts a normalized circuit payload and returns a direct URL to the visual Quantum Circuit Researcher. The REST equivalent is `POST /api/v1/circuit-researcher/prepare`; the JavaScript SDK exposes `prepareCircuitResearcher(circuit)`.
+The authenticated MCP tools `quolab.circuit_researcher.prepare` (normalized circuit) and `quolab.circuit_researcher.import_code` (raw source snippet) return direct URLs to the visual Quantum Circuit Researcher. REST equivalents are `POST /api/v1/circuit-researcher/prepare` and `POST /api/v1/circuit-researcher/import-code`; the JavaScript SDK exposes `prepareCircuitResearcher(circuit)` and `importCircuitResearcherCode(sourceCode)`. The latter accepts Qiskit, Cirq, PennyLane and Amazon Braket snippets.
 
-The native QNexusAi browser adapter also supports the `circuit-researcher` module with acknowledged `load_circuit`, `set_step`, `play`, `pause` and `get_state` operations. Open Lab and Notebook can hand off circuits to the researcher; the shell verifies the sending iframe and Return and Save stores a bounded research snapshot locally before returning to the originating tool.
+The native QNexusAi browser adapter also supports the `circuit-researcher` module with acknowledged `load_circuit`, `import_code`, `set_step`, `play`, `pause` and `get_state` operations. The source parser is restricted to recognized straight-line circuit statements and numeric angle expressions; it does not execute arbitrary code. Open Lab and Notebook can hand off circuits to the researcher; the shell verifies the sending iframe and Return and Save stores a bounded research snapshot locally before returning to the originating tool.
 
-Scientific contract: ideal noiseless unitary evolution, maximum 8 qubits and 150 gates. Measurements are surfaced as warnings; the researcher does not model measurement collapse, noise, classical feed-forward or QPU jobs. It accepts normalized gate payloads; arbitrary Qiskit/Cirq/PennyLane/Braket source parsing is a separate adapter capability and is not claimed by this endpoint.
+Scientific contract: ideal noiseless unitary evolution, maximum 8 qubits and 150 gates. Measurements are surfaced as warnings; the researcher does not model measurement collapse, noise, classical feed-forward or QPU jobs. Source-code import is performed locally in the Researcher page on Founder CPU with routing disabled; the MCP server only returns a URL and never executes the source.
 
 ## Security and release boundaries
 
