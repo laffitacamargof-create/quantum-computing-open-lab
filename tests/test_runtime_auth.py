@@ -39,11 +39,12 @@ class RuntimeIdentityTests(unittest.TestCase):
         responses = [
             FakeResponse({"id": "user-1", "is_anonymous": False}),
             FakeResponse([{"account_status": "active"}]),
+            FakeResponse(True),
         ]
         with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "public-key"}):
             with patch("app.urllib.request.urlopen", side_effect=responses) as urlopen:
                 self.assertEqual(_verify_supabase_user("valid-token"), ("user-1", 200, "ok"))
-                self.assertEqual(urlopen.call_count, 2)
+                self.assertEqual(urlopen.call_count, 3)
 
     def test_anonymous_session_is_rejected_before_profile_lookup(self):
         class FakeResponse:
@@ -58,6 +59,27 @@ class RuntimeIdentityTests(unittest.TestCase):
             with patch("app.urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
                 self.assertEqual(_verify_supabase_user("anonymous-token"), (None, 401, "signed_in_user_required"))
                 self.assertEqual(urlopen.call_count, 1)
+
+    def test_missing_execute_permission_is_rejected(self):
+        class FakeResponse:
+            def __init__(self, payload):
+                import json
+                self.payload = json.dumps(payload).encode("utf-8")
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                return self.payload
+
+        responses = [
+            FakeResponse({"id": "user-1", "is_anonymous": False}),
+            FakeResponse([{"account_status": "active"}]),
+            FakeResponse(False),
+        ]
+        with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "public-key"}):
+            with patch("app.urllib.request.urlopen", side_effect=responses):
+                self.assertEqual(_verify_supabase_user("client-token"), (None, 403, "execute_permission_required"))
 
 
 if __name__ == "__main__":
