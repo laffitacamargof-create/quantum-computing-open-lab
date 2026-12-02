@@ -66,7 +66,7 @@ try{
  else{
   const {data,error}=await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
   if(error||!data)throw error||new Error("Invalid authorization request.");
-  if(!("authorization_id" in data)&&data.redirect_url){location.replace(data.redirect_url);}
+  if(!("authorization_id" in data)&&data.redirect_url){setStatus("Returning to the application…");location.replace(data.redirect_url);show(loading);}else{
   document.getElementById("client-name").textContent=data.client?.name||"External AI application";
   document.getElementById("client-description").textContent=data.client?.description||"No description provided";
   document.getElementById("redirect-uri").textContent=data.redirect_uri||"Not provided";
@@ -76,6 +76,7 @@ try{
   else{const li=document.createElement("li");li.textContent="No explicit scopes supplied; review the application carefully.";list.appendChild(li);}
   const scopeNode=document.getElementById("scope-summary");scopeNode.replaceChildren(list);
   show(consent);
+  }
  }
 }catch(error){show(loading);setStatus(String(error?.message||error));}
 </script>
