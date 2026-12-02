@@ -475,6 +475,27 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const {data,error:e}=await db.from("nexus_agent_artifacts").update(patch).eq("id",id).select("id,workspace_id,artifact_type,module_id,title,status,version,updated_at").maybeSingle();
   if(e||!data)throw new Error("artifact_update_failed_or_write_not_allowed");await audit(db,userId,null,agent,"workspace.artifact.update",{artifact_id:id,fields:Object.keys(patch)});return toolResult(data);
  }
+ if(name==="quolab.oauth.clients.list"){
+  const {data,error}=await db.from("nexus_oauth_client_permissions").select("client_id,client_name,redirect_uri,permissions,created_at,updated_at,revoked_at").eq("owner_id",userId).order("created_at",{ascending:false});
+  if(error)throw new Error("oauth_client_permissions_list_failed");
+  return toolResult({clients:data||[]});
+ }
+ if(name==="quolab.oauth.clients.set_permissions"){
+  if(clientId!==null)throw new Error("first_party_session_required");
+  const target=str(a.client_id,"client_id",128,true)!;
+  const permissions=Array.isArray(a.permissions)?Array.from(new Set(a.permissions)):[]; 
+  if(!permissions.includes("read")||permissions.length<1||permissions.length>6||permissions.some((p:unknown)=>!["read","write","execute","connectors","share","operator"].includes(String(p))))throw new Error("invalid_oauth_client_permissions");
+  const {data,error}=await db.rpc("nexus_set_oauth_client_permissions",{p_client_id:target,p_client_name:str(a.client_name,"client_name",160)||"External AI",p_redirect_uri:str(a.redirect_uri,"redirect_uri",500)||"",p_permissions:permissions});
+  if(error||!data?.ok)throw new Error("oauth_client_permissions_update_failed");
+  return toolResult(data);
+ }
+ if(name==="quolab.oauth.clients.revoke"){
+  if(clientId!==null)throw new Error("first_party_session_required");
+  const target=str(a.client_id,"client_id",128,true)!;
+  const {data,error}=await db.rpc("nexus_revoke_oauth_client_permissions",{p_client_id:target});
+  if(error||data!==true)throw new Error("oauth_client_permissions_revoke_failed");
+  return toolResult({revoked:true,client_id:target});
+ }
  if(name==="quolab.workspace.share.propose"){
   const artifactId=str(a.artifact_id,"artifact_id",80,true)!;const grantee=str(a.grantee_user_id,"grantee_user_id",80,true)!;
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(grantee)||grantee===userId)throw new Error("invalid_share_recipient");
