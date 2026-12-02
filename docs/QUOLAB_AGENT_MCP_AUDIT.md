@@ -23,6 +23,7 @@
 
 ## Implemented remote domain operations
 
+- **Quantum Circuit Researcher:** registered as a first-class QNexusAi module; browser adapter supports load, step, play, pause and state inspection with acknowledgements. The shell accepts handoffs only from Open Lab and Notebook, preserves the originating notebook cell, and provides Return and Save with a bounded local research snapshot. External MCP clients can call `quolab.circuit_researcher.prepare` to validate a normalized circuit and obtain a direct researcher URL. Ideal/noiseless only, maximum 8 qubits; no measurement collapse, noise, classical feed-forward or QPU dispatch.
 - **Quantum Open Lab:** create/read/update saved Qiskit circuit artifacts in an owned workspace; optimistic version checks; isolated runtime execution; saved execution receipts.
 - **Quantum Notebook:** create/read/update versioned notebook artifacts with ordered code/Markdown cells; execute a selected code cell; persist outputs only if the notebook version has not changed.
 - **Quantum App Studio:** create/read/update private drafts, obtain scoped editor links and run bounded Python tests in the isolated runtime. Agents cannot publish drafts.
@@ -48,9 +49,10 @@
 2. **OAuth 2.1:** enable Supabase's hosted OAuth Server in the QCOL2 Dashboard; publish the consent page from the default branch; register a client; test authorization-code/PKCE, refresh, denial and revocation with ChatGPT/Claude or other target clients. Metadata is live, but hosted OAuth enablement and token exchange are not verified.
 3. **Authenticated E2E:** run MCP discovery, tools/list, workspace/artifact permissions, runtime execution and operator status with a dedicated test user. Use a GitHub Actions secret for the token; never commit it or paste it into chat.
 4. **Quantum hardware:** implement and verify real provider adapters/QPU job dispatch. Local Qiskit/Aer runtime execution is not QPU execution.
-5. **App lifecycle:** full HTML/JS App Studio preview and verification; Puzzle save/duplicate/evolve, review/submission and publication approval workflows.
-6. **Broader connector operations:** live provider execution adapters and quota-aware failover, preserving the selected primary model and avoiding duplicate billing.
-7. **Collaboration:** current sharing is artifact-level with explicit read/write/execute grants and approval. Full workspace-level multi-agent collaboration and conflict resolution remain incomplete.
+5. **Circuit source interoperability:** Circuit Researcher currently accepts normalized circuit payloads. Source-code parsing/adapters for arbitrary Qiskit, Cirq, PennyLane and Braket programs are not implemented by this researcher integration and must be added separately without unsafe `eval` or silent approximation.
+6. **App lifecycle:** full HTML/JS App Studio preview and verification; Puzzle save/duplicate/evolve, review/submission and publication approval workflows.
+7. **Broader connector operations:** live provider execution adapters and quota-aware failover, preserving the selected primary model and avoiding duplicate billing.
+8. **Collaboration:** current sharing is artifact-level with explicit read/write/execute grants and approval. Full workspace-level multi-agent collaboration and conflict resolution remain incomplete.
 
 ## Existing project warnings
 
