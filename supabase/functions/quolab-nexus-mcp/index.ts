@@ -283,7 +283,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const serviceKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!serviceKey)return toolResult({available:false,status:"not_configured",service_auth_configured:Boolean(serviceKey),model_configured:false,fallback:"direct_large_model"});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),5000);
-  try{const response=await fetch(endpoint+"/operator-health",{headers:{Accept:"application/json"},signal:controller.signal});if(!response.ok)return toolResult({available:false,status:"unreachable",model_configured:false,fallback:"direct_large_model"});const health=await response.json();return toolResult({available:true,...health,fallback:"direct_large_model"});}
+  try{const response=await fetch(endpoint+"/operator-health",{headers:{Accept:"application/json"},signal:controller.signal});if(!response.ok)return toolResult({available:false,status:"unreachable",model_configured:false,fallback:"direct_large_model"});const health=await response.json();const ready=health?.status==="ready"&&health?.model_configured===true;return toolResult({available:ready,service_reachable:true,status:health?.status||"unknown",model_configured:health?.model_configured===true,execution_authority:"none",fallback:ready?"none":"direct_large_model"});}
   catch(_){return toolResult({available:false,status:"unreachable",model_configured:false,fallback:"direct_large_model"});}
   finally{clearTimeout(timeout);}
  }
