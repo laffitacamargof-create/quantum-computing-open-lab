@@ -45,7 +45,7 @@ function reply(status:number,body:unknown,origin:string|null,extra:Record<string
  return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version, mcp-method, mcp-name, mcp-param-*","Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
 }
 function result(id:unknown,value:unknown){return {jsonrpc:"2.0",id,result:value};}
-function error(id:unknown,code:number,message:string){return {jsonrpc:"2.0",id,error:{code,message}};}
+function error(id:unknown,code:number,message:string,data?:unknown){return {jsonrpc:"2.0",id,error:{code,message,...(data===undefined?{}:{data})}};}
 function toolResult(data:unknown){return {resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.1.0"}},content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
 function toolError(message:string){return {resultType:"complete",content:[{type:"text",text:JSON.stringify({ok:false,message})}],isError:true};}
 async function body(req:Request){
@@ -298,13 +298,15 @@ Deno.serve(async(req:Request)=>{
  const metaVersion=msg.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
  const legacyVersion=msg.method==="initialize"?msg.params?.protocolVersion:undefined;
  const protocolVersion=headerVersion||metaVersion||legacyVersion||"2025-03-26";
- if(!SUPPORTED_PROTOCOLS.includes(protocolVersion))return reply(400,error(msg.id,-32600,"Unsupported MCP protocol version",{supportedVersions:SUPPORTED_PROTOCOLS}),origin);
+ if(!SUPPORTED_PROTOCOLS.includes(protocolVersion))return reply(400,error(msg.id,-32022,"Unsupported MCP protocol version",{supportedVersions:SUPPORTED_PROTOCOLS}),origin);
  const modernProtocol=protocolVersion==="2026-07-28";
  if(modernProtocol){
-  if(!headerVersion||headerVersion!==metaVersion)return reply(400,error(msg.id,-32600,"MCP-Protocol-Version header must match request _meta protocolVersion"),origin);
-  if(req.headers.get("Mcp-Method")!==msg.method)return reply(400,error(msg.id,-32600,"Mcp-Method header must match JSON-RPC method"),origin);
+  if(!headerVersion||headerVersion!==metaVersion)return reply(400,error(msg.id,-32020,"MCP-Protocol-Version header must match request _meta protocolVersion"),origin);
+  if(req.headers.get("Mcp-Method")!==msg.method)return reply(400,error(msg.id,-32020,"Mcp-Method header must match JSON-RPC method"),origin);
   const expectedName=msg.method==="tools/call"?String(msg.params?.name||""):msg.method==="resources/read"?String(msg.params?.uri||""):"";
-  if(expectedName&&req.headers.get("Mcp-Name")!==expectedName)return reply(400,error(msg.id,-32600,"Mcp-Name header must match request name or URI"),origin);
+  if(expectedName&&req.headers.get("Mcp-Name")!==expectedName)return reply(400,error(msg.id,-32020,"Mcp-Name header must match request name or URI"),origin);
+  const clientCapabilities=msg.params?._meta?.["io.modelcontextprotocol/clientCapabilities"];
+  if(!clientCapabilities||typeof clientCapabilities!=="object"||Array.isArray(clientCapabilities))return reply(400,error(msg.id,-32600,"Modern MCP requests require clientCapabilities metadata"),origin);
  }
  if(msg.method.startsWith("notifications/"))return reply(202,null,origin);
  if(msg.method==="server/discover"&&modernProtocol)return reply(200,result(msg.id,{
@@ -318,7 +320,7 @@ Deno.serve(async(req:Request)=>{
  if(msg.method==="ping"&&!modernProtocol)return reply(200,result(msg.id,{}),origin);
  if(msg.method==="tools/list")return reply(200,result(msg.id,{resultType:"complete",tools:toolDefs,ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}}}),origin);
  if(msg.method==="resources/list")return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);
- if(msg.method==="resources/read"){const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32002,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}],ttlMs:3600000,cacheScope:"public"}),origin);}
+ if(msg.method==="resources/read"){const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}],ttlMs:3600000,cacheScope:"public"}),origin);}
  if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
  return reply(200,error(msg.id,-32601,"Method not found"),origin);
 });
