@@ -15,6 +15,13 @@ const shellSource=fs.readFileSync("index.html","utf8");
  assert.match(agentSource,/QuOLabNexusDomainOperations/);
  assert.match(shellSource,/domain_operation/);
  assert.match(shellSource,/adapter\.execute/);
+ const modulePages=["quolab-nexus-projects.html","quolab-nexus-architect.html","quolab-nexus-quantum-notebook.html","quolab-nexus-quantum-puzzle.html","quolab-nexus-app-studio.html","quolab-nexus-connectors.html","quolab-nexus-help.html"];
+ const shellBuild=(shellSource.match(/const NEXUS_BUILD = '([^']+)'/)||[])[1];
+ assert.ok(shellBuild);
+ for(const page of modulePages){
+  const source=fs.readFileSync(page,"utf8");
+  assert.equal((source.match(/NEXUS_MODULE_BUILD='([^']+)'/)||[])[1],shellBuild,page+" cache build must match shell");
+ }
  assert.equal((await api.inspect("architect")).loaded,true);
  assert.equal((await api.inspect("architect-pro")).loaded,false);
  const ui=await api.execute({module:"quantum-puzzle",operation:"ui_action",arguments:{operation:"click",selector:"#searchInput"}});
