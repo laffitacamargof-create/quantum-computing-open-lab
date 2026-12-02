@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.NEXUS_MODULE_BUILD='20261202-circuit-researcher-integration-1';
+window.NEXUS_MODULE_BUILD='20261202-researcher-code-import-1';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -3849,6 +3849,18 @@ function tgClick(uid) {
   const sp = document.createElement('span'); sp.className = 'sp'; m.foot.appendChild(sp); m.foot.appendChild(TGUI.btn('Cancel', '', m.close));
 }
 try { tgMountPanel(); renderCircuit(); } catch (e) { console.error(e); }
+</script>
+
+<script>
+window.addEventListener('message',e=>{
+ if(e.source!==window.parent||e.origin!==location.origin)return;
+ const d=e.data||{};if(d.type!=='OPENQ_RESEARCH_RETURN'||!d.snapshot)return;
+ try{
+  const user=window.curUser||null, key='qcol_research_sessions_'+(user&&user.username||'local');
+  const rows=JSON.parse(localStorage.getItem(key)||'[]');rows.unshift(d.snapshot);localStorage.setItem(key,JSON.stringify(rows.slice(0,50)));
+  if(typeof notify==='function')notify('Research session saved.');
+ }catch(err){console.warn('Could not persist research session',err);}
+});
 </script>
 </body>
 </html>

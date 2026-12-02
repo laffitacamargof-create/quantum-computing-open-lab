@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.NEXUS_MODULE_BUILD='20261202-circuit-researcher-integration-1';
+window.NEXUS_MODULE_BUILD='20261202-researcher-code-import-1';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -712,7 +712,7 @@ function openCircuitResearch(cellId){
    return [out];
   });
   const n=Number(data.qubits||data.n||1);
-  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',circuit:{n,init:Array(n).fill('0'),gates}});
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',cellId,circuit:{n,init:Array(n).fill('0'),gates}});
   notify('Opening Quantum Circuit Researcher...');
  }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
 }
@@ -2846,5 +2846,13 @@ function tgNbRender(g,left,ROW){
 }
 function tgNbOpen(){ if(!TGNUI){notify('Theoretical gates are not available');return;} TGNUI.init({notify:m=>notify(m,3500),useGate:g=>{ const lbl=g.label; const ar=TGN.arityOf(lbl,TGN.catalog()); const sample='qc.'+lbl+'('+Array(ar.np).fill('0').concat(Array.from({length:ar.nq},(_,i)=>String(i))).join(', ')+')'; try{navigator.clipboard.writeText(sample);}catch(e){} notify('Copied '+sample+' — paste it in a circuit cell (parameters first, then qubits)',5000); }}); TGNUI.openInventory(); }
 </script>
+
+// Persist the research result on the originating notebook cell and save the notebook.
+window.addEventListener('message',e=>{
+ if(e.source!==window.parent||e.origin!==location.origin)return;
+ const d=e.data||{};if(d.type!=='OPENQ_RESEARCH_RETURN'||!d.snapshot)return;
+ const cell=cells.find(c=>c.id===(d.cellId||_editingCellId));
+ if(cell&&cell.type==='circuit'){cell.researchSnapshot=d.snapshot;saveCurrentNb(false);renderCells();focusCell(cell.id);notify('Research session saved to this circuit cell.');}
+});
 </body>
 </html>

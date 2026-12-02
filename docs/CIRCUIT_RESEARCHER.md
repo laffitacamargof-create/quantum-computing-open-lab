@@ -50,3 +50,18 @@ node tests/circuit-researcher.integration.test.cjs
 ```
 
 The core suite checks state vectors, Bell/GHZ entanglement, gate ordering, multi-qubit gates, rotations, layer scheduling, operator/state agreement and invalid inputs. The integration suite checks shell routing, iframe origin/source validation, both editor entry points, theoretical-gate expansion, build handshake and inline-script syntax.
+
+
+## Return & Save
+
+The researcher toolbar includes **Return & Save**. It pauses playback, captures the analyzed circuit, current step, total steps, playback speed and save timestamp, then returns to the exact calling tool. Notebook sessions are attached to the originating circuit cell and saved with the notebook; Open Lab sessions are stored in local session history. The shell also keeps a capped local history of the last 50 sessions. The return bridge accepts messages only from the registered researcher iframe and sends the result only to the originating editor iframe.
+
+## Paste source code
+
+The researcher has a **Paste / Import Code** panel with automatic framework detection for Qiskit, Cirq, PennyLane and Amazon Braket. It translates recognized straight-line circuit declarations and gate calls into the researcher's normalized gate model, then runs the existing ideal-state simulator.
+
+- Execution profile: **Founder CPU**, local browser CPU only. Routing is disabled; the import path does not call QNexusAi, external models, connectors or cloud execution services.
+- The source text is not passed to `eval`, Python, Pyodide or a remote interpreter. A restricted parser reads supported circuit-building statements, numeric constants and angle expressions only. Arbitrary statements and control flow are rejected.
+- Common one-qubit gates, controlled gates, swaps and rotations are mapped when the underlying researcher supports them. Measurements are reported as warnings and do not model collapse or classical feed-forward.
+- Framework-specific features outside the supported straight-line subset (custom gates, arbitrary functions/loops, dynamic control flow, unsupported observables, noise models, backend execution and unsupported gate families) are rejected or not interpreted. The original source is not modified.
+- The existing eight-qubit simulation limit still applies.
