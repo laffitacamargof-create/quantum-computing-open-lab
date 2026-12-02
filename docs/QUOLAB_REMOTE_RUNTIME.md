@@ -39,10 +39,15 @@ The hosted MCP function exposes `quolab.runtime.status` and `quolab.runtime.exec
 ## Operational limitations before production
 The current rate limiter and concurrency semaphore are process-local; they are not a distributed quota or queue. The synchronous API does not yet provide durable job records, cross-worker cancellation, idempotency persistence, or artifact storage. Those require a shared job coordinator and durable store before multi-instance production scaling. A container image passing CI is not the same as a deployed runtime. Deployment must be performed on the selected host with secrets configured, then verified using an authenticated user session and a real Qiskit job.
 
-## Small-model boundary
-No small model is deployed or connected by this runtime. The runtime executes validated code submitted by the authenticated caller; it does not plan tasks or choose model providers.
+## Optional small-model operator
+
+A separate FastAPI planner lives in `operator_service/app.py`. It is deployed beside the runtime by the OCI bootstrap as `/v1/operate`, with a dedicated service-to-service bearer key. The operator is deliberately model-unconfigured by default. Its health endpoint reports `unconfigured`, and the MCP host deterministically uses direct large-model execution when the operator is absent or unavailable.
+
+When configured, the operator calls an HTTPS OpenAI-compatible chat-completions endpoint using `QUOLAB_OPERATOR_MODEL_BASE_URL`, `QUOLAB_OPERATOR_MODEL_NAME`, and `QUOLAB_OPERATOR_MODEL_API_KEY`. The service key is `QUOLAB_OPERATOR_API_KEY`. It receives only the caller's bounded tool catalog and redacted context, validates every proposed step against the supplied JSON schemas, and returns a plan. It has no execution authority, no Supabase credentials, and no user JWT. The MCP host remains the only executor and validates/executes the plan sequentially. Operator failure never changes the selected large-model provider.
+
+No small model is deployed or connected. Later activation requires only setting the model endpoint, model identifier and provider credential on the OCI operator service; no code change or database migration should be required.
 
 
 ## OCI Always Free deployment package
 
-A repeatable Oracle Linux 9 / Podman / Caddy deployment is provided in [deploy/oci/README.md](../deploy/oci/README.md). It creates a free-tier ARM VM, builds the isolated runtime image, serves HTTPS through Caddy and outputs the runtime URL. The VM has not yet been provisioned; after provisioning, set the resulting URL as the Supabase Edge Function secret `QUOLAB_RUNTIME_URL` and run the authenticated runtime smoke tests.
+A repeatable Oracle Linux 9 / Podman / Caddy deployment is provided in [deploy/oci/README.md](../deploy/oci/README.md). It creates a free-tier ARM VM, builds the isolated runtime and operator image, serves HTTPS through Caddy and outputs the runtime URL. The VM has not yet been provisioned; after provisioning, set `QUOLAB_RUNTIME_URL`, `QUOLAB_OPERATOR_URL` and `QUOLAB_OPERATOR_API_KEY` as Supabase Edge Function secrets, then run the authenticated runtime smoke tests.
