@@ -797,6 +797,11 @@ body::before{content:'';position:fixed;inset:0;
     </div>
   </div>
 
+  <div class="screen" id="screen-circuit-researcher">
+    <div class="screen-hdr"><button class="btn-back" onclick="QuOLabNexus.nav('home')">← MENU</button><div class="screen-title">⚛ QUANTUM CIRCUIT RESEARCHER</div><button class="hbtn ai-btn" onclick="QuOLabNexus.toggleAI()">QNexusAi</button></div>
+    <div class="module-iframe-wrap" id="circuit-researcher-wrap"><div id="circuit-researcher-ph"></div></div>
+  </div>
+
   <!-- NEW MODULE: QUANTUM PUZZLE (formerly MODULE LAB) -->
   <div class="screen" id="screen-quantum-puzzle">
     <div class="screen-hdr">
@@ -1091,6 +1096,7 @@ class QuOLabNexusConfigSyncReader {
     help:           'quolab-nexus-help.html',
     'quantum-puzzle':'quolab-nexus-quantum-puzzle.html',
     'quantum-app-studio':'quolab-nexus-app-studio.html',
+    'circuit-researcher':'quolab-nexus-circuit-researcher.html',
   };
 
   let curUser = null;
@@ -1514,6 +1520,20 @@ class QuOLabNexusConfigSyncReader {
       return;
     }
 
+    if (d.type === 'OPENQ_OPEN_CIRCUIT_RESEARCH') {
+      const trustedSource = e.source === (iframes.architect && iframes.architect.contentWindow) ||
+        e.source === (iframes['architect-pro'] && iframes['architect-pro'].contentWindow);
+      if (!trustedSource || !d.circuit || typeof d.circuit !== 'object') return;
+      nav('circuit-researcher');
+      _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',circuit:d.circuit});
+      return;
+    }
+    if (d.type === 'QUOLAB_RESEARCH_LOADED') {
+      if (e.source !== (iframes['circuit-researcher'] && iframes['circuit-researcher'].contentWindow)) return;
+      if (!d.ok) notify('Circuit Researcher: '+String(d.error||'Circuit could not be loaded').slice(0,180));
+      else notify('Circuit loaded in Quantum Circuit Researcher');
+      return;
+    }
     if (d.type === 'OPENQ_OPEN_NB_EXPOSITION') {
       nav('architect-pro');
       { const nid = d.nb && (d.nb.id || d.nb.repo_id || d.nb.nbId) || d.id || d.nbId;
@@ -2124,6 +2144,7 @@ class QuOLabNexusConfigSyncReader {
       help:           { icon:'❓', title:'HELP',                  desc:'Ecosystem usage guide.' },
       'quantum-puzzle':{ icon:'🧩', title:'QUANTUM PUZZLE',        desc:'Quantum app store: run real programs on the compiler without installation.' },
       'quantum-app-studio':{ icon:'🧪', title:'QUANTUM APP STUDIO', desc:'Create and manage specialized quantum applications.' },
+      'circuit-researcher':{ icon:'⚛', title:'QUANTUM CIRCUIT RESEARCHER', desc:'Explore ideal quantum circuit evolution, Bloch vectors and mathematical operations step by step.' },
     };
     const i = info[screen] || { icon:'📦', title:'MODULE', desc:'' };
     return `<div class="module-placeholder">
@@ -2187,6 +2208,10 @@ class QuOLabNexusConfigSyncReader {
         delay:.15, show:true, locked: false,
       },
 
+      {
+        screen:'circuit-researcher', icon:'⚛', title:'QUANTUM CIRCUIT RESEARCHER', badge:'badge-new', badgeTxt:'RESEARCH',
+        desc:'Inspect every circuit layer with synchronized Bloch spheres, state vectors, operator matrices and ideal noiseless evolution.', delay:.2, show:true,
+      },
       {
         screen: curUser ? 'account' : null,
         onClick: curUser ? null : "QuOLabNexus.openAuth('login')",
