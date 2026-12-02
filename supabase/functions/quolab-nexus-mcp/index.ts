@@ -204,10 +204,10 @@ async function routeRest(req:Request,url:URL,db:any,userId:string){
  else if(method==="GET"&&path==="projects/resources"){name="quolab.projects.search_resources";if(q.get("query"))args.query=q.get("query");if(q.get("kind"))args.kind=q.get("kind");if(q.get("limit"))args.limit=Number(q.get("limit"));}
  else if(method==="GET"&&path==="activity"){name="quolab.agent.activity.list";if(q.get("artifact_id"))args.artifact_id=q.get("artifact_id");if(q.get("limit"))args.limit=Number(q.get("limit"));}
  else if(method==="POST"&&path==="apps/drafts"){name="quolab.app.create_draft";}
- else if((method==="GET"||method==="PATCH")&&/^apps\\/drafts\\/[0-9a-f-]{36}$/i.test(path)){const id=path.split("/")[2];args.app_id=id;name=method==="GET"?"quolab.app.get_draft":"quolab.app.update_draft";}
- else if(method==="POST"&&/^apps\\/drafts\\/[0-9a-f-]{36}\\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
+ else if((method==="GET"||method==="PATCH")&&/^apps\/drafts\/[0-9a-f-]{36}$/i.test(path)){const id=path.split("/")[2];args.app_id=id;name=method==="GET"?"quolab.app.get_draft":"quolab.app.update_draft";}
+ else if(method==="POST"&&/^apps\/drafts\/[0-9a-f-]{36}\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
  else return reply(404,{error:"route_not_found"},req.headers.get("origin"));
- if(method==="POST"||method==="PATCH"){try{const parsed=JSON.parse(await body(req));if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return reply(400,{error:"invalid_json_object"},req.headers.get("origin"));args={...args,...parsed};}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},req.headers.get("origin"));}}
+ if(method==="POST"||method==="PATCH"){try{const raw=await body(req);const parsed=raw?JSON.parse(raw):{};if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return reply(400,{error:"invalid_json_object"},req.headers.get("origin"));args={...args,...parsed};}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},req.headers.get("origin"));}}
  try{const result=await callTool(name,args,db,userId);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
  catch(e){return reply(400,{error:"operation_failed",detail:e instanceof Error?e.message:"unknown_error"},req.headers.get("origin"));}
 }
