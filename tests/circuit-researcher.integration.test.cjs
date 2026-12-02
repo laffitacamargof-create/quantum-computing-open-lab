@@ -81,19 +81,43 @@ check('Researcher auto-detects and safely imports Qiskit, Cirq, PennyLane and Br
 check('Researcher imports parameterized Qiskit functions, arbitrary matrices and QFT',()=>{
   const start=files.researcher.indexOf('/*CODE-IMPORT-START*/'),end=files.researcher.indexOf('/*CODE-IMPORT-END*/')+'/*CODE-IMPORT-END*/'.length;
   const parse=new Function(files.researcher.slice(start,end)+';return parseFrameworkCode;')();
-  const src='import numpy as np\\nfrom qiskit import QuantumCircuit\\nt = 1.0\\ndef circuito(eps, t, tau):\\n Om = np.hypot(eps, 2*t)\\n theta = np.arctan2(2*t, eps)\\n qc = QuantumCircuit(1)\\n qc.ry(-theta, 0)\\n qc.rz(Om*tau, 0)\\n qc.ry(theta, 0)\\n return qc\\nqc = circuito(0.0, t, np.pi/(2*t))';
-  const r=parse(src);if(r.n!==1||r.gates.length!==3||r.gates[1].p[0]!==Math.PI)throw new Error('Parameterized double-dot Qiskit snippet was not interpreted correctly');
-  const matrix=parse('from qiskit import QuantumCircuit\\nqc = QuantumCircuit(1)\\nqc.unitary([[0,1],[1,0]], [0])');
+  const src=`import numpy as np
+from qiskit import QuantumCircuit
+t = 1.0
+def circuito(eps, t, tau):
+ Om = np.hypot(eps, 2*t)
+ theta = np.arctan2(2*t, eps)
+ qc = QuantumCircuit(1)
+ qc.ry(-theta, 0)
+ qc.rz(Om*tau, 0)
+ qc.ry(theta, 0)
+ return qc
+qc = circuito(0.0, t, np.pi/(2*t))`;
+  const r=parse(src);if(r.n!==1||r.gates.length!==3||Math.abs(r.gates[1].p[0]-Math.PI)>1e-10)throw new Error('Parameterized double-dot Qiskit snippet was not interpreted correctly');
+  const matrix=parse(`from qiskit import QuantumCircuit
+qc = QuantumCircuit(1)
+qc.unitary([[0,1],[1,0]], [0])`);
   if(!matrix.gates[0].matrix||matrix.gates[0].matrix.length!==2)throw new Error('Qiskit arbitrary matrix import failed');
-  const qft=parse('from qiskit import QuantumCircuit\\nfrom qiskit.circuit.library import QFT\\nqc = QuantumCircuit(2)\\nqc.append(QFT(2), range(2))');
+  const qft=parse(`from qiskit import QuantumCircuit
+from qiskit.circuit.library import QFT
+qc = QuantumCircuit(2)
+qc.append(QFT(2), range(2))`);
   if(qft.gates[0].g!=='QFT'||qft.gates[0].t.length!==2)throw new Error('QFT import failed');
   const matrixCases=[
-    ['Cirq','import cirq\\nq0=cirq.LineQubit(0)\\ncircuit=cirq.Circuit(cirq.MatrixGate([[0,1],[1,0]]).on(q0))'],
-    ['PennyLane','import pennylane as qml\\ndev=qml.device("default.qubit",wires=1)\\n@qml.qnode(dev)\\ndef circuit():\\n qml.QubitUnitary([[0,1],[1,0]],wires=[0])\\n return qml.state()'],
-    ['Amazon Braket','from braket.circuits import Circuit\\ncircuit=Circuit()\\ncircuit.unitary([[0,1],[1,0]],[0])']
+    ['Cirq',`import cirq
+q0=cirq.LineQubit(0)
+circuit=cirq.Circuit(cirq.MatrixGate([[0,1],[1,0]]).on(q0))`],
+    ['PennyLane',`import pennylane as qml
+dev=qml.device("default.qubit",wires=1)
+@qml.qnode(dev)
+def circuit():
+ qml.QubitUnitary([[0,1],[1,0]],wires=[0])
+ return qml.state()`],
+    ['Amazon Braket',`from braket.circuits import Circuit
+circuit=Circuit()
+circuit.unitary([[0,1],[1,0]],[0])`]
   ];
   for(const [framework,code] of matrixCases){const imported=parse(code);if(imported.framework!==framework||!imported.gates[0].matrix)throw new Error(framework+' arbitrary matrix import failed');}
-
 });
 check('All inline scripts parse without syntax errors', () => {
   for (const [name, html] of Object.entries(files)) {
