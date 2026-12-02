@@ -41,7 +41,7 @@ QUOLAB_OPERATOR_MODEL_BASE_URL=
 QUOLAB_OPERATOR_MODEL_NAME=
 QUOLAB_OPERATOR_MODEL_API_KEY=
 EOF
-  printf '%s\\n' "$OPERATOR_API_KEY" > /opt/quolab-operator-api-key.txt
+  printf '%s\n' "$OPERATOR_API_KEY" > /opt/quolab-operator-api-key.txt
   chmod 600 /opt/quolab-operator-api-key.txt /etc/quolab-operator.env
 fi
 
@@ -105,8 +105,8 @@ cat > /etc/systemd/system/quolab-caddy.service <<'EOF'
 [Unit]
 Description=QuOLab Nexus HTTPS reverse proxy
 Wants=network-online.target
-After=network-online.target quolab-runtime.service
-Requires=quolab-runtime.service
+After=network-online.target quolab-runtime.service quolab-operator.service
+Requires=quolab-runtime.service quolab-operator.service
 
 [Service]
 Type=simple
