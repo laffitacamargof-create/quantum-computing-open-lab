@@ -47,6 +47,7 @@ assert.match(edge,/quantum_artifact_update_conflict_or_denied/);
 assert.match(edge,/notebook_cell_is_not_executable/);
 assert.match(edge,/version_before_execution/);
 assert.match(edge,/artifact_execution_not_authorized/);
+assert.match(edge,/enum:\["read","write","execute"\]/);
 assert.match(edge,/permissions\.includes\("write"\)/);
 assert.match(edge,/persisted/);
 assert.match(edge,/authenticated_workspace_artifacts_and_remote_runtime/);
