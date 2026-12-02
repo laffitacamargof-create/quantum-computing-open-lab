@@ -46,6 +46,24 @@ def _env(name: str) -> str:
     return os.environ.get(name, "").strip()
 
 
+def _redact(value, depth=0):
+    if depth > 8:
+        return "[DEPTH_LIMIT]"
+    if isinstance(value, dict):
+        return {
+            str(key): ("[REDACTED]" if re.search(r"secret|token|password|api.?key|credential|authorization", str(key), re.I)
+                       else _redact(item, depth + 1))
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact(item, depth + 1) for item in value[:200]]
+    if isinstance(value, str):
+        return value[:8000]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)[:1000]
+
+
 def _model_configured() -> bool:
     base = _env("QUOLAB_OPERATOR_MODEL_BASE_URL")
     model = _env("QUOLAB_OPERATOR_MODEL_NAME")
@@ -230,7 +248,7 @@ def operate(body: OperateRequest, authorization: str | None = Header(default=Non
         if not isinstance(name, str) or name in allowed:
             raise HTTPException(status_code=400, detail="operator_tool_catalog_invalid")
         allowed[name] = tool
-    safe_context = json.dumps(body.context, ensure_ascii=False)
+    safe_context = json.dumps(_redact(body.context), ensure_ascii=False)
     if len(safe_context) > MAX_CONTEXT_CHARS:
         raise HTTPException(status_code=413, detail="operator_context_too_large")
     request_payload = {
@@ -239,7 +257,7 @@ def operate(body: OperateRequest, authorization: str | None = Header(default=Non
         "catalog_version": body.catalog_version,
         "available_tools": body.available_tools,
         "modules": body.modules,
-        "context": body.context,
+        "context": _redact(body.context),
         "agent": body.agent,
     }
     if len(json.dumps(request_payload, ensure_ascii=False)) > MAX_BODY_CHARS:
