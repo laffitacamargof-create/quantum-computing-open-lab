@@ -8,7 +8,7 @@ data "oci_core_vnic" "runtime" {
 }
 
 locals {
-  runtime_domain = "\${replace(data.oci_core_vnic.runtime.public_ip, ".", "-")}.nip.io"
+  runtime_domain = "${replace(data.oci_core_vnic.runtime.public_ip, ".", "-")}.nip.io"
 }
 
 output "instance_public_ip" {
@@ -18,10 +18,10 @@ output "instance_public_ip" {
 
 output "runtime_url" {
   description = "HTTPS URL served by Caddy using nip.io DNS and automatic TLS."
-  value       = "https://\${local.runtime_domain}"
+  value       = "https://${local.runtime_domain}"
 }
 
 output "ssh_command" {
   description = "SSH command; available only if ssh_ingress_cidr was configured."
-  value       = "ssh opc@\${data.oci_core_vnic.runtime.public_ip}"
+  value       = "ssh opc@${data.oci_core_vnic.runtime.public_ip}"
 }
