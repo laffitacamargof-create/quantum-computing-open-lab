@@ -142,6 +142,30 @@ async function audit(db:any,userId:string,artifactId:string|null,agent:string,ac
  const {error:e}=await db.from("nexus_agent_activity").insert({owner_id:userId,artifact_id:artifactId,actor_type:actor,actor_id:agent.slice(0,120),action,status:"completed",details:safe});
  if(e)console.warn("activity_audit_failed",e.code);
 }
+function validateToolSchema(value:any,schema:any,path="$"):void{
+ if(!schema||typeof schema!=="object")throw new Error("operator_schema_invalid");
+ const type=schema.type;
+ if(type==="object"){
+  if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("operator_arguments_invalid:"+path);
+  const properties=schema.properties||{};
+  for(const key of schema.required||[])if(!(key in value))throw new Error("operator_arguments_invalid:"+path+"."+key);
+  if(schema.additionalProperties===false&&Object.keys(value).some(key=>!(key in properties)))throw new Error("operator_arguments_invalid:"+path);
+  for(const [key,item] of Object.entries(value))if(key in properties)validateToolSchema(item,(properties as any)[key],path+"."+key);
+ }else if(type==="array"){
+  if(!Array.isArray(value))throw new Error("operator_arguments_invalid:"+path);
+  if(value.length<(schema.minItems||0)||value.length>(schema.maxItems??1000000))throw new Error("operator_arguments_invalid:"+path);
+  if(schema.items)for(let i=0;i<value.length;i++)validateToolSchema(value[i],schema.items,path+"["+i+"]");
+ }else if(type==="string"){
+  if(typeof value!=="string"||value.length<(schema.minLength||0)||value.length>(schema.maxLength??1000000))throw new Error("operator_arguments_invalid:"+path);
+  if(schema.format==="uuid"&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value))throw new Error("operator_arguments_invalid:"+path);
+ }else if(type==="integer"){
+  if(!Number.isInteger(value)||(schema.minimum!==undefined&&value<schema.minimum)||(schema.maximum!==undefined&&value>schema.maximum))throw new Error("operator_arguments_invalid:"+path);
+ }else if(type==="number"){
+  if(typeof value!=="number"||!Number.isFinite(value)||(schema.minimum!==undefined&&value<schema.minimum)||(schema.maximum!==undefined&&value>schema.maximum))throw new Error("operator_arguments_invalid:"+path);
+ }else if(type==="boolean"&&typeof value!=="boolean")throw new Error("operator_arguments_invalid:"+path);
+ else if(type==="null"&&value!==null)throw new Error("operator_arguments_invalid:"+path);
+ if(Array.isArray(schema.enum)&&!schema.enum.includes(value))throw new Error("operator_arguments_invalid:"+path);
+}
 function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
  if(!Array.isArray(value)||value.length<1||value.length>100)throw new Error("invalid_notebook_cells");
  const ids=new Set<string>();
@@ -201,6 +225,14 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",next_action:"Continue directly with the available quolab.* tools; do not wait for the small operator."});}
   finally{clearTimeout(timeout);}
   if(!plan||plan.status!=="planned"||!Array.isArray(plan.steps)||!plan.steps.length||plan.steps.length>20)return toolResult({available:false,mode:"direct",reason:"operator_invalid_plan",next_action:"Continue directly with the available quolab.* tools."});
+  try{
+   for(const step of plan.steps){
+    if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments))throw new Error("operator_step_invalid_or_not_allowed");
+    if(JSON.stringify(step.arguments).length>64000)throw new Error("operator_arguments_too_large");
+    const definition=toolDefs.find(item=>item.name===step.tool);if(!definition)throw new Error("operator_tool_definition_missing");
+    validateToolSchema(step.arguments,definition.inputSchema);
+   }
+  }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_plan_preflight_failed",next_action:"Continue directly with the available quolab.* tools; no plan step was executed."});}
   const results:any[]=[];
   for(let i=0;i<plan.steps.length;i++){
    const step=plan.steps[i];if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments)){results.push({index:i,status:"rejected",error:"operator_step_invalid_or_not_allowed"});break;}
