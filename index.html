@@ -2330,6 +2330,7 @@ class QuOLabNexusConfigSyncReader {
 
       // Backward-compatible local login for existing accounts only. New accounts
       // are created through Supabase Auth and never persist passwords in this table.
+      sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY);
       const users = await dbGet('users') || [];
       const legacy = users.find(x => x.username === identifier && x.password === password);
       if (!legacy) throw new Error('Use your email for a secure account, or check your legacy username/password.');
@@ -2362,6 +2363,7 @@ class QuOLabNexusConfigSyncReader {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.msg || data.message || data.error_description || 'Account registration failed.');
       if (!data.access_token || !data.user) {
+        sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY);
         notify('Account created. Verify your email, then sign in with your email and password.');
         openAuth('login');
         document.getElementById('l-user').value = email;
