@@ -48,6 +48,33 @@ paths:
       summary: Summarize configured connector resources; does not imply live health
       responses:
         '200': { description: Resource configuration summary }
+  /runtime/status:
+    get:
+      operationId: getQuantumRuntimeStatus
+      summary: Check remote Python/Qiskit runtime health and sandbox readiness
+      responses:
+        '200': { description: Runtime health status }
+        '503': { description: Runtime unavailable or not configured }
+  /runtime/execute:
+    post:
+      operationId: executeRemotePython
+      summary: Execute authenticated Python/Qiskit code in the isolated QuOLab runtime
+      description: Requires a signed-in Supabase user. Code is limited to 20 KB and is executed in the isolated runtime. The host must be deployed and QUOLAB_RUNTIME_URL configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 20000 }
+                request_id: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Execution result and request correlation ID }
+        '401': { description: Missing or invalid signed-in user token }
+        '429': { description: Runtime rate or concurrency limit reached }
+        '503': { description: Runtime host not configured or unavailable }
   /connectors:
     get:
       operationId: listConnectors
