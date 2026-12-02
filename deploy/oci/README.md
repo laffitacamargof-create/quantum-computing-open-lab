@@ -58,7 +58,7 @@ In the Supabase Dashboard for project `rtkcfbnoqbivylejhspv`, open **Edge Functi
 - `QUOLAB_OPERATOR_URL`: the same HTTPS host (for example `https://YOUR_RUNTIME_HOST`)
 - `QUOLAB_OPERATOR_API_KEY`: the generated operator service key
 
-The operator key is generated once during first boot and stored at `/opt/quolab-operator-api-key.txt`. Read it through your OCI console/SSH session and copy it directly into the Supabase secret. Keep it private: do not paste it into a model prompt or commit it to GitHub.
+The operator key is generated once during first boot and stored at `/opt/quolab-operator-api-key.txt`. Read it through your OCI console/SSH session with `sudo cat /opt/quolab-operator-api-key.txt`, then copy it directly into the Supabase secret. Keep it private: do not paste it into a model prompt or commit it to GitHub.
 
 Do not add the service-role key to OCI or to the runtime. The MCP Edge Function already holds its own server-side Supabase credentials.
 
