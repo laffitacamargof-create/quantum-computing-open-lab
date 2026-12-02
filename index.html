@@ -2733,6 +2733,17 @@ Supported actions:
 \`\`\`
 - \`\`\`openq-action
 {"type":"noise","target":"architect|notebook","cellIndex":0,"engine":"both","shots":512,"noise":{"schema_version":"1.0","channels":[{"type":"depolarizing","p":0.01}]}}
+```
+- ```openq-action
+{"type":"domain_operation","module":"architect-pro","operation":"set_code","arguments":{"cellIndex":0,"code":"qc = QuantumCircuit(1)\\nqc.h(0)"}}
+```
+- ```openq-action
+{"type":"domain_operation","module":"architect","operation":"run","arguments":{}}
+```
+- ```openq-action
+{"type":"domain_operation","module":"quantum-puzzle","operation":"ui_action","arguments":{"operation":"click","selector":"#searchInput"}}
+```
+Use the typed domain adapter for supported module operations. It returns a module ACK receipt; continue to inspect the resulting state and verify runtime outputs. Do not infer that a save, publish or execution occurred from a dispatch receipt alone.
 \`\`\`
 - \`\`\`openq-action
 {"type":"ui_action","screen":"projects|architect|architect-pro|nexus-connectors|help|quantum-puzzle|quantum-app-studio","operation":"click|fill|type|select|scroll|hover|key|drag","selector":"#grounded-control","value":"optional","key":"Enter","targetSelector":"#grounded-drop-target","deltaY":300}
@@ -2771,6 +2782,7 @@ CONTEXT (staged and size-limited): ${c}`;
       case 'run': return !!AI_TARGET[a.target] && (a.target !== 'notebook' || Number.isInteger(a.cellIndex));
       case 'tool_call': return AI_SCREENS.includes(a.screen) && typeof a.functionName === 'string' && /^[A-Za-z_$][\w$]{0,79}$/.test(a.functionName) && Array.isArray(a.args || []) && (a.args || []).length <= 8 && JSON.stringify(a.args || []).length <= 12000;
       case 'ui_action': return AI_SCREENS.includes(a.screen) && ['click','fill','type','select','scroll','hover','key','drag'].includes(a.operation) && typeof a.selector === 'string' && a.selector.length <= 180 && (/^#[A-Za-z][\w:.-]*$/.test(a.selector) || /^\[name="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.selector) || /^\[data-[a-z0-9_-]+="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.selector) || /^\[(?:aria-label|placeholder|title)="[A-Za-z0-9 _.,:;()\/-]{1,80}"\]$/.test(a.selector)) && ((a.operation === 'click' || a.operation === 'scroll' || a.operation === 'hover') || (a.operation === 'key' && ['Enter','Escape','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' '].includes(a.key)) || (a.operation === 'drag' && typeof a.targetSelector === 'string' && a.targetSelector.length <= 180 && (/^#[A-Za-z][\w:.-]*$/.test(a.targetSelector) || /^\[name="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.targetSelector) || /^\[data-[a-z0-9_-]+="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.targetSelector) || /^\[(?:aria-label|placeholder|title)="[A-Za-z0-9 _.,:;()\/-]{1,80}"\]$/.test(a.targetSelector))) || ((a.operation === 'fill' || a.operation === 'type' || a.operation === 'select') && typeof a.value === 'string' && a.value.length <= 4000));
+      case 'domain_operation': return ['projects','architect','architect-pro','quantum-puzzle','quantum-app-studio','nexus-connectors','help'].includes(a.module) && typeof a.operation === 'string' && /^[a-z_]{2,40}$/.test(a.operation) && a.arguments && typeof a.arguments === 'object' && !Array.isArray(a.arguments) && JSON.stringify(a.arguments).length <= 24000;
       case 'noise': return (a.target === 'architect' || (a.target === 'notebook' && Number.isInteger(a.cellIndex)))
         && (a.engine === undefined || ['qcol-browser', 'mqt-yaqs', 'qiskit-aer', 'both', 'all'].includes(a.engine))
         && (a.shots === undefined || (Number.isInteger(a.shots) && a.shots >= 1 && a.shots <= 2048))
@@ -2786,6 +2798,7 @@ CONTEXT (staged and size-limited): ${c}`;
       case 'add_cell': return '＋ Create ' + a.cellType + ' notebook cell';
       case 'open_circuit_editor': return '⚛ Open visual circuit editor for notebook cell ' + a.cellIndex;
       case 'set_code': return '✍ Write code in ' + (a.target === 'architect' ? 'Architect' : 'notebook cell ' + a.cellIndex) + ' (' + a.code.split('\\n').length + ' lines)';
+      case 'domain_operation': return '⚙ ' + a.operation + ' in ' + a.module;
       case 'noise': return '🔊 Simulate with noise (' + (a.target === 'architect' ? 'Architect' : 'cell ' + a.cellIndex) + (a.engine ? ', ' + a.engine : '') + ')';
       case 'ui_action': return '🖱 ' + a.operation + ' control in ' + a.screen + ' (' + a.selector + ')';
       case 'tool_call': return 'ƒ ' + a.functionName + '() in ' + a.screen;
@@ -2928,6 +2941,15 @@ CONTEXT (staged and size-limited): ${c}`;
       case 'open_notebook': location.hash = 'notebook/' + a.id; return { ok: true, message: 'Opening notebook ' + a.id + '.' };
       case 'open_app': location.hash = 'app/' + a.id; return { ok: true, message: 'Opening app ' + a.id + '.' };
       case 'add_cell': case 'open_circuit_editor': case 'set_code': case 'set_markdown': case 'run': case 'noise': return await dispatchToolCommand(a.target, a);
+      case 'domain_operation': {
+        const adapter = window.QuOLabNexusDomainOperations;
+        if (!adapter || typeof adapter.execute !== 'function') return {ok:false,message:'The typed browser domain adapter is not loaded. Use the inherited module action bridge instead.'};
+        try {
+          const receipt = await adapter.execute({module:a.module,operation:a.operation,arguments:a.arguments});
+          let output = ''; try { output = JSON.stringify(receipt); } catch (_) { output = String(receipt); }
+          return {ok:receipt && receipt.ok === true,message:String(receipt && receipt.message || (receipt && receipt.ok ? 'Module operation acknowledged.' : 'Module operation failed.')),output:String(output).slice(0,3000),received:receipt && receipt.received === true,acknowledged:receipt && receipt.acknowledged === true};
+        } catch (error) { return {ok:false,message:'Domain adapter rejected operation: '+String(error && error.message || error).slice(0,400)}; }
+      }
       case 'tool_call': {
         const state = window.QuOLabNexusAgent && window.QuOLabNexusAgent.collectContext ? window.QuOLabNexusAgent.collectContext({}) : null;
         const tool = state && state.tools && state.tools.find(item => item.id === a.screen);
