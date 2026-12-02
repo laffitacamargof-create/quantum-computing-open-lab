@@ -72,13 +72,55 @@
       }
     }
 
-    async function run(input, directExecutor) {
+    async function run(input, directExecutor, executeTool, validateToolCall) {
       if (typeof directExecutor !== "function") throw new TypeError("directExecutor is required");
       const plan = await requestPlan(input || {});
       if (!plan.available) {
         return { mode: "direct", operator: plan, result: await directExecutor(input || {}) };
       }
-      return { mode: "operator_plan", operator: plan };
+      if (typeof executeTool !== "function") {
+        return { mode: "direct", operator: { available:false, mode:"direct", reason:"tool_executor_unavailable" }, result: await directExecutor(input || {}) };
+      }
+
+      // Validate the entire plan before the first side effect. A rejected plan falls
+      // back to the large model; a runtime failure after execution starts never replays.
+      try {
+        for (const step of plan.steps) {
+          if (typeof validateToolCall === "function") {
+            const valid = await validateToolCall(step.tool, step.arguments);
+            if (valid !== true) throw new Error("operator_arguments_rejected:" + step.tool);
+          }
+        }
+      } catch (error) {
+        const rejected = { available:false, mode:"direct", reason:String(error && error.message || "operator_plan_rejected").slice(0,160) };
+        return { mode:"direct", operator:rejected, result:await directExecutor(input || {}) };
+      }
+
+      const receipts = [];
+      for (let index=0; index<plan.steps.length; index++) {
+        const step = plan.steps[index];
+        try {
+          const result = await executeTool(step.tool, step.arguments, { index, planId:plan.planId, purpose:step.purpose, verification:step.verification });
+          const ok = !!(result && result.ok === true);
+          receipts.push({ index, tool:step.tool, status:ok?"completed":"failed", result });
+          if (!ok) break;
+        } catch (error) {
+          receipts.push({ index, tool:step.tool, status:"failed", error:String(error && error.message || error).slice(0,500) });
+          break;
+        }
+      }
+      const completed = receipts.length === plan.steps.length && receipts.every(item => item.status === "completed");
+      return {
+        mode:"operator",
+        operator:plan,
+        completed,
+        partial:!completed && receipts.some(item => item.status === "completed"),
+        replayed:false,
+        receipts,
+        nextAction:completed
+          ? "Return receipts to the large model for domain-level verification."
+          : "Stop. The large model must inspect partial receipts and continue without replaying completed operations."
+      };
     }
 
     return Object.freeze({ requestPlan, run, configured: !!endpoint });
