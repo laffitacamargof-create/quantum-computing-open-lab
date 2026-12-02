@@ -124,6 +124,51 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const {data,error:e}=await query;if(e)throw new Error("connector_list_failed");
   return toolResult((data||[]).map((item:any)=>({id:item.id,service_kind:item.service_kind,provider:item.provider,endpoint:safeEndpoint(item.endpoint_url),model:item.model,auth_type:item.auth_type,display_name:item.display_name,enabled:item.enabled,secret_available:item.auth_type!=="none",credentials_exposed:false,created_at:item.created_at,updated_at:item.updated_at})));
  }
+ if(name==="quolab.workspace.create"){
+  const title=str(a.name,"name",160,true)!;const description=str(a.description,"description",4000)||"";
+  const {data,error:e}=await db.from("nexus_agent_workspaces").insert({owner_id:userId,name:title,description}).select("id,name,description,status,created_at,updated_at").single();
+  if(e||!data)throw new Error("workspace_create_failed");await audit(db,userId,null,"external_ai","workspace.create",{workspace_id:data.id});return toolResult(data);
+ }
+ if(name==="quolab.workspace.list"){
+  const {data,error:e}=await db.from("nexus_agent_workspaces").select("id,name,description,status,created_at,updated_at").eq("owner_id",userId).order("updated_at",{ascending:false}).limit(100);
+  if(e)throw new Error("workspace_list_failed");return toolResult(data||[]);
+ }
+ if(name==="quolab.workspace.artifacts.list"){
+  const workspaceId=str(a.workspace_id,"workspace_id",80,true)!;const limit=Math.min(Math.max(Number(a.limit)||50,1),100);
+  const {data,error:e}=await db.from("nexus_agent_artifacts").select("id,workspace_id,artifact_type,module_id,title,status,version,created_by_agent,updated_by_agent,created_at,updated_at").eq("workspace_id",workspaceId).order("updated_at",{ascending:false}).limit(limit);
+  if(e)throw new Error("workspace_artifacts_list_failed");return toolResult(data||[]);
+ }
+ if(name==="quolab.workspace.artifact.create"){
+  const workspaceId=str(a.workspace_id,"workspace_id",80,true)!;const type=str(a.artifact_type,"artifact_type",40,true)!;const moduleId=str(a.module_id,"module_id",60,true)!;
+  const title=str(a.title,"title",200,true)!;const payload=obj(a.payload);const storagePath=str(a.storage_path,"storage_path",500)||"";const agent=str(a.agent,"agent",80)||"external_ai";
+  if(storagePath&&(storagePath.startsWith("/")||storagePath.includes("..")||/^https?:/i.test(storagePath)))throw new Error("invalid_storage_path");
+  const {data:workspace,error:we}=await db.from("nexus_agent_workspaces").select("id").eq("id",workspaceId).eq("owner_id",userId).maybeSingle();if(we||!workspace)throw new Error("workspace_not_found_or_not_owned");
+  const {data,error:e}=await db.from("nexus_agent_artifacts").insert({workspace_id:workspaceId,owner_id:userId,artifact_type:type,module_id:moduleId,title,payload,storage_path:storagePath,created_by_agent:agent,updated_by_agent:agent}).select("id,workspace_id,artifact_type,module_id,title,status,version,created_at,updated_at").single();
+  if(e||!data)throw new Error("workspace_artifact_create_failed");await audit(db,userId,null,agent,"workspace.artifact.create",{artifact_id:data.id,workspace_id:workspaceId,type});return toolResult(data);
+ }
+ if(name==="quolab.workspace.artifact.get"){
+  const id=str(a.artifact_id,"artifact_id",80,true)!;const {data,error:e}=await db.from("nexus_agent_artifacts").select("id,workspace_id,owner_id,artifact_type,module_id,title,payload,storage_path,status,version,created_by_agent,updated_by_agent,created_at,updated_at").eq("id",id).maybeSingle();
+  if(e||!data)throw new Error("artifact_not_found_or_not_shared");await audit(db,userId,null,"external_ai","workspace.artifact.get",{artifact_id:id});return toolResult(data);
+ }
+ if(name==="quolab.workspace.artifact.update"){
+  const id=str(a.artifact_id,"artifact_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";const patch:Record<string,unknown>={updated_by_agent:agent,updated_at:new Date().toISOString()};
+  const title=str(a.title,"title",200);if(title!==undefined)patch.title=title;if(a.payload!==undefined)patch.payload=obj(a.payload);
+  const storagePath=str(a.storage_path,"storage_path",500);if(storagePath!==undefined){if(storagePath&&(storagePath.startsWith("/")||storagePath.includes("..")||/^https?:/i.test(storagePath)))throw new Error("invalid_storage_path");patch.storage_path=storagePath;}
+  const {data,error:e}=await db.from("nexus_agent_artifacts").update(patch).eq("id",id).select("id,workspace_id,artifact_type,module_id,title,status,version,updated_at").maybeSingle();
+  if(e||!data)throw new Error("artifact_update_failed_or_write_not_allowed");await audit(db,userId,null,agent,"workspace.artifact.update",{artifact_id:id,fields:Object.keys(patch)});return toolResult(data);
+ }
+ if(name==="quolab.workspace.share.propose"){
+  const artifactId=str(a.artifact_id,"artifact_id",80,true)!;const grantee=str(a.grantee_user_id,"grantee_user_id",80,true)!;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(grantee)||grantee===userId)throw new Error("invalid_share_recipient");
+  const permissions=Array.isArray(a.permissions)?a.permissions:["read"];if(!permissions.length||permissions.some((p:unknown)=>p!=="read"&&p!=="write"))throw new Error("invalid_share_permissions");
+  const reason=str(a.reason,"reason",2000)||"";const {data:artifact,error:ae}=await db.from("nexus_agent_artifacts").select("id").eq("id",artifactId).eq("owner_id",userId).maybeSingle();if(ae||!artifact)throw new Error("artifact_not_found_or_not_owned");
+  const {data,error:e}=await db.from("nexus_agent_share_proposals").insert({owner_id:userId,artifact_id:artifactId,grantee_user_id:grantee,permissions:Array.from(new Set(permissions)),reason}).select("id,artifact_id,grantee_user_id,permissions,reason,status,created_at").single();
+  if(e||!data)throw new Error("share_proposal_create_failed");await audit(db,userId,null,"external_ai","workspace.share.propose",{proposal_id:data.id,artifact_id:artifactId});return toolResult({...data,access_granted:false,recipient_approval_required:true});
+ }
+ if(name==="quolab.workspace.share.proposals.list"){
+  const status=str(a.status,"status",20);let query=db.from("nexus_agent_share_proposals").select("id,owner_id,artifact_id,grantee_user_id,permissions,reason,status,created_at,reviewed_at").or("owner_id.eq."+userId+",grantee_user_id.eq."+userId).order("created_at",{ascending:false}).limit(100);
+  if(status)query=query.eq("status",status);const {data,error:e}=await query;if(e)throw new Error("share_proposals_list_failed");return toolResult(data||[]);
+ }
  if(name==="quolab.resources.status"){
   const {data,error:e}=await db.from("nexus_user_api_connections").select("service_kind,enabled").eq("user_id",userId);
   if(e)throw new Error("resource_status_failed");
