@@ -78,6 +78,16 @@ check('Researcher auto-detects and safely imports Qiskit, Cirq, PennyLane and Br
   let rejected=false;try{parse('from qiskit import QuantumCircuit\nqc = QuantumCircuit(2)\nos.system("whoami")');}catch(e){rejected=/Unsupported/.test(e.message);}
   if(!rejected)throw new Error('Arbitrary statements were not rejected');
 });
+check('Researcher imports parameterized Qiskit functions, arbitrary matrices and QFT',()=>{
+  const start=files.researcher.indexOf('/*CODE-IMPORT-START*/'),end=files.researcher.indexOf('/*CODE-IMPORT-END*/')+'/*CODE-IMPORT-END*/'.length;
+  const parse=vm.runInNewContext(files.researcher.slice(start,end)+';parseFrameworkCode');
+  const src='import numpy as np\\nfrom qiskit import QuantumCircuit\\nt = 1.0\\ndef circuito(eps, t, tau):\\n Om = np.hypot(eps, 2*t)\\n theta = np.arctan2(2*t, eps)\\n qc = QuantumCircuit(1)\\n qc.ry(-theta, 0)\\n qc.rz(Om*tau, 0)\\n qc.ry(theta, 0)\\n return qc\\nqc = circuito(0.0, t, np.pi/(2*t))';
+  const r=parse(src);if(r.n!==1||r.gates.length!==3||r.gates[1].p[0]!==Math.PI)throw new Error('Parameterized double-dot Qiskit snippet was not interpreted correctly');
+  const matrix=parse('from qiskit import QuantumCircuit\\nqc = QuantumCircuit(1)\\nqc.unitary([[0,1],[1,0]], [0])');
+  if(!matrix.gates[0].matrix||matrix.gates[0].matrix.length!==2)throw new Error('Qiskit arbitrary matrix import failed');
+  const qft=parse('from qiskit import QuantumCircuit\\nfrom qiskit.circuit.library import QFT\\nqc = QuantumCircuit(2)\\nqc.append(QFT(2), range(2))');
+  if(qft.gates[0].g!=='QFT'||qft.gates[0].t.length!==2)throw new Error('QFT import failed');
+});
 check('All inline scripts parse without syntax errors', () => {
   for (const [name, html] of Object.entries(files)) {
     const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
