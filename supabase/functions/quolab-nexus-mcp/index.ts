@@ -19,6 +19,7 @@ const toolDefs = [
  {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.runtime.status",description:"Check whether the authenticated QuOLab remote Python/Qiskit runtime is configured and healthy. Reports sandbox readiness and installed libraries.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.runtime.execute_python",description:"Execute Python/Qiskit code in QuOLab's isolated remote runtime as the authenticated Supabase user. Code is size-limited and sandboxed; requires the runtime service to be deployed and QUOLAB_RUNTIME_URL configured.",inputSchema:{type:"object",properties:{code:{type:"string",minLength:1,maxLength:20000},request_id:{type:"string",maxLength:80}},required:["code"],additionalProperties:false}},
+ {name:"quolab.operator.status",description:"Read the optional operator service status without exposing service or model credentials.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
  {name:"quolab.quantum.circuit.create",description:"Create a saved Open Lab circuit artifact in an owned workspace. Stores Qiskit source; it does not modify a browser tab.",inputSchema:{type:"object",properties:{workspace_id:{type:"string",format:"uuid"},title:{type:"string",minLength:1,maxLength:200},qiskit_code:{type:"string",minLength:1,maxLength:20000},description:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["workspace_id","title","qiskit_code"],additionalProperties:false}},
  {name:"quolab.quantum.circuit.get",description:"Read an owned or explicitly shared saved Open Lab circuit artifact.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"}},required:["artifact_id"],additionalProperties:false}},
@@ -180,6 +181,14 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
  });
 }
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string=""):Promise<any>{
+ if(name==="quolab.operator.status"){
+  const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\/+$/,"");
+  if(!endpoint)return toolResult({available:false,status:"not_configured",model_configured:false,fallback:"direct_large_model"});
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),5000);
+  try{const response=await fetch(endpoint+"/health",{headers:{Accept:"application/json"},signal:controller.signal});if(!response.ok)return toolResult({available:false,status:"unreachable",model_configured:false,fallback:"direct_large_model"});const health=await response.json();return toolResult({available:true,...health,fallback:"direct_large_model"});}
+  catch(_){return toolResult({available:false,status:"unreachable",model_configured:false,fallback:"direct_large_model"});}
+  finally{clearTimeout(timeout);}
+ }
  if(name==="quolab.operator.plan"){
   const goal=str(a.goal,"goal",12000,true)!;const agent=str(a.agent,"agent",80)||"qnexusai";
   if(agent!=="qnexusai")throw new Error("native_operator_agent_required");
@@ -553,7 +562,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
 async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string):Promise<Response>{
  const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
  const q=url.searchParams;
- if(method==="POST"&&path==="operator/plan"){name="quolab.operator.plan";}
+ if(method==="GET"&&path==="operator/status"){name="quolab.operator.status";}
+ else if(method==="POST"&&path==="operator/plan"){name="quolab.operator.plan";}
  else if(method==="GET"&&path==="ecosystem"){name="quolab.ecosystem.describe";}
  else if(method==="GET"&&path==="resources"){name="quolab.resources.list";}
  else if(method==="GET"&&path==="runtime/status"){name="quolab.runtime.status";}
