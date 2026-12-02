@@ -15,7 +15,7 @@ assert.match(edge,/server\/discover/);
 assert.match(edge,/Mcp-Method/);
 assert.match(edge,/Mcp-Name/);
 assert.match(edge,/resultType:"complete"/);
-assert.match(edge,/quolab\\.operator\\.execute/);
+assert.ok(edge.includes("quolab.operator.execute"));
 assert.match(edge,/QUOLAB_OPERATOR_URL/);
 assert.match(edge,/operator_not_configured/);
 assert.match(edge,/quolab\.app\.create_draft/);
