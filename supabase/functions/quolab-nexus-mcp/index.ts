@@ -695,14 +695,15 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  if(name==="quolab.app.update_draft"){
   const id=str(a.app_id,"app_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
-  const {data:current,error:currentError}=await db.from("quantum_app_drafts").select("version").eq("id",id).eq("owner_id",userId).maybeSingle();
-  if(currentError||!current)throw new Error("draft_update_failed_or_not_owned");
+  const elevated=adminDb();
+  const {data:current,error:currentError}=await elevated.from("quantum_app_drafts").select("version,owner_id").eq("id",id).maybeSingle();
+  if(currentError||!current||current.owner_id!==userId)throw new Error("draft_update_failed_or_not_owned");
   if(a.expected_version!==undefined&&Number(a.expected_version)!==current.version)throw new Error("draft_version_conflict");
   const patch:Record<string,unknown>={updated_by_agent:agent,updated_at:new Date().toISOString(),version:current.version+1,status:"draft"};
   for(const [k,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000],["nexus_connector_id",160]] as const){const v=str(a[k],k,max);if(v!==undefined)patch[k]=v;}
   if(patch.server_url&&!safeEndpoint(String(patch.server_url)))throw new Error("server_url_must_be_https_without_embedded_credentials_or_query");
   if(a.manifest!==undefined)patch.manifest=obj(a.manifest);if(a.nexus_slot!==undefined){const slot=str(a.nexus_slot,"nexus_slot",20,true)!;if(!["cpu","qpu","storage"].includes(slot))throw new Error("invalid_nexus_slot");patch.nexus_slot=slot;}
-  const {data,error:e}=await db.from("quantum_app_drafts").update(patch).eq("id",id).eq("owner_id",userId).eq("version",current.version).select("id,name,description,version,status,updated_at").maybeSingle();
+  const {data,error:e}=await elevated.from("quantum_app_drafts").update(patch).eq("id",id).eq("owner_id",userId).eq("version",current.version).select("id,name,description,version,status,updated_at").maybeSingle();
   if(e||!data)throw new Error("draft_update_failed_or_version_conflict");await audit(db,userId,id,agent,"app.update_draft",{fields:Object.keys(patch)});return toolResult(data);
  }
  if(name==="quolab.app.test_draft"){
@@ -717,7 +718,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(!execution)throw new Error("draft_test_missing_execution_receipt");
   let ready=false;
   if(execution.success===true){
-   const {data:updated,error:updateError}=await db.from("quantum_app_drafts").update({status:"ready",updated_at:new Date().toISOString()}).eq("id",id).eq("owner_id",userId).eq("version",draft.version).select("id,version,status").maybeSingle();
+   const {data:updated,error:updateError}=await adminDb().from("quantum_app_drafts").update({status:"ready",updated_at:new Date().toISOString()}).eq("id",id).eq("owner_id",userId).eq("version",draft.version).select("id,version,status").maybeSingle();
    if(updateError||!updated)throw new Error("draft_changed_during_test");
    ready=true;
   }
