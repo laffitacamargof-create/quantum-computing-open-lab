@@ -773,13 +773,56 @@
      They are never routed through QNexusAi or external model prompts. */
   const SERVER_SUPABASE_URL = 'https://rtkcfbnoqbivylejhspv.supabase.co';
   const SERVER_SUPABASE_KEY = 'sb_publishable_xo_Fyb_LQT3T5i3LQ1JNTw_NtLm2Zjd';
-  const SERVER_AUTH_STORAGE_KEY = 'quolab_nexus_ai_auth_v1';
+  const SERVER_AUTH_STORAGE_KEY = 'quolab_nexus_server_auth_v1';
   const ServerVault = {
+    async status() {
+      try { const session = await this._session(); return { connected: true, email: session.user.email || '', userId: session.user.id }; }
+      catch (error) { return { connected: false, error: String(error && error.message || error) }; }
+    },
+    async signIn(email, password) {
+      const response = await fetch(SERVER_SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+        method: 'POST', headers: { apikey: SERVER_SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.access_token || !data.user || data.user.is_anonymous !== false) {
+        throw NexusError('server-auth', String(data.msg || data.message || data.error_description || 'Secure account sign-in failed.').slice(0, 220));
+      }
+      data.expires_at = data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
+      root.sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(data));
+      return { email: data.user.email || '', userId: data.user.id };
+    },
+    async signUp(email, password) {
+      const localUser = (() => { try { return JSON.parse(root.localStorage.getItem('openq_cur_user') || 'null'); } catch (_) { return null; } })();
+      const response = await fetch(SERVER_SUPABASE_URL + '/auth/v1/signup', {
+        method: 'POST', headers: { apikey: SERVER_SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(email || '').trim(), password: String(password || ''),
+          data: { app: 'quolab-nexus', username: String(localUser && localUser.username || '').slice(0, 80) } })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw NexusError('server-auth', String(data.msg || data.message || data.error_description || 'Secure account registration failed.').slice(0, 220));
+      if (!data.access_token || !data.user) return { needsVerification: true, email: String(email || '').trim() };
+      if (data.user.is_anonymous !== false) throw NexusError('server-auth', 'Supabase did not create a verified non-anonymous user session.');
+      data.expires_at = data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
+      root.sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(data));
+      return { connected: true, email: data.user.email || '', userId: data.user.id };
+    },
+    async signOut() {
+      let session = null;
+      try { session = JSON.parse(root.sessionStorage.getItem(SERVER_AUTH_STORAGE_KEY) || 'null'); } catch (_) {}
+      if (session && session.access_token) {
+        await fetch(SERVER_SUPABASE_URL + '/auth/v1/logout', {
+          method: 'POST', headers: { apikey: SERVER_SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }
+        }).catch(() => {});
+      }
+      root.sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY);
+      return { connected: false };
+    },
     async _session() {
       let session = null;
       try { session = JSON.parse(root.sessionStorage.getItem(SERVER_AUTH_STORAGE_KEY) || 'null'); } catch (_) {}
-      if (!session || !session.user || !session.user.id || !session.access_token) {
-        throw NexusError('server-auth', 'Sign in to QuOLab before syncing this connector to the server.');
+      if (!session || !session.user || !session.user.id || session.user.is_anonymous !== false || !session.access_token) {
+        throw NexusError('server-auth', 'Sign in with a non-anonymous QuOLab server account before syncing this connector.');
       }
       const expiresAt = Number(session.expires_at || 0);
       if (expiresAt > Math.floor(Date.now() / 1000) + 45) return session;
@@ -794,7 +837,7 @@
         throw NexusError('server-auth', 'Could not refresh your QuOLab session. Sign in again.');
       }
       session = Object.assign({}, session, data, {
-        user: session.user,
+        user: data.user || session.user,
         expires_at: data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600)
       });
       root.sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(session));
