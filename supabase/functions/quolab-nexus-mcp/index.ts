@@ -16,6 +16,9 @@ const toolDefs = [
  {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.resources.list",description:"List QuOLab modules and their documented capabilities. Read-only.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.connectors.list",description:"List the authenticated user’s AI, CPU, QPU, storage and external API connectors without exposing credentials or secret references.",inputSchema:{type:"object",properties:{service_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]}},additionalProperties:false}},
+ {name:"quolab.resources.status",description:"Summarize configured connector resources. Configured does not mean the remote service passed a live health test.",inputSchema:{type:"object",properties:{}}},
+ {name:"quolab.connectors.proposals.list",description:"List staged connector assignment proposals. Does not change live routing.",inputSchema:{type:"object",properties:{status:{type:"string",enum:["proposed","approved","rejected","cancelled"]}},additionalProperties:false}},
+ {name:"quolab.connectors.propose_assignment",description:"Stage a connector assignment proposal. This does not apply or change active routing.",inputSchema:{type:"object",properties:{connector_id:{type:"string",format:"uuid"},module_id:{type:"string",enum:["architect","architect-pro","quantum-app-studio","quantum-puzzle","projects","nexus-connectors"]},resource_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]},reason:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["connector_id","module_id","resource_kind"],additionalProperties:false}},
  {name:"quolab.puzzle.list_published_apps",description:"Search the public Quantum Puzzle catalogue. Returns metadata only.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
  {name:"quolab.puzzle.get_published_app",description:"Read a published public Quantum Puzzle app, including its code for inspection. Does not execute or modify it.",inputSchema:{type:"object",properties:{app_id:{type:"string",maxLength:160}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.projects.search_resources",description:"Search public Projects resources such as notebooks, PDFs and videos.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},kind:{type:"string",enum:["nb","pdf","video"]},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
@@ -58,6 +61,27 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(kind)query=query.eq("service_kind",kind);
   const {data,error:e}=await query;if(e)throw new Error("connector_list_failed");
   return toolResult((data||[]).map((item:any)=>({...item,secret_available:item.auth_type!=="none",credentials_exposed:false})));
+ }
+ if(name==="quolab.resources.status"){
+  const {data,error:e}=await db.from("nexus_user_api_connections").select("service_kind,enabled").eq("user_id",userId);
+  if(e)throw new Error("resource_status_failed");
+  const counts:Record<string,{configured:number;enabled:number;live_tested:number}>={};
+  for(const item of data||[]){const k=String(item.service_kind);counts[k]??={configured:0,enabled:0,live_tested:0};counts[k].configured++;if(item.enabled)counts[k].enabled++;}
+  return toolResult({resources:counts,meaning:"configured/enabled reflect saved settings only; live_tested remains zero until provider-specific health tests are implemented."});
+ }
+ if(name==="quolab.connectors.proposals.list"){
+  const status=str(a.status,"status",20);let query=db.from("nexus_connector_assignment_proposals").select("id,connector_id,module_id,resource_kind,reason,status,proposed_by,created_at,updated_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(100);
+  if(status)query=query.eq("status",status);const {data,error:e}=await query;if(e)throw new Error("connector_proposals_list_failed");return toolResult(data||[]);
+ }
+ if(name==="quolab.connectors.propose_assignment"){
+  const connectorId=str(a.connector_id,"connector_id",80,true)!;const moduleId=str(a.module_id,"module_id",60,true)!;
+  const kind=str(a.resource_kind,"resource_kind",20,true)!;const reason=str(a.reason,"reason",2000)||"";const agent=str(a.agent,"agent",80)||"external_ai";
+  const {data:connector,error:ce}=await db.from("nexus_user_api_connections").select("id,service_kind,enabled").eq("id",connectorId).eq("user_id",userId).maybeSingle();
+  if(ce||!connector)throw new Error("connector_not_found_or_not_owned");if(connector.service_kind!==kind)throw new Error("connector_resource_kind_mismatch");
+  const {data,error:e}=await db.from("nexus_connector_assignment_proposals").insert({user_id:userId,connector_id:connectorId,module_id:moduleId,resource_kind:kind,reason,proposed_by:agent}).select("id,connector_id,module_id,resource_kind,reason,status,created_at").single();
+  if(e||!data)throw new Error("connector_assignment_proposal_failed");
+  await audit(db,userId,null,agent,"connector.propose_assignment",{proposal_id:data.id,module_id:moduleId,resource_kind:kind});
+  return toolResult({...data,applied:false,requires_user_approval:true});
  }
  if(name==="quolab.puzzle.list_published_apps"){
   const q=str(a.query,"query",120)||"";const limit=Math.min(Math.max(Number(a.limit)||30,1),50);
