@@ -2733,16 +2733,16 @@ Supported actions:
 \`\`\`
 - \`\`\`openq-action
 {"type":"noise","target":"architect|notebook","cellIndex":0,"engine":"both","shots":512,"noise":{"schema_version":"1.0","channels":[{"type":"depolarizing","p":0.01}]}}
-```
-- ```openq-action
+\`\`\`
+- \`\`\`openq-action
 {"type":"domain_operation","module":"architect-pro","operation":"set_code","arguments":{"cellIndex":0,"code":"qc = QuantumCircuit(1)\\nqc.h(0)"}}
-```
-- ```openq-action
+\`\`\`
+- \`\`\`openq-action
 {"type":"domain_operation","module":"architect","operation":"run","arguments":{}}
-```
-- ```openq-action
+\`\`\`
+- \`\`\`openq-action
 {"type":"domain_operation","module":"quantum-puzzle","operation":"ui_action","arguments":{"operation":"click","selector":"#searchInput"}}
-```
+\`\`\`
 Use the typed domain adapter for supported module operations. It returns a module ACK receipt; continue to inspect the resulting state and verify runtime outputs. Do not infer that a save, publish or execution occurred from a dispatch receipt alone.
 \`\`\`
 - \`\`\`openq-action
