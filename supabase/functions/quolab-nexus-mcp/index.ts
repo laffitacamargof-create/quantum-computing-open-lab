@@ -33,6 +33,7 @@ const toolDefs = [
  {name:"quolab.workspace.artifact.update",description:"Update a workspace artifact when the user owns it or has explicit write permission.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},title:{type:"string",maxLength:200},payload:{type:"object"},storage_path:{type:"string",maxLength:500},agent:{type:"string",maxLength:80}},required:["artifact_id"],additionalProperties:false}},
  {name:"quolab.workspace.share.propose",description:"Propose sharing an artifact with another QuOLab user. Access is not granted until the recipient approves in QuOLab.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},grantee_user_id:{type:"string",format:"uuid"},permissions:{type:"array",items:{type:"string",enum:["read","write"]},minItems:1,maxItems:2},reason:{type:"string",maxLength:2000}},required:["artifact_id","grantee_user_id"],additionalProperties:false}},
  {name:"quolab.workspace.share.proposals.list",description:"List artifact share proposals involving the authenticated user.",inputSchema:{type:"object",properties:{status:{type:"string",enum:["proposed","approved","rejected","cancelled"]}},additionalProperties:false}},
+ {name:"quolab.workspace.share.respond",description:"Approve or reject a share proposal as the recipient, or cancel a pending proposal as its owner. The database enforces who may perform each decision.",inputSchema:{type:"object",properties:{proposal_id:{type:"string",format:"uuid"},decision:{type:"string",enum:["approve","reject","cancel"]}},required:["proposal_id","decision"],additionalProperties:false}},
  {name:"quolab.app.create_draft",description:"Create a private, unpublished Quantum App Studio draft. This tool never publishes.",inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},nexus_slot:{type:"string",enum:["cpu","qpu","storage"]},nexus_connector_id:{type:"string",maxLength:160},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["name"],additionalProperties:false}},
  {name:"quolab.app.get_draft",description:"Read a private app draft owned by the authenticated user.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.app.update_draft",description:"Update an owned private app draft. Does not publish or execute it.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},name:{type:"string",maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},nexus_slot:{type:"string",enum:["cpu","qpu","storage"]},nexus_connector_id:{type:"string",maxLength:160},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
@@ -204,6 +205,15 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const status=str(a.status,"status",20);let query=db.from("nexus_agent_share_proposals").select("id,owner_id,artifact_id,grantee_user_id,permissions,reason,status,created_at,reviewed_at").or("owner_id.eq."+userId+",grantee_user_id.eq."+userId).order("created_at",{ascending:false}).limit(100);
   if(status)query=query.eq("status",status);const {data,error:e}=await query;if(e)throw new Error("share_proposals_list_failed");return toolResult(data||[]);
  }
+ if(name==="quolab.workspace.share.respond"){
+  const proposalId=str(a.proposal_id,"proposal_id",80,true)!;const decision=str(a.decision,"decision",12,true)!;
+  const rpc=decision==="approve"?"nexus_approve_agent_share":decision==="reject"?"nexus_reject_agent_share":decision==="cancel"?"nexus_cancel_agent_share":"";
+  if(!rpc)throw new Error("invalid_share_decision");
+  const {data,error:e}=await db.rpc(rpc,{p_proposal_id:proposalId});
+  if(e)throw new Error("share_decision_denied_or_failed");
+  await audit(db,userId,null,"external_ai","workspace.share."+decision,{proposal_id:proposalId});
+  return toolResult({proposal_id:proposalId,decision,share_id:decision==="approve"?data:null,access_granted:decision==="approve"});
+ }
  if(name==="quolab.resources.status"){
   const {data,error:e}=await db.from("nexus_user_api_connections").select("service_kind,enabled").eq("user_id",userId);
   if(e)throw new Error("resource_status_failed");
@@ -300,6 +310,7 @@ async function routeRest(req:Request,url:URL,db:any,userId:string):Promise<Respo
  else if((method==="GET"||method==="PATCH")&&/^artifacts\/[0-9a-f-]{36}$/i.test(path)){args.artifact_id=path.split("/")[1];name=method==="GET"?"quolab.workspace.artifact.get":"quolab.workspace.artifact.update";}
  else if(method==="POST"&&/^artifacts\/[0-9a-f-]{36}\/share-proposals$/i.test(path)){name="quolab.workspace.share.propose";args.artifact_id=path.split("/")[1];}
  else if(method==="GET"&&path==="share-proposals"){name="quolab.workspace.share.proposals.list";if(q.get("status"))args.status=q.get("status");}
+ else if(method==="POST"&&/^share-proposals\/[0-9a-f-]{36}\/decision$/i.test(path)){name="quolab.workspace.share.respond";args.proposal_id=path.split("/")[1];}
  else if(method==="POST"&&path==="apps/drafts"){name="quolab.app.create_draft";}
  else if((method==="GET"||method==="PATCH")&&/^apps\/drafts\/[0-9a-f-]{36}$/i.test(path)){const id=path.split("/")[2];args.app_id=id;name=method==="GET"?"quolab.app.get_draft":"quolab.app.update_draft";}
  else if(method==="POST"&&/^apps\/drafts\/[0-9a-f-]{36}\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
