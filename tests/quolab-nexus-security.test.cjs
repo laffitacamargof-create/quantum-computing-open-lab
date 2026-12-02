@@ -46,7 +46,7 @@ assert.match(app, /verify_supabase_user/);
 assert.match(app, /allow_execution/);
 assert.match(flask, /verify_supabase_user/);
 assert.match(flask, /allow_execution/);
-assert.match(runtimeAuth, /auth\\/v1\\/user/);
+assert.ok(runtimeAuth.includes("/auth/v1/user"));
 assert.match(runtimeAuth, /is_anonymous/);
 assert.match(runtimeAuth, /MAX_REQUESTS_PER_WINDOW/);
 
