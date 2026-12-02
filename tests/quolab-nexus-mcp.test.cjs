@@ -7,6 +7,7 @@ const workspaceSql=fs.readFileSync("supabase/migrations/20261202052453_nexus_sha
 const proposalSql=fs.readFileSync("supabase/migrations/20261202052450_nexus_connector_assignment_proposals.sql","utf8");
 const hardenSql=fs.readFileSync("supabase/migrations/20261202052856_harden_nexus_agent_rls_and_share_lookup.sql","utf8");
 const profileGuardSql=fs.readFileSync("supabase/migrations/20261202070000_lock_nexus_user_profile_privileged_fields.sql","utf8");
+const draftGuardSql=fs.readFileSync("supabase/migrations/20261202071000_lock_app_draft_workflow_fields.sql","utf8");
 const studio=fs.readFileSync("quolab-nexus-app-studio.html","utf8");
 const openapi=fs.readFileSync("integrations/mcp/openapi.yaml","utf8");
 assert.match(edge,/signed_in_user_required/);
@@ -37,6 +38,10 @@ assert.match(edge,/founder_identity_not_configured/);
 assert.match(profileGuardSql,/nexus_guard_profile_privileged_fields/);
 assert.match(profileGuardSql,/nexus_profile_role_change_requires_service_role/);
 assert.match(profileGuardSql,/nexus_profile_status_change_requires_service_role/);
+assert.match(draftGuardSql,/nexus_guard_app_draft_workflow_fields/);
+assert.match(draftGuardSql,/nexus_app_draft_readiness_change_requires_service_role/);
+assert.match(draftGuardSql,/new.version := old.version \+ 1/);
+assert.match(edge,/adminDb\(\)\.from\("quantum_app_drafts"\)\.update\(\{status:"ready"/);
 assert.match(edge,/first_party_admin_session_required/);
 assert.match(edge,/quantum_published_apps/);
 assert.match(edge,/status:"approved"/);
