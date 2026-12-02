@@ -281,8 +281,12 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  if(name==="quolab.quantum.circuit.run"||name==="quolab.quantum.notebook.execute_cell"){
   const id=str(a.artifact_id,"artifact_id",80,true)!;const isCircuit=name==="quolab.quantum.circuit.run";const expected=isCircuit?"quantum_circuit":"quantum_notebook";
-  const {data:artifact,error:readError}=await db.from("nexus_agent_artifacts").select("id,workspace_id,title,payload,version").eq("id",id).eq("artifact_type",expected).maybeSingle();
+  const {data:artifact,error:readError}=await db.from("nexus_agent_artifacts").select("id,workspace_id,owner_id,title,payload,version").eq("id",id).eq("artifact_type",expected).maybeSingle();
   if(readError||!artifact)throw new Error("quantum_artifact_not_found_or_not_executable");
+  if(artifact.owner_id!==userId){
+   const {data:share,error:shareError}=await db.from("nexus_agent_artifact_shares").select("permissions").eq("artifact_id",id).eq("owner_id",artifact.owner_id).eq("grantee_user_id",userId).is("revoked_at",null).maybeSingle();
+   if(shareError||!share||!Array.isArray(share.permissions)||!share.permissions.includes("write"))throw new Error("artifact_execution_not_authorized");
+  }
   let code="";
   if(isCircuit)code=str((artifact.payload||{}).source,"qiskit_code",20000,true)!;
   else{
