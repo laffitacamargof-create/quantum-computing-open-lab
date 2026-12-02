@@ -7,7 +7,14 @@ const files = {
   shell: read('index.html'),
   notebook: read('quolab-nexus-quantum-notebook.html'),
   openLab: read('quolab-nexus-architect.html'),
-  researcher: read('quolab-nexus-circuit-researcher.html')
+  researcher: read('quolab-nexus-circuit-researcher.html'),
+  account: read('quolab-nexus-account.html'),
+  appStudio: read('quolab-nexus-app-studio.html'),
+  connectors: read('quolab-nexus-connectors.html'),
+  founder: read('quolab-nexus-founder.html'),
+  help: read('quolab-nexus-help.html'),
+  projects: read('quolab-nexus-projects.html'),
+  puzzle: read('quolab-nexus-quantum-puzzle.html')
 };
 const checks = [];
 function check(name, fn) { try { fn(); checks.push({name,ok:true}); console.log('ok  ',name); } catch (e) { checks.push({name,ok:false}); console.error('FAIL',name,'-',e.message); process.exitCode=1; } }
@@ -15,6 +22,13 @@ function has(s, pattern, message) { if (!pattern.test(s)) throw new Error(messag
 check('Shell registers dedicated Researcher iframe route', () => {
   has(files.shell, /'circuit-researcher'\s*:\s*'quolab-nexus-circuit-researcher\.html'/, 'Missing MODULES route');
   has(files.shell, /id="screen-circuit-researcher"/, 'Missing screen container');
+});
+check('All active modules advertise the same build as the Nexus shell', () => {
+  const build = files.shell.match(/const NEXUS_BUILD = '([^']+)'/)[1];
+  for (const name of ['notebook','openLab','account','appStudio','connectors','founder','help','projects','puzzle']) {
+    const match = files[name].match(/window\.NEXUS_MODULE_BUILD\s*=\s*'([^']+)'/);
+    if (!match || match[1] !== build) throw new Error(name+' module build does not match shell build');
+  }
 });
 check('Shell only accepts circuit research requests from the two editor iframes', () => {
   has(files.shell, /OPENQ_OPEN_CIRCUIT_RESEARCH[\s\S]{0,500}iframes\.architect[\s\S]{0,220}architect-pro/, 'Missing source validation or route handoff');

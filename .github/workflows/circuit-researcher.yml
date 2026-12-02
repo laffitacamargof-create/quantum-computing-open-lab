@@ -3,9 +3,7 @@ on:
   push:
     branches: [main, 'feature/**']
     paths:
-      - 'quolab-nexus-circuit-researcher.html'
-      - 'quolab-nexus-quantum-notebook.html'
-      - 'quolab-nexus-architect.html'
+      - 'quolab-nexus-*.html'
       - 'index.html'
       - 'circuit-researcher.core.test.cjs'
       - 'tests/circuit-researcher.integration.test.cjs'
