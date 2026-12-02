@@ -376,14 +376,14 @@ const seg=e.target.closest('.seg button');if(seg){const id=seg.parentElement.dat
 });
 function startCreate(kind){editing=null;resetForm();openDialog(kind);}
 $('bAddAI').onclick=()=>startCreate('ai');$('bAddExt').onclick=()=>startCreate('ext');$('bAddLoc').onclick=()=>startCreate('loc');$('bS').onclick=async()=>{const b=$('bS');if(b.disabled)return;const label=b.textContent;b.disabled=true;b.textContent='SAVING...';try{await save();}catch(e){fail(e);}finally{if($('ov').classList.contains('show')){b.textContent=label;updateSaveState();}}};$('ext-auth').addEventListener('change',syncExternalAuth);syncExternalAuth();$('bX').onclick=$('bC').onclick=closeDialog;
-$('ov').onclick=e=>{if(e.target===$('ov'))closeDialog();};document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>openDialog(t.dataset.t));
+$('ov').onclick=e=>{if(e.target===$('ov'))closeDialog();};$('serverAuthOv').onclick=e=>{if(e.target===$('serverAuthOv'))$('serverAuthOv').classList.remove('show');};document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>openDialog(t.dataset.t));
 document.querySelectorAll('.stab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.stab').forEach(x=>x.classList.toggle('on',x===t));document.querySelectorAll('.spane').forEach(x=>x.classList.toggle('show',x.id==='s-'+t.dataset.s));});
 $('pyCode').addEventListener('input',analyze);$('bServerAuth').onclick=openServerAuth;$('bServerAuthClose').onclick=()=>$('serverAuthOv').classList.remove('show');$('bServerSignIn').onclick=()=>serverAuthAction(false);$('bServerSignUp').onclick=()=>serverAuthAction(true);$('bServerSignOut').onclick=serverAuthLogout;$('bBridge').onclick=openBridge;$('bPending').onclick=async()=>{try{await showPending();}catch(e){fail(e);}};
 $('pendingX').onclick=()=>$('pendingOv').classList.remove('show');$('pendingOv').onclick=e=>{if(e.target===$('pendingOv'))$('pendingOv').classList.remove('show');};
 $('bridgeX').onclick=$('brClose').onclick=()=>$('bridgeOv').classList.remove('show');$('bridgeOv').onclick=e=>{if(e.target===$('bridgeOv'))$('bridgeOv').classList.remove('show');};$('brGo').onclick=async()=>{NC.Bridge.setCfg({url:$('brUrl').value.trim()||'http://127.0.0.1:8765',token:$('brTok').value.trim()});await refreshBridge();toast('Bridge state: '+bridge.state,bridge.state!=='ok');};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDialog();$('pendingOv').classList.remove('show');$('bridgeOv').classList.remove('show');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDialog();$('serverAuthOv').classList.remove('show');$('pendingOv').classList.remove('show');$('bridgeOv').classList.remove('show');}});
 window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;const d=window.QuOLabNexusCore.normalizeIncoming(e.data||{});if(['NEXUS_USER','NEXUS_USER_UPDATE'].includes(d.type)){user=d.user||null;pendingCount();}});
-NC.Assignments.normalize();normalizeExclusiveState();analyze();render();refreshBridge();loadCommunity();renderRouteWarnings();NC.Store.subscribe(()=>renderRouteWarnings());setInterval(()=>{if(navigator.onLine)refreshBridge();},15000);
+NC.Assignments.normalize();normalizeExclusiveState();analyze();render();refreshBridge();refreshServerAuthStatus();if(new URLSearchParams(location.search).get("server-auth")==="1")openServerAuth();loadCommunity();renderRouteWarnings();NC.Store.subscribe(()=>renderRouteWarnings());setInterval(()=>{if(navigator.onLine)refreshBridge();},15000);
 })();
 </script>
 </body>
