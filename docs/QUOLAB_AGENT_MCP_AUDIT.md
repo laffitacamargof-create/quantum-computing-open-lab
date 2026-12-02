@@ -43,7 +43,7 @@ Do not connect ChatGPT/Claude OAuth to localStorage passwords or trust browser-s
 - Private, expiring, per-draft capability-link token table. Only SHA-256 token hashes are stored; raw link tokens are returned once in a URL fragment, scoped to one draft, and expire after 24 hours.
 - MCP endpoint with direct tools for ecosystem discovery, user connector inventory, connector assignment proposals, public Puzzle app discovery, public Projects search, agent activity, and private Studio draft create/read/update/open-link.
 - Studio deep-link loader and save bridge for private MCP-created drafts.
-- Optional small-operator adapter contract with deterministic direct fallback.
+- Optional small-operator adapter contract and MCP delegation tool. The server executes only tools included in the per-request allowlist; when the small operator is not configured or fails, the large model/client receives direct mode and continues with the same tools.
 
 ## Not yet production complete
 
