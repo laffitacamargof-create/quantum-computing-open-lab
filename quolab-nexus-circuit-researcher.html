@@ -486,15 +486,15 @@ function parseFrameworkCode(source) {
   const parseMatrixLiteral = expr => {
     let z=String(expr).trim();
     // Accept Python/NumPy literal matrices, including np.array([...], dtype=complex).
-    const wrapped=z.match(/^(?:(?:np|numpy)\\.)?array\\s*\\(([\\s\\S]*)\\)$/);
+    const wrapped=z.match(/^(?:(?:np|numpy)\.)?array\s*\(([\s\S]*)\)$/);
     if(wrapped){const args=splitArgs(wrapped[1]);z=(args[0]||'').trim();}
-    if(!/^\\[\\[/.test(z)||!z.endsWith(']]'))throw new Error('Unitary matrix must be a literal nested array (or np.array literal).');
+    if(!/^\[\[/.test(z)||!z.endsWith(']]'))throw new Error('Unitary matrix must be a literal nested array (or np.array literal).');
     return splitArgs(z.slice(1,-1)).map(row=>splitArgs(row.trim().slice(1,-1)).map(v=>{
-      const c=v.trim().match(/^complex\\((.*?),(.*?)\\)$/);if(c)return [evalAngle(c[1]),evalAngle(c[2])];
-      const im=v.trim().match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*([+-])\\s*((?:\\d+(?:\\.\\d*)?|\\.\\d+))j$/);
+      const c=v.trim().match(/^complex\((.*?),(.*?)\)$/);if(c)return [evalAngle(c[1]),evalAngle(c[2])];
+      const im=v.trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([+-])\s*((?:\d+(?:\.\d*)?|\.\d+))j$/);
       if(im)return [Number(im[1]),(im[2]==='-'?-1:1)*Number(im[3])];
-      if(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))j$/i.test(v.trim()))return [0,Number(v.trim().slice(0,-1))];
-      if(/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?$/i.test(v.trim()))return Number(v);
+      if(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))j$/i.test(v.trim()))return [0,Number(v.trim().slice(0,-1))];
+      if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim()))return Number(v);
       throw new Error('Unsupported matrix element: '+v);
     }));
   };
