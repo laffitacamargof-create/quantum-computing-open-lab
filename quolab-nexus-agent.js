@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '1.9.0';
+  const VERSION = '1.9.2';
   const TOOL_CATALOG = Object.freeze({
     projects: {
       name: 'Projects',
@@ -23,6 +23,16 @@
       functions: 'buildPalette, placeGate, removeGate, moveExistingGate, renderCircuit, updateCodeFromCircuit, onCodeEdit, forceSync, initPyodide, runServerCode, runCode, fetchWithRetry, drawBloch, updateBlochFromProbs, applyBlochGate, addQubit, removeQubit, clearCircuit, saveCircuit, loadCircuit, deleteCircuit, dlPy, dlNb, saveAndSchedule, runQueue, removeFromQueue, setTab, setMode, setLib, openNoise, quickNoise, returnToNotebook.',
       how_to: 'Use the live canvas/palette controls for visual construction; prefer the module code editor only when code is the requested artifact. Never assume a code write changed the circuit: sync and inspect both. Before execution check engineOK; run only when requested; require fresh output. For noise, specify a supported model and shot count, then verify noise_last/output. Saving/exporting is separate from running.',
       limits: 'The simulator/compiler is the source of scientific results, not the LLM. Current guardrails limit circuits to 20 qubits and 150 gates. A successful code insertion or click is not a simulation result. Clear/delete/save/export are distinct operations.'
+    },
+    'circuit-researcher': {
+      name: 'Quantum Circuit Researcher',
+      purpose: 'Dedicated ideal-state research tool for inspecting quantum-circuit evolution, operator matrices, state vectors, reduced density matrices, probabilities, entanglement and Bloch vectors step by step.',
+      workflow: 'Open the researcher with a normalized circuit payload; inspect qubit count, gates, current step and warnings; navigate steps or play/pause; read the computed state vector, probabilities and per-qubit Bloch data; use Return and Save to persist a research snapshot locally and return to the invoking Open Lab or Notebook.',
+      capabilities: ['load-normalized-circuit','safe-framework-source-import','ideal-state-evolution','step-navigation','playback-control','state-vector-inspection','probability-distribution','bloch-vector-inspection','reduced-density-matrix','entanglement-diagnostics','return-and-save'],
+      controls: 'AI domain operations: load_circuit with {circuit:{n,init,gates}}, import_code with {sourceCode,sourceModule?,sourceCellId?}, set_step with {step}, play, pause and get_state. UI controls: #btn-import-code, #code-source, #code-run, #btn-load, #btn-return-save, #b-restart, #b-prev, #b-play, #b-next and #tl.',
+      functions: 'QuOLabCircuitResearcher.load, setStep, play, pause, getState, buildSim.',
+      how_to: 'Use only normalized circuit payloads with 1–8 qubits and supported gates. Load the exact source circuit; never truncate, reorder or approximate gates. Use get_state after loading and after each requested step. Report that this is ideal noiseless state evolution; measurements are warnings, not collapse or classical feed-forward. Use Return and Save when invoked from Open Lab or Notebook.',
+      limits: 'This researcher is an ideal-state inspector, not a compiler or hardware backend. Source import supports only a restricted straight-line subset of Qiskit, Cirq, PennyLane and Amazon Braket; arbitrary Python, loops, custom gates and dynamic control flow are rejected. Maximum 8 qubits. It does not simulate measurement collapse, noise or classical feed-forward. Unsupported gates and composite blocks must be reported, never silently approximated. The source circuit remains unchanged.'
     },
     'architect-pro': {
       name: 'Quantum Notebook',
@@ -463,4 +473,28 @@
     getRecentEvents: () => recentEvents.slice(),
     acknowledgeEventDelta
   });
+
+  // Load the typed module-operation adapter after the canonical UI connector is ready.
+  // The adapter reuses existing Notebook/Open Lab ACK protocols and guarded UI actions.
+  try {
+    const script = document.createElement('script');
+    script.src = 'integrations/domain-adapters/browser-module-adapter.js?v=' + encodeURIComponent(VERSION);
+    script.async = true;
+    script.onload = () => {
+      const api = global.QuOLabNexusDomainAdapter;
+      if (!api || typeof api.create !== 'function') return;
+      global.QuOLabNexusDomainOperations = api.create({
+        getFrame: frameFor,
+        inspect: () => snapshot({}),
+        executeUIAction
+      });
+      global.dispatchEvent(new CustomEvent('quolab:nexus-domain-adapter-ready', {
+        detail: { version: api.version, modules: global.QuOLabNexusDomainOperations.modules }
+      }));
+    };
+    script.onerror = () => console.warn('[QNexusAi] Domain adapter failed to load; existing UI controls remain available.');
+    (document.head || document.documentElement).appendChild(script);
+  } catch (error) {
+    console.warn('[QNexusAi] Domain adapter initialization failed:', error);
+  }
 })(window);

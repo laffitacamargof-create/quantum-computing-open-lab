@@ -1,0 +1,688 @@
+openapi: 3.1.0
+info:
+  title: QuOLab Nexus Ecosystem API
+  version: 0.1.0
+  description: >
+    Authenticated REST facade over the same domain operations exposed by QuOLab Nexus MCP.
+    The initial implementation is additive and does not expose app publication or destructive
+    connector administration.
+servers:
+  - url: https://rtkcfbnoqbivylejhspv.supabase.co/functions/v1/quolab-nexus-mcp/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /operator/execute:
+    post:
+      operationId: delegateToSmallOperator
+      summary: Delegate bounded tool orchestration to the optional small operator
+      description: If the operator is unavailable, returns direct mode and the large model/client continues using the same tools itself.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal, allowed_tools]
+              properties:
+                goal: { type: string, maxLength: 12000 }
+                allowed_tools: { type: array, items: { type: string }, minItems: 1, maxItems: 24 }
+                context: { type: object }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Operator result or direct-mode fallback }
+  /ecosystem:
+    get:
+      operationId: describeEcosystem
+      summary: Describe QuOLab modules and the two-model operating contract
+      responses:
+        '200': { description: Ecosystem catalog }
+  /resources:
+    get:
+      operationId: listResources
+      summary: List module capabilities
+      responses:
+        '200': { description: Module catalog }
+  /resources/status:
+    get:
+      operationId: getResourceStatus
+      summary: Summarize configured connector resources; does not imply live health
+      responses:
+        '200': { description: Resource configuration summary }
+  /circuit-researcher/import-code:
+    post:
+      operationId: importCircuitResearcherCode
+      summary: Prepare a local Founder CPU Circuit Researcher session from framework source code
+      description: Supports a restricted straight-line parser for Qiskit, Cirq, PennyLane and Amazon Braket. Source is never evaluated or sent to a remote runtime.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_code]
+              properties:
+                source_code: { type: string, minLength: 1, maxLength: 50000 }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Researcher URL and Founder CPU/no-routing execution contract }
+        '400': { description: Invalid or unsupported source snippet }
+        '401': { description: Missing or invalid signed-in user token }
+  /circuit-researcher/prepare:
+    post:
+      operationId: prepareCircuitResearcher
+      summary: Validate a normalized circuit and return a direct Quantum Circuit Researcher URL
+      description: Prepares the ideal, noiseless state inspector (maximum 8 qubits, 150 gates). Does not execute a QPU job or mutate a saved circuit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [circuit]
+              properties:
+                circuit:
+                  type: object
+                  required: [n, gates]
+                  properties:
+                    title: { type: string, maxLength: 160 }
+                    n: { type: integer, minimum: 1, maximum: 8 }
+                    init: { type: array, maxItems: 8, items: { type: string, maxLength: 4 } }
+                    gates:
+                      type: array
+                      maxItems: 150
+                      items:
+                        type: object
+                        required: [g]
+                        properties:
+                          g: { type: string, maxLength: 12 }
+                          c: { type: array, maxItems: 8, items: { type: integer, minimum: 0, maximum: 7 } }
+                          t: { type: array, maxItems: 8, items: { type: integer, minimum: 0, maximum: 7 } }
+                          p: { type: array, maxItems: 3, items: { type: number } }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Validated researcher URL and scientific limitations }
+        '400': { description: Unsupported gate, malformed wires or circuit outside limits }
+        '401': { description: Missing or invalid signed-in user token }
+  /runtime/status:
+    get:
+      operationId: getQuantumRuntimeStatus
+      summary: Check remote Python/Qiskit runtime health and sandbox readiness
+      responses:
+        '200': { description: Runtime health status }
+        '503': { description: Runtime unavailable or not configured }
+  /runtime/execute:
+    post:
+      operationId: executeRemotePython
+      summary: Execute authenticated Python/Qiskit code in the isolated QuOLab runtime
+      description: Requires a signed-in Supabase user. Code is limited to 20 KB and is executed in the isolated runtime. The host must be deployed and QUOLAB_RUNTIME_URL configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 20000 }
+                request_id: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Execution result and request correlation ID }
+        '401': { description: Missing or invalid signed-in user token }
+        '429': { description: Runtime rate or concurrency limit reached }
+        '503': { description: Runtime host not configured or unavailable }
+  /connectors:
+    get:
+      operationId: listConnectors
+      summary: List the authenticated user's connectors without secrets
+      parameters:
+        - in: query
+          name: service_kind
+          schema: { type: string, enum: [ai, cpu, qpu, storage, external] }
+      responses:
+        '200': { description: Connector metadata }
+  /connectors/{connector_id}/test-ai:
+    post:
+      operationId: testAIConnector
+      summary: Test an owned AI connector without exposing its credential
+      description: Uses the server-side Supabase Vault credential and a provider models endpoint; it does not submit a billable chat completion.
+      parameters:
+        - in: path
+          name: connector_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Provider health status and response time; no credential returned }
+        '401': { description: Missing or invalid user identity }
+        '404': { description: Connector not found or not owned }
+        '503': { description: Server vault or provider check unavailable }
+  /connectors/assignment-proposals:
+    get:
+      operationId: listConnectorAssignmentProposals
+      summary: List staged connector assignment proposals
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [proposed, approved, rejected, cancelled] }
+      responses:
+        '200': { description: Proposal list }
+    post:
+      operationId: proposeConnectorAssignment
+      summary: Stage a connector assignment proposal; does not change active routing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [connector_id, module_id, resource_kind]
+              properties:
+                connector_id: { type: string, format: uuid }
+                module_id: { type: string }
+                resource_kind: { type: string, enum: [ai, cpu, qpu, storage, external] }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Staged proposal; user approval required }
+  /puzzle/apps:
+    get:
+      operationId: listPublishedApps
+      summary: Search published Quantum Puzzle applications
+      parameters:
+        - in: query
+          name: query
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '200': { description: Published app metadata }
+  /puzzle/apps/{app_id}:
+    get:
+      operationId: getPublishedApp
+      summary: Read a published app and its source
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Published app source }
+  /projects/resources:
+    get:
+      operationId: searchProjectResources
+      summary: Search public Projects resources
+      parameters:
+        - in: query
+          name: query
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: kind
+          schema: { type: string, enum: [nb, pdf, video] }
+      responses:
+        '200': { description: Matching resources }
+  /apps/drafts:
+    post:
+      operationId: createPrivateAppDraft
+      summary: Create an unpublished private Quantum App Studio draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 160 }
+                description: { type: string, maxLength: 4000 }
+                python_code: { type: string, maxLength: 500000 }
+                html_code: { type: string, maxLength: 500000 }
+                server_url: { type: string, maxLength: 2000 }
+                nexus_slot: { type: string, enum: [cpu, qpu, storage] }
+                nexus_connector_id: { type: string, maxLength: 160 }
+                manifest: { type: object }
+      responses:
+        '200': { description: Private draft and expiring editor link }
+  /apps/drafts/{app_id}:
+    get:
+      operationId: getPrivateAppDraft
+      summary: Read an owned private draft
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Private draft }
+    patch:
+      operationId: updatePrivateAppDraft
+      summary: Update an owned private draft; never publishes
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Updated draft }
+  /apps/drafts/{app_id}/submit:
+    post:
+      operationId: submitAppDraft
+      summary: Submit a successfully tested private draft for Puzzle review
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Submission queued for review; not published }
+        '400': { description: Draft must pass its test before submission }
+        '401': { description: Signed-in user required }
+  /apps/drafts/{app_id}/submission:
+    get:
+      operationId: getAppSubmission
+      summary: Read the caller's app submission status
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Submission status }
+        '404': { description: Submission not found or not owned }
+  /puzzle/submissions:
+    get:
+      operationId: listPendingPuzzleSubmissions
+      summary: List pending submissions for first-party active administrators
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Pending submissions metadata }
+        '403': { description: First-party active administrator required }
+  /puzzle/submissions/{app_id}:
+    get:
+      operationId: getPendingPuzzleSubmission
+      summary: Read a pending app source for first-party administrator review
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Pending app source and metadata }
+        '403': { description: First-party active administrator required }
+  /puzzle/submissions/{app_id}/review:
+    post:
+      operationId: reviewPuzzleSubmission
+      summary: Approve or reject a pending submission; approval publishes a new catalogue version
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Review completed; approval publishes to Puzzle }
+        '403': { description: First-party active administrator required }
+  /apps/drafts/{app_id}/open-url:
+    post:
+      operationId: getPrivateAppDraftEditorLink
+      summary: Create a short-lived, draft-scoped Studio capability link
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Expiring editor URL; application remains private }
+  /activity:
+    get:
+      operationId: listAgentActivity
+      summary: Read the authenticated user's recent agent activity
+      responses:
+        '200': { description: Agent activity records }
+  /workspaces:
+    get:
+      operationId: listAgentWorkspaces
+      summary: List private workspaces
+      responses:
+        '200': { description: Workspace list }
+    post:
+      operationId: createAgentWorkspace
+      summary: Create a private workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 160 }
+                description: { type: string, maxLength: 4000 }
+      responses:
+        '200': { description: Created workspace }
+  /workspaces/{workspace_id}/artifacts:
+    get:
+      operationId: listWorkspaceArtifacts
+      summary: List artifacts the user may read
+      parameters:
+        - in: path
+          name: workspace_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Artifact list }
+    post:
+      operationId: createWorkspaceArtifact
+      summary: Save a versioned project artifact
+      parameters:
+        - in: path
+          name: workspace_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [artifact_type, module_id, title]
+              properties:
+                artifact_type: { type: string, enum: [quantum_app, quantum_notebook, quantum_circuit, algorithm, project, file, execution_report] }
+                module_id: { type: string }
+                title: { type: string, maxLength: 200 }
+                payload: { type: object }
+                storage_path: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Saved artifact }
+  /artifacts/{artifact_id}:
+    get:
+      operationId: getWorkspaceArtifact
+      summary: Read an owned or explicitly shared artifact
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Artifact }
+    patch:
+      operationId: updateWorkspaceArtifact
+      summary: Update an artifact with owner or write permission
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Updated artifact }
+  /artifacts/{artifact_id}/share-proposals:
+    post:
+      operationId: proposeArtifactShare
+      summary: Propose cross-user sharing; recipient approval required
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grantee_user_id]
+              properties:
+                grantee_user_id: { type: string, format: uuid }
+                permissions: { type: array, items: { type: string, enum: [read, write] } }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Proposal staged; access not granted until recipient approval }
+  /share-proposals:
+    get:
+      operationId: listArtifactShareProposals
+      summary: List share proposals involving the current user
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [proposed, approved, rejected, cancelled] }
+      responses:
+        '200': { description: Share proposals }
+
+  /share-proposals/{proposal_id}/decision:
+    post:
+      operationId: decideArtifactShareProposal
+      summary: Approve or reject as recipient, or cancel as owner
+      parameters:
+        - in: path
+          name: proposal_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject, cancel] }
+      responses:
+        '200': { description: Share decision; access is granted only after recipient approval }
+
+
+  /quantum/circuits:
+    post:
+      operationId: createQuantumCircuit
+      summary: Create a saved Open Lab circuit artifact in a private workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspace_id, title, qiskit_code]
+              properties:
+                workspace_id: { type: string, format: uuid }
+                title: { type: string, minLength: 1, maxLength: 200 }
+                qiskit_code: { type: string, minLength: 1, maxLength: 20000 }
+                description: { type: string, maxLength: 2000 }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Saved circuit artifact }
+  /quantum/circuits/{artifact_id}:
+    get:
+      operationId: getQuantumCircuit
+      summary: Read an owned or shared circuit artifact
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Circuit artifact }
+    patch:
+      operationId: updateQuantumCircuit
+      summary: Update circuit source with optional optimistic version check
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 200 }
+                qiskit_code: { type: string, maxLength: 20000 }
+                expected_version: { type: integer, minimum: 1 }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Updated circuit artifact }
+        '409': { description: Version conflict or write permission denied }
+  /quantum/circuits/{artifact_id}/run:
+    post:
+      operationId: runQuantumCircuit
+      summary: Execute saved Qiskit source in the isolated runtime and save execution evidence
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                request_id: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Runtime execution receipt and artifact persistence status }
+        '503': { description: Remote runtime unavailable }
+  /quantum/notebooks:
+    post:
+      operationId: createQuantumNotebook
+      summary: Create a saved notebook with ordered code and Markdown cells
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspace_id, title, cells]
+              properties:
+                workspace_id: { type: string, format: uuid }
+                title: { type: string, minLength: 1, maxLength: 200 }
+                cells:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [id, kind, source]
+                    properties:
+                      id: { type: string, minLength: 1, maxLength: 80 }
+                      kind: { type: string, enum: [code, markdown] }
+                      source: { type: string, maxLength: 20000 }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Saved notebook artifact }
+  /quantum/notebooks/{artifact_id}:
+    get:
+      operationId: getQuantumNotebook
+      summary: Read a saved notebook and its execution outputs
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Notebook artifact }
+    patch:
+      operationId: updateQuantumNotebook
+      summary: Update notebook cells with optional optimistic version check
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 200 }
+                cells: { type: array, minItems: 1, maxItems: 100, items: { type: object } }
+                expected_version: { type: integer, minimum: 1 }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Updated notebook artifact }
+        '409': { description: Version conflict or write permission denied }
+  /quantum/notebooks/{artifact_id}/cells/{cell_id}/execute:
+    post:
+      operationId: executeQuantumNotebookCell
+      summary: Execute one saved code cell and persist its output when the version is unchanged
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: cell_id
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 80 }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                request_id: { type: string, maxLength: 80 }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Execution receipt and notebook persistence status }
+        '503': { description: Remote runtime unavailable }
+  /puzzle/apps/{app_id}/run:
+    post:
+      operationId: runPublishedPuzzleApp
+      summary: Execute public Puzzle app Python source in the isolated runtime without modifying the app
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                request_id: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Execution result; published app remains unchanged }
+  /apps/drafts/{app_id}/test:
+    post:
+      operationId: testPrivateAppDraft
+      summary: Execute owned draft Python source in the isolated runtime without publishing or modifying the draft
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                request_id: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Draft test execution receipt; draft remains private }
+
+  /operator/status:
+    get:
+      operationId: getOperatorStatus
+      summary: Read optional operator service readiness without returning credentials
+      responses:
+        '200': { description: Operator status, model configuration state and direct-mode fallback }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Supabase JWT

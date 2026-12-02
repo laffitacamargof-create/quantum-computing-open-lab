@@ -1,7 +1,6 @@
-# QuOLab Nexus Motor — servidor cuántico
+# QuOLab Nexus Motor — servidor cuántico autenticado
 import json
 import os
-import shutil
 from threading import BoundedSemaphore
 
 from starlette.concurrency import run_in_threadpool
@@ -11,6 +10,7 @@ from fastapi.responses import JSONResponse
 import uvicorn
 
 from quolab_execution_sandbox import execute_isolated, is_safe, sandbox_runtime_status
+from quolab_runtime_auth import RuntimeAuthError, allow_execution, verify_supabase_user
 
 LIBS = {}
 try:
@@ -48,23 +48,27 @@ def health_response():
             "policy": "fail-closed; no unsandboxed fallback",
             "max_code_bytes": MAX_CODE_BYTES,
             "max_concurrent_executions": MAX_CONCURRENT_EXECUTIONS
-        }
+        },
+        "authentication": "Supabase Auth user-token verification required for execution"
     }
 
-app = FastAPI(title="QuOLab Nexus Motor", version="2.1.0")
+app = FastAPI(title="QuOLab Nexus Motor", version="2.2.0")
 ALLOWED_ORIGINS = [
     origin.strip() for origin in os.environ.get(
         "QUOLAB_ALLOWED_ORIGINS",
         "https://laffitacamargof-create.github.io,https://quantum-computing-open-lab.vercel.app,http://localhost:8000,http://localhost:7860"
     ).split(",") if origin.strip()
 ]
-app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
-                   allow_methods=["GET", "POST", "OPTIONS"],
-                   allow_headers=["Content-Type"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "apikey", "Content-Type", "X-Client-Info", "X-QuOLab-Request-Id"],
+)
 
 @app.middleware("http")
-async def limit_request_size(request: Request, call_next):
-    if request.url.path in {"/run", "/run/predict"}:
+async def authenticate_execution_and_limit_size(request: Request, call_next):
+    if request.url.path in {"/run", "/run/predict"} and request.method == "POST":
         raw_length = request.headers.get("content-length")
         if raw_length:
             try:
@@ -72,6 +76,19 @@ async def limit_request_size(request: Request, call_next):
                     return JSONResponse({"success": False, "output": "Solicitud demasiado grande."}, status_code=413)
             except ValueError:
                 return JSONResponse({"success": False, "output": "Content-Length inválido."}, status_code=400)
+        authorization = request.headers.get("authorization", "")
+        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+        try:
+            user = await run_in_threadpool(verify_supabase_user, token)
+        except RuntimeAuthError as exc:
+            status = 503 if exc.status == 503 else 401
+            return JSONResponse({"success": False, "error": exc.code}, status_code=status,
+                                headers={"WWW-Authenticate": "Bearer"} if status == 401 else {})
+        user_id = user["id"]
+        if not allow_execution(user_id):
+            return JSONResponse({"success": False, "error": "runtime_rate_limit_exceeded"},
+                                status_code=429, headers={"Retry-After": "60"})
+        request.state.user_id = user_id
     return await call_next(request)
 
 def _extract_code(body):
@@ -110,7 +127,10 @@ async def _run_code(request: Request):
     if not _execution_slots.acquire(blocking=False):
         return JSONResponse({"success": False, "output": "Servidor ocupado; inténtalo de nuevo."}, status_code=429)
     try:
-        return JSONResponse(await run_in_threadpool(execute_code, code))
+        result = await run_in_threadpool(execute_code, code)
+        if isinstance(result, dict):
+            result.setdefault("request_id", request.headers.get("x-quolab-request-id", ""))
+        return JSONResponse(result)
     finally:
         _execution_slots.release()
 

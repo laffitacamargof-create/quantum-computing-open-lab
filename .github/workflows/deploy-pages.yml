@@ -27,10 +27,12 @@ jobs:
       - name: Assemble static site without backend or database files
         run: |
           rm -rf dist
-          mkdir -p dist
+          mkdir -p dist/oauth
           cp index.html .nojekyll dist/
           cp quolab-nexus-*.html dist/
           cp quolab-nexus-*.js dist/
+          cp oauth/consent.html dist/oauth/consent.html
+          test -s dist/oauth/consent.html
           test -s dist/index.html
           test -s dist/quolab-nexus-quantum-notebook.html
           test -s dist/quolab-nexus-supabase-config.js

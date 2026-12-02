@@ -163,7 +163,16 @@ Deno.serve(async (req: Request) => {
     const { data: userData, error: userError } = await supabase.auth.getUser(token);
     const user = userData?.user;
     if (userError || !user) return reply(401, { error: "invalid_user_session" }, origin);
-    if (user.is_anonymous !== true) return reply(403, { error: "anonymous_session_required" }, origin);
+    if (user.is_anonymous !== true) {
+      if (user.is_anonymous !== false) return reply(401, { error: "signed_in_user_required" }, origin);
+      const { data: profile, error: profileError } = await supabase
+        .from("nexus_user_profiles")
+        .select("account_status")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (profileError || !profile) return reply(403, { error: "secure_user_profile_required" }, origin);
+      if (profile.account_status !== "active") return reply(403, { error: "account_not_active" }, origin);
+    }
     if (!withinRateLimit(user.id)) return reply(429, { error: "rate_limit_exceeded", retry_after_seconds: 60 }, origin, { "Retry-After": "60" });
 
     let raw: string;

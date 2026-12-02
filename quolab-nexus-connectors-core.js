@@ -768,7 +768,164 @@
   // Secret decryption remains inside this closure and is used only by connector requests.
   const publicVault = Object.freeze({ seal: Vault.seal.bind(Vault) });
   const publicExt = Object.freeze({ pick: ext.pick.bind(ext), request: ext.request.bind(ext), test: ext.test.bind(ext) });
-  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, Store, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
+  /* ───────────────────── server-side credential vault ─────────────────────
+     Credentials are sent directly from this connector UI to Supabase Vault.
+     They are never routed through QNexusAi or external model prompts. */
+  const SERVER_SUPABASE_URL = 'https://rtkcfbnoqbivylejhspv.supabase.co';
+  const SERVER_SUPABASE_KEY = 'sb_publishable_xo_Fyb_LQT3T5i3LQ1JNTw_NtLm2Zjd';
+  const SERVER_AUTH_STORAGE_KEY = 'quolab_nexus_server_auth_v1';
+  const ServerVault = {
+    async status() {
+      try { const session = await this._session(); return { connected: true, email: session.user.email || '', userId: session.user.id }; }
+      catch (error) { return { connected: false, error: String(error && error.message || error) }; }
+    },
+    async signIn(email, password) {
+      const response = await fetch(SERVER_SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+        method: 'POST', headers: { apikey: SERVER_SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.access_token || !data.user || data.user.is_anonymous !== false) {
+        throw NexusError('server-auth', String(data.msg || data.message || data.error_description || 'Secure account sign-in failed.').slice(0, 220));
+      }
+      data.expires_at = data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
+      root.sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(data));
+      return { email: data.user.email || '', userId: data.user.id };
+    },
+    async signUp(email, password) {
+      const localUser = (() => { try { return JSON.parse(root.localStorage.getItem('openq_cur_user') || 'null'); } catch (_) { return null; } })();
+      const response = await fetch(SERVER_SUPABASE_URL + '/auth/v1/signup', {
+        method: 'POST', headers: { apikey: SERVER_SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(email || '').trim(), password: String(password || ''),
+          data: { app: 'quolab-nexus', username: String(localUser && localUser.username || '').slice(0, 80) } })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw NexusError('server-auth', String(data.msg || data.message || data.error_description || 'Secure account registration failed.').slice(0, 220));
+      if (!data.access_token || !data.user) { root.sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY); return { needsVerification: true, email: String(email || '').trim() }; }
+      if (data.user.is_anonymous !== false) throw NexusError('server-auth', 'Supabase did not create a verified non-anonymous user session.');
+      data.expires_at = data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
+      root.sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(data));
+      return { connected: true, email: data.user.email || '', userId: data.user.id };
+    },
+    async signOut() {
+      let session = null;
+      try { session = JSON.parse(root.sessionStorage.getItem(SERVER_AUTH_STORAGE_KEY) || 'null'); } catch (_) {}
+      if (session && session.access_token) {
+        await fetch(SERVER_SUPABASE_URL + '/auth/v1/logout', {
+          method: 'POST', headers: { apikey: SERVER_SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }
+        }).catch(() => {});
+      }
+      root.sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY);
+      return { connected: false };
+    },
+    async _session() {
+      let session = null;
+      try { session = JSON.parse(root.sessionStorage.getItem(SERVER_AUTH_STORAGE_KEY) || 'null'); } catch (_) {}
+      if (!session || !session.user || !session.user.id || session.user.is_anonymous !== false || !session.access_token) {
+        throw NexusError('server-auth', 'Sign in with a non-anonymous QuOLab server account before syncing this connector.');
+      }
+      const expiresAt = Number(session.expires_at || 0);
+      if (expiresAt > Math.floor(Date.now() / 1000) + 45) return session;
+      if (!session.refresh_token) throw NexusError('server-auth', 'Your QuOLab session expired. Sign in again.');
+      const response = await fetch(SERVER_SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { apikey: SERVER_SUPABASE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: session.refresh_token })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.access_token || !data.refresh_token) {
+        throw NexusError('server-auth', 'Could not refresh your QuOLab session. Sign in again.');
+      }
+      session = Object.assign({}, session, data, {
+        user: data.user || session.user,
+        expires_at: data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600)
+      });
+      root.sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(session));
+      return session;
+    },
+    async _request(path, method, body, session, extraHeaders) {
+      const response = await fetch(SERVER_SUPABASE_URL + path, {
+        method,
+        headers: Object.assign({
+          apikey: SERVER_SUPABASE_KEY,
+          Authorization: 'Bearer ' + session.access_token,
+          Accept: 'application/json',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
+        }, extraHeaders || {}),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        cache: 'no-store'
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw NexusError('server-vault', String(payload.message || payload.error || ('HTTP ' + response.status)).slice(0, 220));
+      }
+      return response.status === 204 ? null : response.json().catch(() => null);
+    },
+    async sync(record, secretPayload) {
+      if (!record || !record.id || !['ai', 'ext'].includes(record.kind)) return { ok: false, skipped: true };
+      const session = await this._session();
+      const isAI = record.kind === 'ai';
+      const provider = isAI ? String(record.ai && record.ai.provider || 'other') : String(record.ext && record.ext.category || 'external');
+      const endpoint = isAI
+        ? String((record.ai && record.ai.baseUrl) || (PROVIDERS[provider] && PROVIDERS[provider].url) || '')
+        : String(record.ext && record.ext.baseUrl || '');
+      if (!/^https:\/\//i.test(endpoint)) throw NexusError('server-vault', 'Connector endpoint must use HTTPS.');
+      const authType = isAI ? 'bearer' : ({ apikey: 'api_key', bearer: 'bearer', basic: 'basic', none: 'none' }[String(record.ext && record.ext.auth || 'none')] || 'none');
+      const metadata = {
+        id: record.id,
+        user_id: session.user.id,
+        service_kind: isAI ? 'ai' : 'external',
+        provider,
+        endpoint_url: endpoint,
+        model: isAI ? String(record.ai && record.ai.model || '') : '',
+        auth_type: authType,
+        display_name: String(record.name || 'QuOLab connector').slice(0, 120),
+        enabled: record.usage !== 'off',
+        config: {
+          source: 'nexus-connectors-ui',
+          connector_kind: record.kind,
+          usage: record.usage || 'always',
+          tools: Array.isArray(record.tools) ? record.tools : [],
+          category: isAI ? 'ai' : String(record.ext && record.ext.category || 'external'),
+          via: isAI ? 'direct' : String(record.ext && record.ext.via || 'auto')
+        }
+      };
+      await this._request('/rest/v1/nexus_user_api_connections?on_conflict=id', 'POST', metadata, session,
+        { Prefer: 'resolution=merge-duplicates,return=minimal' });
+      if (typeof secretPayload === 'string' && secretPayload.length) {
+        await this._request('/rest/v1/rpc/nexus_store_connector_secret', 'POST',
+          { p_connector_id: record.id, p_secret: secretPayload }, session);
+      }
+      const rows = await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(record.id) + '&select=secret_ref', 'GET', undefined, session);
+      return { ok: true, secretStored: Array.isArray(rows) && Boolean(rows[0] && rows[0].secret_ref) };
+    },
+    async test(connectorId) {
+      const session = await this._session();
+      const response = await fetch(SERVER_SUPABASE_URL + '/functions/v1/quolab-nexus-mcp/api/v1/connectors/' + encodeURIComponent(connectorId) + '/test-ai', {
+        method: 'POST',
+        headers: { apikey: SERVER_SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: '{}',
+        cache: 'no-store'
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = String(payload.detail || payload.error || '');
+        if (response.status === 400 && (detail.includes('connector_not_found') || detail.includes('connector_secret_not_configured'))) return { notSynced: true, needsSecret: detail.includes('connector_secret_not_configured') };
+        throw NexusError('server-test', detail || ('HTTP ' + response.status));
+      }
+      return payload;
+    },
+    async remove(connectorId) {
+      const session = await this._session();
+      const rows = await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(connectorId) + '&select=id', 'GET', undefined, session);
+      if (!Array.isArray(rows) || !rows.length) return { ok: true, absent: true };
+      await this._request('/rest/v1/rpc/nexus_delete_connector_secret', 'POST', { p_connector_id: connectorId }, session);
+      await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(connectorId), 'DELETE', undefined, session, { Prefer: 'return=minimal' });
+      return { ok: true };
+    }
+  };
+
+  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, ServerVault, Store, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
   root.QuOLabNexusConnectors = api;
   if (root.QuOLabNexusCore && !Object.isFrozen(root.QuOLabNexusCore)) root.QuOLabNexusCore.connectors = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,3 @@
--- QuOLab Nexus: secure public Supabase API.
--- Secrets are moved out of the exposed public schema. Public clients can read
--- only safe config and published apps; all app moderation uses founder-key RPCs.
 
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
@@ -9,7 +6,7 @@ create table if not exists private.quolab_nexus_secret_archive (
   key text primary key,
   value text,
   archived_at timestamptz not null default now(),
-  archive_reason text not null default 'Removed from exposed public configuration'
+  archive_reason text not null default 'Removed from the exposed public configuration table'
 );
 revoke all on table private.quolab_nexus_secret_archive from public, anon, authenticated;
 
@@ -87,28 +84,32 @@ begin
   if pg_catalog.jsonb_typeof(p_app) <> 'object' then
     raise exception 'invalid app payload';
   end if;
-  v_name := pg_catalog.left(coalesce(nullif(pg_catalog.btrim(p_app->>'name'), ''), nullif(pg_catalog.btrim(p_app->>'title'), ''), 'Untitled'), 100);
-  v_title := pg_catalog.left(coalesce(nullif(pg_catalog.btrim(p_app->>'title'), ''), v_name), 100);
-  v_description := pg_catalog.left(coalesce(p_app->>'description', ''), 500);
-  v_tags := pg_catalog.left(coalesce(p_app->>'tags', ''), 300);
+
+  v_name := pg_catalog.left(pg_catalog.coalesce(nullif(pg_catalog.btrim(p_app->>'name'), ''), nullif(pg_catalog.btrim(p_app->>'title'), ''), 'Untitled'), 100);
+  v_title := pg_catalog.left(pg_catalog.coalesce(nullif(pg_catalog.btrim(p_app->>'title'), ''), v_name), 100);
+  v_description := pg_catalog.left(pg_catalog.coalesce(p_app->>'description', ''), 500);
+  v_tags := pg_catalog.left(pg_catalog.coalesce(p_app->>'tags', ''), 300);
   v_duration := greatest(1, least(240, coalesce(nullif(p_app->>'duration','')::integer, 8)));
-  v_python := coalesce(p_app->>'python_code', p_app->>'pythonCode', '');
-  v_html := coalesce(p_app->>'html_code', p_app->>'htmlCode', '');
-  v_server_url := coalesce(p_app->>'server_url', p_app->>'serverUrl', '');
+  v_python := pg_catalog.coalesce(p_app->>'python_code', p_app->>'pythonCode', '');
+  v_html := pg_catalog.coalesce(p_app->>'html_code', p_app->>'htmlCode', '');
+  v_server_url := pg_catalog.coalesce(p_app->>'server_url', p_app->>'serverUrl', '');
+
   if pg_catalog.length(v_python) > 1000000 or pg_catalog.length(v_html) > 1000000 then
     raise exception 'app code too large';
   end if;
   if v_server_url <> '' and v_server_url !~* '^https?://' then
     raise exception 'invalid server url';
   end if;
+
   insert into public.quantum_pending_apps
     (id, name, title, description, tags, duration, python_code, html_code,
      server_url, created_by, created_at, updated_at, status, submitted_by, submitted_at)
   values
     (v_id, v_name, v_title, v_description, v_tags, v_duration, v_python, v_html,
-     v_server_url, pg_catalog.left(coalesce(p_app->>'created_by','anonymous'),120),
+     v_server_url, pg_catalog.left(pg_catalog.coalesce(p_app->>'created_by','anonymous'),120),
      now(), now(), 'pending',
-     pg_catalog.left(coalesce(p_app->>'submitted_by', p_app->>'created_by', 'anonymous'),120), now());
+     pg_catalog.left(pg_catalog.coalesce(p_app->>'submitted_by', p_app->>'created_by', 'anonymous'),120), now());
+
   return v_id;
 end
 $function$;
@@ -120,8 +121,11 @@ security definer
 set search_path = ''
 as $function$
 begin
-  if not public.repo_is_founder(p_key) then raise exception 'forbidden'; end if;
-  return query select * from public.quantum_pending_apps order by created_at desc;
+  if not public.repo_is_founder(p_key) then
+    raise exception 'forbidden';
+  end if;
+  return query
+    select * from public.quantum_pending_apps order by created_at desc;
 end
 $function$;
 
@@ -135,9 +139,19 @@ declare
   v_pending public.quantum_pending_apps%rowtype;
   v_published public.quantum_published_apps%rowtype;
 begin
-  if not public.repo_is_founder(p_key) then raise exception 'forbidden'; end if;
-  select * into v_pending from public.quantum_pending_apps where id = p_id for update;
-  if not found then raise exception 'not_found'; end if;
+  if not public.repo_is_founder(p_key) then
+    raise exception 'forbidden';
+  end if;
+
+  select * into v_pending
+  from public.quantum_pending_apps
+  where id = p_id
+  for update;
+
+  if not found then
+    raise exception 'not_found';
+  end if;
+
   insert into public.quantum_published_apps
     (id, name, title, description, tags, duration, python_code, html_code,
      server_url, created_by, created_at, updated_at, published_by,
@@ -148,12 +162,21 @@ begin
      v_pending.server_url, v_pending.created_by, v_pending.created_at, now(),
      'founder', now(), 1, true)
   on conflict (id) do update set
-    name = excluded.name, title = excluded.title, description = excluded.description,
-    tags = excluded.tags, duration = excluded.duration, python_code = excluded.python_code,
-    html_code = excluded.html_code, server_url = excluded.server_url, updated_at = now(),
-    published_by = 'founder', published_at = now(),
-    version = public.quantum_published_apps.version + 1, is_active = true
+    name = excluded.name,
+    title = excluded.title,
+    description = excluded.description,
+    tags = excluded.tags,
+    duration = excluded.duration,
+    python_code = excluded.python_code,
+    html_code = excluded.html_code,
+    server_url = excluded.server_url,
+    updated_at = now(),
+    published_by = 'founder',
+    published_at = now(),
+    version = public.quantum_published_apps.version + 1,
+    is_active = true
   returning * into v_published;
+
   delete from public.quantum_pending_apps where id = p_id;
   return pg_catalog.to_jsonb(v_published);
 end
@@ -167,7 +190,9 @@ set search_path = ''
 as $function$
 declare v_count integer;
 begin
-  if not public.repo_is_founder(p_key) then raise exception 'forbidden'; end if;
+  if not public.repo_is_founder(p_key) then
+    raise exception 'forbidden';
+  end if;
   delete from public.quantum_pending_apps where id = p_id;
   get diagnostics v_count = row_count;
   return v_count > 0;
@@ -182,7 +207,9 @@ set search_path = ''
 as $function$
 declare v_count integer;
 begin
-  if not public.repo_is_founder(p_key) then raise exception 'forbidden'; end if;
+  if not public.repo_is_founder(p_key) then
+    raise exception 'forbidden';
+  end if;
   delete from public.quantum_published_apps where id = p_id;
   get diagnostics v_count = row_count;
   return v_count > 0;
@@ -196,7 +223,9 @@ security definer
 set search_path = ''
 as $function$
 begin
-  if not public.repo_is_founder(p_founder_key) then raise exception 'forbidden'; end if;
+  if not public.repo_is_founder(p_founder_key) then
+    raise exception 'forbidden';
+  end if;
   if p_key not in ('colab_url','system_config','platform_config','monitor_config') then
     raise exception 'configuration key is not cloud-shareable';
   end if;

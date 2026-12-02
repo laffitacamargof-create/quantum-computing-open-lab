@@ -7,6 +7,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 
 from quolab_execution_sandbox import execute_isolated, is_safe, sandbox_runtime_status
+from quolab_runtime_auth import RuntimeAuthError, allow_execution, verify_supabase_user
 
 MAX_REQUEST_BYTES = 24 * 1024
 MAX_CODE_BYTES = 20 * 1024
@@ -23,7 +24,7 @@ ALLOWED_ORIGINS = [
     ).split(",") if origin.strip()
 ]
 CORS(app, origins=ALLOWED_ORIGINS, methods=["GET", "POST", "OPTIONS"],
-     allow_headers=["Content-Type"])
+     allow_headers=["Authorization", "apikey", "Content-Type", "X-Client-Info", "X-QuOLab-Request-Id"])
 
 def engine_health():
     versions = {}
@@ -78,6 +79,20 @@ def version():
 def run():
     if request.method == "OPTIONS":
         return ("", 204)
+    authorization = request.headers.get("Authorization", "")
+    token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    try:
+        user = verify_supabase_user(token)
+    except RuntimeAuthError as exc:
+        status = 503 if exc.status == 503 else 401
+        response = jsonify({"success": False, "error": exc.code})
+        if status == 401:
+            response.headers["WWW-Authenticate"] = "Bearer"
+        return response, status
+    if not allow_execution(user["id"]):
+        response = jsonify({"success": False, "error": "runtime_rate_limit_exceeded"})
+        response.headers["Retry-After"] = "60"
+        return response, 429
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"success": False, "output": "JSON inválido."}), 400

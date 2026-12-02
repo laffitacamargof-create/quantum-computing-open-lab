@@ -826,17 +826,69 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', () => drawAll());
 
 /* Integration surface: postMessage (same origin), URL hash, and a direct API */
+function getResearchSnapshot() {
+  if(!APP.sim)return {available:false};
+  const sim=APP.sim,state=sim.states[APP.step],analysis=sim.an[APP.step];
+  return {available:true,source:RESEARCH_SESSION.source,returnTo:RESEARCH_SESSION.returnTo,cellId:RESEARCH_SESSION.cellId,
+    step:APP.step,steps:sim.layers.length,qubits:sim.n,probabilities:analysis.probs.slice(),
+    bloch:analysis.qubits.map(q=>({x:q.x,y:q.y,z:q.z,r:q.r,purity:q.purity,entropy:q.entropy,rho:q.rho})),
+    state_vector:Array.from({length:state.re.length},(_,i)=>[state.re[i],state.im[i]]),
+    gate_count:sim.layers.reduce((n,layer)=>n+layer.length,0),warnings:sim.warnings||[],execution_profile:RESEARCH_EXECUTION_PROFILE};
+}
+function sendResearchAck(target,origin,requestId,ok,message,data) {
+  if(target)target.postMessage({type:'OPENQ_AI_ACTION_ACK',requestId,ok,message,output:data?JSON.stringify(data).slice(0,12000):'',result:data||null},origin);
+}
 window.addEventListener('message', e => {
-  if (e.origin !== location.origin || !e.data || e.data.type !== 'QUOLAB_RESEARCH_CIRCUIT') return;
-  try { load(e.data.circuit, { source: e.data.source || 'host', returnTo: e.data.returnTo || null, cellId: e.data.cellId || null }); if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: true }, e.origin); }
-  catch (err) { if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: false, error: String(err.message) }, e.origin); }
+  if (e.origin !== location.origin || !e.data || typeof e.data!=='object') return;
+  const d=e.data;
+  if(d.type==='QUOLAB_RESEARCH_CIRCUIT'){
+    try { load(d.circuit,{source:d.source||'host',returnTo:d.returnTo||null,cellId:d.cellId||null}); if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true},e.origin); }
+    catch(err){ if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:false,error:String(err.message)},e.origin); }
+    return;
+  }
+  if(d.type==='QUOLAB_RESEARCH_AGENT_ACTION'){
+    const id=String(d.requestId||'').slice(0,100);
+    if(e.source)e.source.postMessage({type:'OPENQ_AI_ACTION_RECEIVED',requestId:id},e.origin);
+    try {
+      let result={};
+      if(d.operation==='load_circuit'){
+        const returnTo=['architect','architect-pro'].includes(d.sourceModule)?d.sourceModule:null;
+        RESEARCH_SESSION={source:'QNexusAi',returnTo,cellId:String(d.sourceCellId||'').slice(0,80)||null};
+        load(d.circuit,{source:'QNexusAi',returnTo,cellId:RESEARCH_SESSION.cellId});
+        result=getResearchSnapshot();
+      } else if(d.operation==='import_code'){
+        if(typeof d.sourceCode!=='string'||d.sourceCode.length>50000)throw new Error('invalid_research_source_code');
+        const returnTo=['architect','architect-pro'].includes(d.sourceModule)?d.sourceModule:null;
+        RESEARCH_SESSION={source:'QNexusAi',returnTo,cellId:String(d.sourceCellId||'').slice(0,80)||null};
+        const parsed=parseFrameworkCode(d.sourceCode);
+        load({n:parsed.n,gates:parsed.gates,title:parsed.title},{source:parsed.framework+' · Founder CPU',returnTo,cellId:RESEARCH_SESSION.cellId});
+        if(parsed.warnings.length)APP.sim.warnings.push(...parsed.warnings);
+        result={...getResearchSnapshot(),framework:parsed.framework,warnings:parsed.warnings};
+      } else if(d.operation==='set_step'){
+        if(!APP.sim)throw new Error('researcher_no_circuit_loaded');
+        if(!Number.isInteger(d.step)||d.step<0||d.step>APP.sim.layers.length)throw new Error('invalid_step');
+        pause();setStep(d.step,false);result=getResearchSnapshot();
+      } else if(d.operation==='play'){if(!APP.sim)throw new Error('researcher_no_circuit_loaded');play();result=getResearchSnapshot();}
+      else if(d.operation==='pause'){pause();result=getResearchSnapshot();}
+      else if(d.operation==='get_state'){if(!APP.sim)throw new Error('researcher_no_circuit_loaded');result=getResearchSnapshot();}
+      else throw new Error('unsupported_research_operation');
+      sendResearchAck(e.source,e.origin,id,true,'Researcher operation completed.',result);
+    } catch(err){sendResearchAck(e.source,e.origin,id,false,String(err.message||err));}
+  }
 });
-window.QuOLabCircuitResearcher = { version: '1.7.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
+window.QuOLabCircuitResearcher = { version: '1.7.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState:getResearchSnapshot, buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
-  const m = /[#&]circuit=([^&]+)/.exec(location.hash);
-  if (m) { try { load(JSON.parse(decodeURIComponent(m[1])), { source: 'link' }); loaded = true; } catch (_) {} }
-  if (!loaded) load(PRESETS['Bell state']);
+  try {
+    const hashParams=new URLSearchParams(location.hash.replace(/^#/,''));
+    const sourceCode=hashParams.get('source');
+    if(sourceCode){const parsed=parseFrameworkCode(sourceCode);load({n:parsed.n,gates:parsed.gates,title:parsed.title},{source:parsed.framework+' · Founder CPU'});if(parsed.warnings.length)APP.sim.warnings.push(...parsed.warnings);loaded=true;}
+  } catch(error) { $('meta').textContent='Import error: '+String(error.message||error).slice(0,180); }
+  if(!loaded){
+    const m = /[#&]circuit=([^&]+)/.exec(location.hash);
+    if (m) { try { load(JSON.parse(decodeURIComponent(m[1])), { source: 'link' }); loaded = true; } catch (_) {} }
+  }
+  if (!loaded && !$('meta').textContent.startsWith('Import error:')) load(PRESETS['Bell state']);
   try {
     const host = window.parent !== window ? window.parent : window.opener;
     if (host) {

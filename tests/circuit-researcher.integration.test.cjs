@@ -40,7 +40,8 @@ check('Notebook exposes Research action on visual circuit cells', () => {
 });
 check('Notebook preserves numeric RX/RY/RZ parameters', () => {
   has(files.notebook, /function parseResearchAngle\(value\)/, 'Missing safe angle parser');
-  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),\+m\[3\],undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
+  has(files.notebook, /target=Number\(m\[3\]\?\?m\[4\]\)/, 'Rotation target index is not normalized');
+  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),target,undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
 });
 check('Both editors expand theoretical gates into primitive researcher operations', () => {
   has(files.notebook, /function expandResearchTheoretical\(g\)/, 'Notebook theoretical-gate adapter missing');
@@ -62,6 +63,13 @@ check('Researcher accepts only same-origin host circuit messages and replies wit
   has(files.researcher, /QUOLAB_RESEARCH_CIRCUIT/, 'Missing circuit receiver');
   has(files.researcher, /QUOLAB_RESEARCH_LOADED/, 'Missing load acknowledgement');
 });
+check('QNexusAi can navigate to and operate the Researcher through its domain adapter', () => {
+  has(files.shell, /AI_SCREENS\s*=\s*\[[^\]]*'circuit-researcher'/, 'Researcher is missing from AI navigation');
+  has(files.shell, /'circuit-researcher':\['load_circuit','import_code','set_step','play','pause','get_state'\]/, 'Researcher domain operations are not allowlisted');
+  has(files.shell, /QUOLAB_RESEARCH_RETURN_SAVE/, 'Missing AI return-and-save bridge');
+  has(files.researcher, /QUOLAB_RESEARCH_AGENT_ACTION/, 'Missing Researcher AI message receiver');
+});
+
 check('Researcher auto-detects and safely imports Qiskit, Cirq, PennyLane and Braket snippets', () => {
   const start=files.researcher.indexOf('/*CODE-IMPORT-START*/');
   const end=files.researcher.indexOf('/*CODE-IMPORT-END*/')+'/*CODE-IMPORT-END*/'.length;
