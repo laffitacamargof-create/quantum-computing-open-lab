@@ -1521,10 +1521,10 @@ class QuOLabNexusConfigSyncReader {
     }
 
     if (d.type === 'OPENQ_OPEN_CIRCUIT_RESEARCH') {
-      const trustedSource = e.source === (iframes.architect && iframes.architect.contentWindow) ||
-        e.source === (iframes['architect-pro'] && iframes['architect-pro'].contentWindow);
-      if (!trustedSource || !d.circuit || typeof d.circuit !== 'object') return;
-      const returnTo = e.source === (iframes['architect-pro'] && iframes['architect-pro'].contentWindow) ? 'architect-pro' : 'architect';
+      // Allow any registered QuOLab tool iframe to launch research and receive its result.
+      const returnTo = Object.keys(iframes).find(name => name !== 'circuit-researcher' &&
+        iframes[name] && iframes[name].contentWindow === e.source);
+      if (!returnTo || !d.circuit || typeof d.circuit !== 'object') return;
       window.__QUOLAB_RESEARCH_RETURN = { screen: returnTo, cellId: d.cellId || null, openedAt: Date.now() };
       nav('circuit-researcher');
       _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit});
@@ -1534,7 +1534,7 @@ class QuOLabNexusConfigSyncReader {
       const researcherFrame = iframes['circuit-researcher'];
       if (!researcherFrame || e.source !== researcherFrame.contentWindow) return;
       const ctx = window.__QUOLAB_RESEARCH_RETURN;
-      if (!ctx || !['architect','architect-pro'].includes(ctx.screen)) { notify('No calling tool is available to return to.'); return; }
+      if (!ctx || !ctx.screen || ctx.screen === 'circuit-researcher' || !iframes[ctx.screen]) { notify('No calling tool is available to return to.'); return; }
       const snapshot = d.snapshot && typeof d.snapshot === 'object' ? d.snapshot : null;
       if (!snapshot) return;
       const record = { ...snapshot, source: ctx.screen, cellId: ctx.cellId, savedAt: snapshot.savedAt || new Date().toISOString() };
@@ -1547,7 +1547,7 @@ class QuOLabNexusConfigSyncReader {
       if (!target || !target.contentWindow) { notify('Research saved, but the original tool is not available.'); return; }
       nav(ctx.screen);
       try { target.contentWindow.postMessage({ type:'OPENQ_RESEARCH_RETURN', snapshot:record, cellId:ctx.cellId }, location.origin); } catch (_) {}
-      notify('Research saved. Returned to ' + (ctx.screen === 'architect-pro' ? 'Quantum Notebook' : 'Quantum Open Lab') + '.');
+      notify('Research saved. Returned to ' + ctx.screen + '.');
       window.__QUOLAB_RESEARCH_RETURN = null;
       return;
     }
