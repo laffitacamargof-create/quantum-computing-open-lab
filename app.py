@@ -66,7 +66,7 @@ app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
 
 @app.middleware("http")
 async def limit_request_size(request: Request, call_next):
-    if request.url.path in {"/run", "/run/predict"}:
+    if request.url.path in {"/run", "/run/predict", "/v1/execute", "/mcp"}:
         raw_length = request.headers.get("content-length")
         if raw_length:
             try:
