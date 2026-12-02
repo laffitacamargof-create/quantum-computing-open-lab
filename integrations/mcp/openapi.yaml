@@ -298,6 +298,25 @@ paths:
           schema: { type: string, enum: [proposed, approved, rejected, cancelled] }
       responses:
         '200': { description: Share proposals }
+    post:
+      operationId: decideArtifactShareProposal
+      summary: Approve or reject as recipient, or cancel as owner
+      parameters:
+        - in: path
+          name: proposal_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject, cancel] }
+      responses:
+        '200': { description: Share decision; access is granted only after recipient approval }
 components:
   securitySchemes:
     bearerAuth:
