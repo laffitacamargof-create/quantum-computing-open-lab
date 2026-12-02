@@ -58,11 +58,13 @@
     function validate(module, operation, args) {
       if(!MODULES.has(module) || !SAFE_OPERATIONS[module]?.has(operation)) throw new Error("operation_not_supported_for_module");
       const a=args||{};
-      if(operation==="set_code" && (typeof a.code!=="string" || !a.code.length || a.code.length>MAX_CODE)) throw new Error("invalid_code");
+      if(operation==="set_code" && (typeof a.code!=="string" || !a.code.length || a.code.length>MAX_CODE || (module==="architect-pro" && (!Number.isInteger(a.cellIndex)||a.cellIndex<0)))) throw new Error("invalid_code_or_cell_index");
       if(operation==="set_markdown" && (typeof a.markdown!=="string" || a.markdown.length>MAX_MARKDOWN || !Number.isInteger(a.cellIndex)||a.cellIndex<0)) throw new Error("invalid_markdown");
       if(operation==="add_cell" && (!["circuit","markdown"].includes(a.cellType) || (a.content!==undefined && (typeof a.content!=="string" || a.content.length>MAX_MARKDOWN)) || (a.afterIndex!==undefined && (!Number.isInteger(a.afterIndex)||a.afterIndex < -1 || a.afterIndex>99)))) throw new Error("invalid_cell");
       if((operation==="run"||operation==="noise") && module==="architect-pro" && (!Number.isInteger(a.cellIndex)||a.cellIndex<0)) throw new Error("invalid_cell_index");
       if(operation==="noise" && a.shots!==undefined && (!Number.isInteger(a.shots)||a.shots<1||a.shots>2048)) throw new Error("invalid_shots");
+      if(operation==="noise" && a.engine!==undefined && !["qcol-browser","mqt-yaqs","qiskit-aer","both","all"].includes(a.engine)) throw new Error("invalid_noise_engine");
+      if(operation==="noise" && a.noise!==undefined && (!a.noise || a.noise.schema_version!=="1.0" || !Array.isArray(a.noise.channels) || JSON.stringify(a.noise).length>=5000)) throw new Error("invalid_noise_model");
       if(operation==="ui_action") {
         if(!["click","fill","type","select","scroll","hover","key","drag"].includes(a.operation)) throw new Error("invalid_ui_operation");
         if(typeof a.selector!=="string" || a.selector.length>180) throw new Error("invalid_selector");
