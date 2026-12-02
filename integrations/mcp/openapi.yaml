@@ -298,6 +298,14 @@ paths:
           schema: { type: string, enum: [proposed, approved, rejected, cancelled] }
       responses:
         '200': { description: Share proposals }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Supabase JWT
+
+  /share-proposals/{proposal_id}/decision:
     post:
       operationId: decideArtifactShareProposal
       summary: Approve or reject as recipient, or cancel as owner
@@ -317,9 +325,3 @@ paths:
                 decision: { type: string, enum: [approve, reject, cancel] }
       responses:
         '200': { description: Share decision; access is granted only after recipient approval }
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: Supabase JWT
