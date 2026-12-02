@@ -760,7 +760,7 @@ function sendResearchAck(target,origin,requestId,ok,message,data) {
   if(target)target.postMessage({type:'OPENQ_AI_ACTION_ACK',requestId,ok,message,output:data?JSON.stringify(data).slice(0,12000):''},origin);
 }
 window.addEventListener('message', e => {
-  if(e.origin!==location.origin||!e.data||typeof e.data!=='object')return;
+  if (e.origin !== location.origin || !e.data || typeof e.data!=='object') return;
   const d=e.data;
   if(d.type==='QUOLAB_RESEARCH_CIRCUIT'){
     try { load(d.circuit,{source:d.source||'host',returnTo:d.returnTo||null,cellId:d.cellId||null}); if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true},e.origin); }
