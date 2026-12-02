@@ -19,7 +19,7 @@ while (true) {
 assert.ok(scripts.length > 0, "OAuth consent page must contain an inline controller");
 for (const script of scripts) {
   const source = script.split("\n").filter((line) => !line.trimStart().startsWith("import ")).join("\n");
-  new vm.Script("(async () => {\\n" + source + "\\n})();", { filename: "oauth/consent.html" });
+  new vm.Script("(async () => {\n" + source + "\n})();", { filename: "oauth/consent.html" });
 }
 
 assert.match(html, /nexus_set_oauth_client_permissions/);
