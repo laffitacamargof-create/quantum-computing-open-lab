@@ -9,6 +9,14 @@ const app=fs.readFileSync('quolab-nexus-app-studio.html','utf8');
 assert.ok(agent.includes("const VERSION = '1.9.1'"));
 assert.ok(connector.includes("const VERSION = '1.9.0'"));
 assert.ok(index.includes("quolab-nexus-agent.js?v=' + NEXUS_BUILD"));
+assert.ok(index.includes('integrations/domain-adapters/browser-module-adapter.js'));
+assert.ok(index.includes('QuOLabNexusDomainAdapter.create'));
+assert.ok(index.includes('requestNativeOperatorPlan'));
+assert.ok(index.includes('/functions/v1/quolab-nexus-mcp/api/v1/operator/plan'));
+assert.ok(index.includes('window.QuOLabNexusConnectors?.ServerVault'));
+assert.ok(index.includes("case 'domain_operation'"));
+assert.ok(index.includes("operatorMode:operatorPlan"));
+
 assert.ok(docs.includes('visual-circuit cells only'));
 assert.ok(!docs.includes('ordinary Python cells can contain Qiskit programs'));
 assert.ok(agent.includes('function describeFrame(screen, frame, isActive, spec)'));
