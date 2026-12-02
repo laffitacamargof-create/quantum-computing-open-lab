@@ -4,7 +4,7 @@
 
 ## Current deployment state
 
-- Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 16**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
+- Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 17**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
 - Live unauthenticated checks: protected-resource metadata returned HTTP 200; `/api/v1/resources` and `/api/v1/operator/status` returned HTTP 401.
 - Fourteen additive migrations are recorded in the active QCOL2 migration history. The workspace, artifact, artifact-share, explicit read/write/execute permission, activity, connector assignment, Vault-secret and private draft tables are present.
 - No migration was applied during the latest code update. A new profile-privilege hardening migration is committed in the feature branch but remains unapplied.
