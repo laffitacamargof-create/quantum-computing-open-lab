@@ -93,3 +93,10 @@ QCOL2 is the active Supabase project. Thirteen additive migrations were applied 
 The MCP Edge Function is ACTIVE on QCOL2 at version 12 with `verify_jwt=false` so public protected-resource metadata can be discovered. The function itself validates every protected request with `auth.getUser(token)` and rejects anonymous sessions; the draft-link route requires a hashed, expiring capability. CI checks unauthenticated REST/MCP rejection, OAuth metadata and Bearer challenges. Authenticated discovery/resource checks run when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
 
 The implementation branch has not been merged to `main`. The whole ecosystem is not production-complete until the OCI runtime/operator host is provisioned, the MCP Edge Function is updated to the new source, Supabase OAuth 2.1 is enabled and tested with target clients, real authenticated end-to-end tests pass, and QPU/provider-specific dispatch is completed.
+
+
+## OAuth client capability grants
+
+The OAuth consent page stores a QuOLab-specific capability set for each external OAuth `client_id`: `read`, `write`, `execute`, `connectors`, `share`, and `operator`. The MCP server reads the verified client identity from the Supabase JWT, filters `tools/list`, and rechecks every tool call (including nested operator steps). Read-only clients cannot execute code; connector, sharing, and operator tools can be disabled independently.
+
+First-party QuOLab sessions, which have no OAuth `client_id` claim, retain full account access and can manage grants with `quolab.oauth.clients.list`, `quolab.oauth.clients.set_permissions`, and `quolab.oauth.clients.revoke`. External OAuth clients cannot call these management tools or elevate their own permissions. Revocation blocks further MCP requests even if an access token has not expired.
