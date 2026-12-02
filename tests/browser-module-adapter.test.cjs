@@ -1,0 +1,26 @@
+const assert=require("node:assert/strict");
+const {create}=require("../integrations/domain-adapters/browser-module-adapter.js");
+(async()=>{
+ const calls=[];
+ const api=create({
+  getFrame:()=>null,
+  inspect:async()=>({active_tool:"architect",tools:[{id:"architect",loaded:true,outputs:["0.5"]},{id:"architect-pro",loaded:false}]}),
+  executeUIAction:action=>{calls.push(action);return{ok:true,message:"control activated"};}
+ });
+ assert.equal(api.version,"1.0.0");
+ assert.equal((await api.inspect("architect")).loaded,true);
+ assert.equal((await api.inspect("architect-pro")).loaded,false);
+ const ui=await api.execute({module:"quantum-puzzle",operation:"ui_action",arguments:{operation:"click",selector:"#searchInput"}});
+ assert.equal(ui.ok,true);assert.equal(calls[0].screen,"quantum-puzzle");
+ const unloaded=await api.execute({module:"architect",operation:"set_code",arguments:{code:"qc.h(0)"}});
+ assert.equal(unloaded.ok,false);assert.match(unloaded.message,/not loaded/i);
+ await assert.rejects(()=>api.execute({module:"nexus-connectors",operation:"set_code",arguments:{code:"x"}}),/operation_not_supported/);
+ await assert.rejects(()=>api.execute({module:"architect-pro",operation:"set_code",arguments:{code:"x"}}),/invalid_code/);
+ const seq=await api.executeSequence([
+  {module:"quantum-puzzle",operation:"ui_action",arguments:{operation:"click",selector:"#searchInput"}},
+  {module:"architect",operation:"set_code",arguments:{code:"qc.h(0)"}},
+  {module:"quantum-puzzle",operation:"ui_action",arguments:{operation:"click",selector:"#searchInput"}}
+ ]);
+ assert.equal(seq.completed,false);assert.equal(seq.partial,true);assert.equal(seq.receipts.length,2);
+ console.log("Browser domain adapter module routing, guardrails, receipts and stop-on-failure tests passed.");
+})().catch(error=>{console.error(error);process.exitCode=1;});
