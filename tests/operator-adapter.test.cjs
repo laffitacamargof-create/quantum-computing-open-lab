@@ -12,5 +12,7 @@ const adapter=require("../integrations/operator/operator-adapter.js");
  assert.equal(plan.available,true);assert.equal(plan.steps.length,1);
  const broken=adapter.create({endpoint:"https://operator.example",fetch:async()=>({ok:true,json:async()=>({status:"planned",steps:[{tool:"../../delete",arguments:{}}]})})});
  assert.equal((await broken.requestPlan({goal:"bad"})).mode,"direct");
+ const unlisted=adapter.create({endpoint:"https://operator.example",fetch:async()=>({ok:true,json:async()=>({status:"planned",steps:[{tool:"quolab.app.publish",arguments:{}}]})})});
+ assert.equal((await unlisted.requestPlan({goal:"no publish",availableTools:["quolab.app.create_draft"]})).mode,"direct");
  console.log("Optional operator adapter fallback and validation tests passed.");
 })().catch(error=>{console.error(error);process.exitCode=1;});
