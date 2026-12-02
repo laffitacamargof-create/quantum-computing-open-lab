@@ -840,15 +840,17 @@ window.addEventListener('message', e => {
       try { imported = parseFrameworkCode(e.data.sourceCode); }
       catch(err) { sourceError = String(err && err.message || err); }
     }
-    if(imported){
+    const hasStructured=!!(e.data.circuit && Array.isArray(e.data.circuit.gates) && e.data.circuit.gates.length);
+    // A partial source parse must never override the complete structured circuit from Notebook.
+    if(imported && (!imported.warnings.length || !hasStructured)){
       load({n:imported.n,init:Array(imported.n).fill('0'),gates:imported.gates,title:imported.title},opts);
       if(imported.warnings.length)APP.sim.warnings.push(...imported.warnings);
       if(Array.isArray(e.data.importWarnings))APP.sim.warnings.push(...e.data.importWarnings.map(String));
-    }else if(e.data.circuit && Array.isArray(e.data.circuit.gates) && e.data.circuit.gates.length){
+    }else if(hasStructured){
       // Do not strand the user because one source-code construct is unsupported by the safe parser.
       // The Notebook's structured circuit is an independent import path.
       load(e.data.circuit,opts);
-      if(sourceError)APP.sim.warnings.push('Original source could not be fully parsed; loaded the Notebook structured circuit instead: '+sourceError);
+      if(sourceError||imported?.warnings?.length)APP.sim.warnings.push('Original source was only partially recognized; loaded the complete structured circuit from Notebook instead: '+(sourceError||imported.warnings.join('; ')));
     }else if(sourceError) throw new Error(sourceError);
     else throw new Error('The host did not provide a readable source or structured circuit.');
     if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true,sourceFallback:!!sourceError},e.origin);
