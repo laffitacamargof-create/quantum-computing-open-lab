@@ -59,6 +59,8 @@ assert.match(openapi,/prepareCircuitResearcher/);
 assert.match(edge,/service_auth_configured/);
 assert.match(edge,/operator\/status/);
 assert.match(edge,/operator-health/);
+assert.match(edge,/service_reachable/);
+assert.match(edge,/model_configured/);
 assert.match(openapi,/getOperatorStatus/);
 assert.match(edge,/quolab\.operator\.plan/);
 assert.match(edge,/native_operator_agent_required/);
