@@ -75,7 +75,7 @@ check('Researcher auto-detects and safely imports Qiskit, Cirq, PennyLane and Br
     ['Amazon Braket','from braket.circuits import Circuit\ncircuit = Circuit()\ncircuit.h(0)\ncircuit.cnot(0,1)','CX']
   ];
   for(const [framework,source,gate] of cases){const r=parse(source);if(r.framework!==framework||r.n!==2||!r.gates.some(g=>g.g===gate))throw new Error(framework+' import failed');}
-  let rejected=false;try{parse('from qiskit import QuantumCircuit\\nqc = QuantumCircuit(2)\\nos.system("whoami")');}catch(e){rejected=/Unsupported/.test(e.message);}
+  let rejected=false;try{parse('from qiskit import QuantumCircuit\nqc = QuantumCircuit(2)\nos.system("whoami")');}catch(e){rejected=/Unsupported/.test(e.message);}
   if(!rejected)throw new Error('Arbitrary statements were not rejected');
 });
 check('All inline scripts parse without syntax errors', () => {
