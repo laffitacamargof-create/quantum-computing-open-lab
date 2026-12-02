@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = new Set(["https://laffitacamargof-create.github.io","https://quantum-computing-open-lab.vercel.app","http://localhost:4173","http://localhost:5173","http://127.0.0.1:4173","http://127.0.0.1:5173"]);
 const PROTOCOL_VERSION = "2025-03-26";
-const MAX_BODY = 96000;
+const MAX_BODY = 1_100_000;
 const buckets = new Map<string,{start:number;count:number}>();
 const catalog = [
  {id:"architect",name:"Quantum Open Lab",capabilities:["visual circuit construction","Qiskit source editing and synchronization","circuit compilation and execution","measurement and noise experiments","Bloch sphere visualization"],limit:"20 qubits and 150 gates in current QNexusAi catalog"},
@@ -42,6 +42,56 @@ async function body(req:Request){
  if(!req.body)return "";const reader=req.body.getReader(),parts:Uint8Array[]=[];let size=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_BODY){await reader.cancel();throw new Error("payload_too_large");}parts.push(value);}}finally{reader.releaseLock();}
  const bytes=new Uint8Array(size);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+}
+function adminDb(){
+ const secret=env("QUOLAB_NEXUS_SECRET_KEY")||env("QUOLAB_SERVICE_ROLE_KEY")||env("SUPABASE_SERVICE_ROLE_KEY");
+ if(!secret)throw new Error("draft_link_service_unavailable");
+ return createClient(env("SUPABASE_URL"),secret,{auth:{persistSession:false,autoRefreshToken:false}});
+}
+async function hashToken(token:string){
+ const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+ return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function createEditorLink(ownerId:string,draftId:string){
+ const raw=crypto.getRandomValues(new Uint8Array(32));let binary="";for(const b of raw)binary+=String.fromCharCode(b);
+ const token=btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+ const admin=adminDb();const tokenHash=await hashToken(token);
+ const {error:e}=await admin.schema("private").from("quantum_app_draft_link_tokens").insert({token_hash:tokenHash,owner_id:ownerId,draft_id:draftId,scopes:["read","update"],expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
+ if(e)throw new Error("draft_link_create_failed");
+ const base=env("QUOLAB_STUDIO_URL")||"https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-app-studio.html";
+ return base+"#nexusDraft="+encodeURIComponent(draftId)+"&nexusAccess="+encodeURIComponent(token);
+}
+async function handleDraftLink(req:Request,origin:string|null){
+ if(req.method!=="POST")return reply(405,{error:"method_not_allowed"},origin);
+ let payload:any;try{payload=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
+ const token=typeof payload.token==="string"?payload.token:"";if(token.length<32||token.length>256)return reply(401,{error:"invalid_link_token"},origin);
+ let admin:any;try{admin=adminDb();}catch(_){return reply(503,{error:"draft_link_service_unavailable"},origin);}
+ const tokenHash=await hashToken(token);
+ const {data:grant,error:grantError}=await admin.schema("private").from("quantum_app_draft_link_tokens").select("owner_id,draft_id,scopes,expires_at,revoked_at").eq("token_hash",tokenHash).maybeSingle();
+ if(grantError||!grant||grant.revoked_at||new Date(grant.expires_at).getTime()<=Date.now())return reply(401,{error:"link_expired_or_revoked"},origin);
+ const action=String(payload.action||"");
+ if(action==="read"){
+  if(!grant.scopes.includes("read"))return reply(403,{error:"scope_denied"},origin);
+  const {data,error:e}=await admin.from("quantum_app_drafts").select("id,name,description,python_code,html_code,server_url,nexus_slot,nexus_connector_id,manifest,status,version,created_at,updated_at").eq("id",grant.draft_id).eq("owner_id",grant.owner_id).maybeSingle();
+  if(e||!data)return reply(404,{error:"draft_not_found"},origin);
+  await admin.schema("private").from("quantum_app_draft_link_tokens").update({last_used_at:new Date().toISOString()}).eq("token_hash",tokenHash);
+  return reply(200,{ok:true,draft:data},origin);
+ }
+ if(action==="update"){
+  if(!grant.scopes.includes("update"))return reply(403,{error:"scope_denied"},origin);
+  const patch:Record<string,unknown>={updated_by_agent:"studio",updated_at:new Date().toISOString()};
+  for(const [key,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000]] as const){
+   if(payload[key]!==undefined){if(typeof payload[key]!=="string"||payload[key].length>max)return reply(400,{error:"invalid_"+key},origin);patch[key]=payload[key];}
+  }
+  if(patch.server_url&&!/^https:\\/\\//i.test(String(patch.server_url)))return reply(400,{error:"server_url_must_be_https"},origin);
+  if(payload.manifest!==undefined){if(!payload.manifest||typeof payload.manifest!=="object"||Array.isArray(payload.manifest))return reply(400,{error:"invalid_manifest"},origin);patch.manifest=payload.manifest;}
+  const {data,error:e}=await admin.from("quantum_app_drafts").update(patch).eq("id",grant.draft_id).eq("owner_id",grant.owner_id).select("id,name,description,version,status,updated_at").maybeSingle();
+  if(e||!data)return reply(404,{error:"draft_update_failed"},origin);
+  await admin.from("nexus_agent_activity").insert({owner_id:grant.owner_id,artifact_id:grant.draft_id,actor_type:"external_ai",actor_id:"studio-capability-link",action:"app.studio_save",status:"completed",details:{fields:Object.keys(patch)}});
+  await admin.schema("private").from("quantum_app_draft_link_tokens").update({last_used_at:new Date().toISOString()}).eq("token_hash",tokenHash);
+  return reply(200,{ok:true,draft:data},origin);
+ }
+ return reply(400,{error:"unsupported_action"},origin);
 }
 function limited(id:string){const now=Date.now(),b=buckets.get(id);if(!b||now-b.start>60000){buckets.set(id,{start:now,count:1});return false;}if(b.count>=90)return true;b.count++;return false;}
 function str(v:unknown,key:string,max:number,required=false):string|undefined{if(v===undefined&&!required)return;if(typeof v!=="string"||(required&&!v.trim())||v.length>max)throw new Error("invalid_"+key);return v;}
@@ -114,8 +164,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const {data,error:e}=await db.from("quantum_app_drafts").insert({owner_id:userId,name:nameValue,description,python_code:py,html_code:html,server_url:server,manifest,created_by_agent:agent,updated_by_agent:agent}).select("id,name,description,version,status,created_at,updated_at").single();
   if(e||!data)throw new Error("draft_create_failed");
   await audit(db,userId,data.id,agent,"app.create_draft",{name:nameValue});
-  const base=env("QUOLAB_STUDIO_URL")||"https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-app-studio.html";
-  return toolResult({...data,editor_url:base+"?nexusDraft="+encodeURIComponent(data.id),published:false});
+  const editorUrl=await createEditorLink(userId,data.id);
+  return toolResult({...data,editor_url:editorUrl,published:false,editor_link_expires_in_seconds:86400});
  }
  if(name==="quolab.app.get_draft"){
   const id=str(a.app_id,"app_id",80,true)!;const {data,error:e}=await db.from("quantum_app_drafts").select("*").eq("id",id).maybeSingle();
@@ -133,8 +183,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.app.get_open_url"){
   const id=str(a.app_id,"app_id",80,true)!;const {data,error:e}=await db.from("quantum_app_drafts").select("id,name").eq("id",id).maybeSingle();
   if(e||!data)throw new Error("draft_not_found_or_not_owned");
-  const base=env("QUOLAB_STUDIO_URL")||"https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-app-studio.html";
-  return toolResult({app_id:data.id,name:data.name,editor_url:base+"?nexusDraft="+encodeURIComponent(data.id),published:false});
+  const editorUrl=await createEditorLink(userId,data.id);
+  return toolResult({app_id:data.id,name:data.name,editor_url:editorUrl,published:false,editor_link_expires_in_seconds:86400});
  }
  throw new Error("unknown_tool");
 }
@@ -142,6 +192,7 @@ Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin");
  if(req.method==="OPTIONS")return origin&&!ALLOWED_ORIGINS.has(origin)?new Response(null,{status:403}):reply(204,null,origin);
  if(origin&&!ALLOWED_ORIGINS.has(origin))return reply(403,{error:"origin_not_allowed"},origin);
+ if(new URL(req.url).pathname.endsWith("/draft-link"))return await handleDraftLink(req,origin);
  if(req.method==="GET")return reply(405,{error:"post_required"},origin);
  if(req.method!=="POST")return reply(405,{error:"method_not_allowed"},origin);
  const auth=req.headers.get("authorization")||"";const token=auth.startsWith("Bearer ")?auth.slice(7):"";
