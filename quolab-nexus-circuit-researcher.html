@@ -511,7 +511,7 @@ function parseFrameworkCode(source) {
   for(const line of lines){
     if(/^def\s+/.test(line)||functionBodyLines.has(line))continue;
     const call=line.match(/^([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\((.*)\)\s*$/);
-    if(call&&functionDefs[call[2]]){
+    if(call&&functionDefs[call[2]]&&!call[3].includes(').')){
       const def=functionDefs[call[2]],args=splitArgs(call[3]);if(args.length!==def.args.length)throw new Error('Wrong argument count calling '+call[2]);
       def.args.forEach((name,i)=>{constants[name]=evalAngle(args[i]);});
       for(const bodyLine of def.body){if(/^return\b/.test(bodyLine))continue;const assign=bodyLine.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(assign){try{constants[assign[1]]=evalAngle(assign[2]);continue;}catch(_){}}parseLines.push(bodyLine);}
