@@ -175,13 +175,49 @@ const ALIAS = {
 };
 const toArr = v => v === undefined || v === null ? [] : Array.isArray(v) ? v : [v];
 
+function matrixComplex(z) {
+  if (typeof z === 'number' && Number.isFinite(z)) return [z, 0];
+  if (Array.isArray(z) && z.length === 2 && z.every(Number.isFinite)) return [z[0], z[1]];
+  if (z && typeof z === 'object' && Number.isFinite(z.re) && Number.isFinite(z.im)) return [z.re, z.im];
+  throw new Error('Matrix entries must be real numbers, [real, imaginary] pairs, or {re, im} objects.');
+}
+function fourierMatrix(k) {
+  const d = 1 << k, out = [];
+  for (let row = 0; row < d; row++) {
+    const line = [];
+    for (let col = 0; col < d; col++) { const a = 2 * Math.PI * row * col / d; line.push([Math.cos(a) / Math.sqrt(d), Math.sin(a) / Math.sqrt(d)]); }
+    out.push(line);
+  }
+  return out;
+}
+function validateUnitary(M, k) {
+  const d = 1 << k;
+  if (!Array.isArray(M) || M.length !== d || M.some(row => !Array.isArray(row) || row.length !== d)) throw new Error('A k-qubit operator matrix must be square with dimension 2^k.');
+  const A = M.map(row => row.map(matrixComplex));
+  for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) {
+    let re = 0, im = 0;
+    for (let q = 0; q < d; q++) { const a=A[q][i], b=A[q][j]; re += a[0]*b[0]+a[1]*b[1]; im += a[0]*b[1]-a[1]*b[0]; }
+    if (Math.abs(re-(i===j?1:0)) > 1e-7 || Math.abs(im) > 1e-7) throw new Error('The supplied operator matrix is not unitary (U†U ≠ I).');
+  }
+  return A;
+}
 function normalizeGate(raw, n, warnings) {
-  const nameRaw = String(raw.g || raw.name || raw.gate || raw.type || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const def = ALIAS[nameRaw];
+  const nameRaw = String(raw.g || raw.name || raw.gate || raw.type || (raw.matrix || raw.unitary || raw.operator ? 'UNITARY' : '')).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let def = ALIAS[nameRaw];
+  const suppliedMatrix = raw.matrix || raw.unitary || raw.operator;
+  if (!def && (suppliedMatrix || nameRaw === 'QFT' || nameRaw === 'FOURIER')) def = { b: 'MATRIX', k: 0 };
   if (!def) throw new Error('Unsupported gate: ' + (nameRaw || '(empty)'));
   if (def.skip) { if (def.warn && warnings) warnings.push(nameRaw + ' ignored: the researcher shows ideal unitary evolution.'); return null; }
   let c = toArr(raw.c ?? raw.controls ?? raw.control).map(Number);
-  let t = toArr(raw.t ?? raw.targets ?? raw.target).map(Number);
+  let t = toArr(raw.t ?? raw.targets ?? raw.target ?? raw.q ?? raw.qubits ?? raw.wires).map(Number);
+  if (def.b === 'MATRIX') {
+    if (!t.length) throw new Error(nameRaw + ' needs an ordered target-qubit list.');
+    const matrix = suppliedMatrix ? validateUnitary(suppliedMatrix, t.length) : fourierMatrix(t.length);
+    const all = c.concat(t);
+    if (!all.every(q => Number.isInteger(q) && q >= 0 && q < n)) throw new Error(nameRaw + ': qubit index out of range 0..' + (n - 1));
+    if (new Set(all).size !== all.length) throw new Error(nameRaw + ': a qubit is used twice');
+    return { name: nameRaw, base: 'MATRIX', c, t, params: [], matrix, layer: raw.layer };
+  }
   const qs = toArr(raw.q ?? raw.qubits ?? raw.qubit ?? raw.wires).map(Number);
   if (!t.length && qs.length) { if (!c.length) { c = qs.slice(0, def.k); t = qs.slice(def.k); } else t = qs; }
   const need = def.b === 'SWAP' ? 2 : 1;
@@ -225,6 +261,18 @@ function applyGate(st, n, g) {
         const j = (i ^ (1 << pa)) | (1 << pb);
         let x = re[i]; re[i] = re[j]; re[j] = x; x = im[i]; im[i] = im[j]; im[j] = x;
       }
+    }
+    return;
+  }
+  if (g.base === 'MATRIX') {
+    const k=g.t.length,d=1<<k,M=g.matrix, masks=g.t.map(q=>1<<(n-1-q)), baseMask=masks.reduce((a,b)=>a|b,0);
+    const indices=new Array(d);
+    for(let base=0;base<N;base++){
+      if((base&baseMask)!==0 || (base&cm)!==cm) continue;
+      for(let col=0;col<d;col++){let idx=base;for(let q=0;q<k;q++)if((col>>(k-1-q))&1)idx|=masks[q];indices[col]=idx;}
+      const vr=new Float64Array(d),vi=new Float64Array(d);
+      for(let col=0;col<d;col++){vr[col]=re[indices[col]];vi[col]=im[indices[col]];}
+      for(let row=0;row<d;row++){let rr=0,ii=0;for(let col=0;col<d;col++){const a=M[row][col];rr+=a[0]*vr[col]-a[1]*vi[col];ii+=a[0]*vi[col]+a[1]*vr[col];}re[indices[row]]=rr;im[indices[row]]=ii;}
     }
     return;
   }
