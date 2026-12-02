@@ -33,6 +33,10 @@ check('Quantum Open Lab exposes Research action and circuit adapter', () => {
   has(files.openLab, /function openCircuitResearcher\(\)/, 'Missing Open Lab adapter');
   has(files.openLab, /OPENQ_OPEN_CIRCUIT_RESEARCH/, 'Missing shell handoff');
 });
+check('Researcher confirms the shell build handshake and avoids forced cache reloads', () => {
+  has(files.researcher, /NEXUS_MODULE_BUILD/, 'Missing shell build handshake');
+  has(files.researcher, /URLSearchParams\(location\.search\)/, 'Missing shell build query parsing');
+});
 check('Researcher accepts only same-origin host circuit messages and replies with load status', () => {
   has(files.researcher, /e\.origin !== location\.origin/, 'Missing same-origin check');
   has(files.researcher, /QUOLAB_RESEARCH_CIRCUIT/, 'Missing circuit receiver');
