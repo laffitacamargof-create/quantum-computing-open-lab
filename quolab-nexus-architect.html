@@ -3850,5 +3850,17 @@ function tgClick(uid) {
 }
 try { tgMountPanel(); renderCircuit(); } catch (e) { console.error(e); }
 </script>
+
+<script>
+window.addEventListener('message',e=>{
+ if(e.source!==window.parent||e.origin!==location.origin)return;
+ const d=e.data||{};if(d.type!=='OPENQ_RESEARCH_RETURN'||!d.snapshot)return;
+ try{
+  const user=window.curUser||null, key='qcol_research_sessions_'+(user&&user.username||'local');
+  const rows=JSON.parse(localStorage.getItem(key)||'[]');rows.unshift(d.snapshot);localStorage.setItem(key,JSON.stringify(rows.slice(0,50)));
+  if(typeof notify==='function')notify('Research session saved.');
+ }catch(err){console.warn('Could not persist research session',err);}
+});
+</script>
 </body>
 </html>
