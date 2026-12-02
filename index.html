@@ -2278,35 +2278,106 @@ class QuOLabNexusConfigSyncReader {
   }
   function closeAuth() { document.getElementById('auth-modal').classList.remove('open'); }
 
+  async function buildSecureUser(user, accessToken) {
+    const metadata = user && user.user_metadata || {};
+    let profile = null;
+    try {
+      const response = await fetch(AI_SUPABASE_URL + '/rest/v1/nexus_user_profiles?user_id=eq.' +
+        encodeURIComponent(user.id) + '&select=username,display_name,role,account_status', {
+        headers: { apikey: AI_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + accessToken, Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      const rows = response.ok ? await response.json() : [];
+      profile = Array.isArray(rows) ? rows[0] : null;
+    } catch (_) {}
+    if (profile && profile.account_status === 'suspended') throw new Error('This QuOLab account is suspended.');
+    return {
+      name: (profile && profile.display_name) || metadata.name || metadata.full_name || user.email || 'QuOLab user',
+      username: (profile && profile.username) || metadata.username || String(user.email || '').split('@')[0],
+      role: (profile && profile.role) || 'user',
+      canUpload: !!(profile && profile.role === 'admin'),
+      email: user.email || '',
+      authUserId: user.id,
+      secureAuth: true,
+      joined: new Date().toLocaleDateString()
+    };
+  }
+
   async function doLogin() {
-    const u = document.getElementById('l-user').value.trim();
-    const p = document.getElementById('l-pass').value;
-    if (!u || !p) return notify('Complete all fields');
-    const users = await dbGet('users') || [];
-    const f = users.find(x => x.username === u && x.password === p);
-    if (!f) return notify('Incorrect username or password');
-    curUser = f;
-    localStorage.setItem('openq_cur_user', JSON.stringify(curUser));
-    closeAuth(); updateUI(); renderMenu();
-    notify(`Welcome, ${f.name}!`);
-    broadcast({ type:'OPENQ_USER_UPDATE', user:curUser });
+    const identifier = document.getElementById('l-user').value.trim();
+    const password = document.getElementById('l-pass').value;
+    if (!identifier || !password) return notify('Complete all fields');
+    try {
+      if (identifier.includes('@')) {
+        const response = await fetch(AI_SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+          method: 'POST',
+          headers: { apikey: AI_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: identifier, password })
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.access_token || !data.user || data.user.is_anonymous !== false) {
+          throw new Error(data.msg || data.message || data.error_description || 'Incorrect email or password.');
+        }
+        data.expires_at = data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
+        sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(data));
+        curUser = await buildSecureUser(data.user, data.access_token);
+        localStorage.setItem('openq_cur_user', JSON.stringify(curUser));
+        closeAuth(); updateUI(); renderMenu();
+        notify('Welcome, ' + curUser.name + '. Secure account connected.');
+        broadcast({ type:'OPENQ_USER_UPDATE', user:curUser });
+        return;
+      }
+
+      // Backward-compatible local login for existing accounts only. New accounts
+      // are created through Supabase Auth and never persist passwords in this table.
+      const users = await dbGet('users') || [];
+      const legacy = users.find(x => x.username === identifier && x.password === password);
+      if (!legacy) throw new Error('Use your email for a secure account, or check your legacy username/password.');
+      curUser = Object.assign({}, legacy);
+      delete curUser.password;
+      curUser.legacyLocalAuth = true;
+      localStorage.setItem('openq_cur_user', JSON.stringify(curUser));
+      closeAuth(); updateUI(); renderMenu();
+      notify('Legacy local profile active. Server Vault and external OAuth require a secure email account.');
+      broadcast({ type:'OPENQ_USER_UPDATE', user:curUser });
+    } catch (error) {
+      notify(error && error.message || 'Login failed');
+    }
   }
 
   async function doRegister() {
     const name = document.getElementById('r-name').value.trim();
-    const u    = document.getElementById('r-user').value.trim();
-    const p    = document.getElementById('r-pass').value;
-    if (!name||!u||!p) return notify('Complete all fields');
-    const users = await dbGet('users') || [];
-    if (users.find(x => x.username === u)) return notify('That username already exists');
-    const nu = { name, username:u, password:p, role:'user', canUpload:false, joined:new Date().toLocaleDateString() };
-    users.push(nu);
-    await dbSet('users', users);
-    curUser = nu;
-    localStorage.setItem('openq_cur_user', JSON.stringify(curUser));
-    closeAuth(); updateUI(); renderMenu();
-    notify(`Welcome, ${name}!`);
-    broadcast({ type:'OPENQ_USER_UPDATE', user:curUser });
+    const username = document.getElementById('r-user').value.trim();
+    const email = document.getElementById('r-email').value.trim();
+    const password = document.getElementById('r-pass').value;
+    if (!name || !username || !email || !password) return notify('Complete all fields');
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$/.test(username)) return notify('Username must be 3–32 characters: letters, numbers, dot, dash or underscore.');
+    if (password.length < 8) return notify('Password must contain at least 8 characters.');
+    try {
+      const response = await fetch(AI_SUPABASE_URL + '/auth/v1/signup', {
+        method: 'POST',
+        headers: { apikey: AI_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, data: { name, username, app: 'quolab-nexus', locale: 'es' } })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.msg || data.message || data.error_description || 'Account registration failed.');
+      if (!data.access_token || !data.user) {
+        notify('Account created. Verify your email, then sign in with your email and password.');
+        openAuth('login');
+        document.getElementById('l-user').value = email;
+        return;
+      }
+      if (data.user.is_anonymous !== false) throw new Error('Supabase did not create a secure user session.');
+      data.expires_at = data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
+      sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(data));
+      curUser = await buildSecureUser(data.user, data.access_token);
+      localStorage.setItem('openq_cur_user', JSON.stringify(curUser));
+      closeAuth(); updateUI(); renderMenu();
+      notify('Welcome, ' + curUser.name + '. Your secure account is ready.');
+      broadcast({ type:'OPENQ_USER_UPDATE', user:curUser });
+    } catch (error) {
+      notify(error && error.message || 'Registration failed');
+    }
   }
 
   // Founder login is verified by the server; never trust a browser-side password or role.
