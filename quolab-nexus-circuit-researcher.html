@@ -757,7 +757,7 @@ function getResearchSnapshot() {
     gate_count:sim.layers.reduce((n,layer)=>n+layer.length,0),warnings:sim.warnings||[],execution_profile:RESEARCH_EXECUTION_PROFILE};
 }
 function sendResearchAck(target,origin,requestId,ok,message,data) {
-  if(target)target.postMessage({type:'OPENQ_AI_ACTION_ACK',requestId,ok,message,output:data?JSON.stringify(data).slice(0,12000):''},origin);
+  if(target)target.postMessage({type:'OPENQ_AI_ACTION_ACK',requestId,ok,message,output:data?JSON.stringify(data).slice(0,12000):'',result:data||null},origin);
 }
 window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data || typeof e.data!=='object') return;
