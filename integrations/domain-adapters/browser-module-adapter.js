@@ -1,9 +1,10 @@
 (function (root) {
   "use strict";
-  const MODULES = new Set(["projects","architect","architect-pro","quantum-puzzle","quantum-app-studio","nexus-connectors","help"]);
+  const MODULES = new Set(["projects","architect","architect-pro","circuit-researcher","quantum-puzzle","quantum-app-studio","nexus-connectors","help"]);
   const SAFE_OPERATIONS = {
     architect: new Set(["set_code","run","noise"]),
     "architect-pro": new Set(["add_cell","set_code","set_markdown","run","noise"]),
+    "circuit-researcher": new Set(["load_circuit","set_step","play","pause","get_state"]),
     "quantum-puzzle": new Set(["ui_action"]),
     "quantum-app-studio": new Set(["ui_action"]),
     projects: new Set(["ui_action"]),
@@ -65,6 +66,11 @@
       if(operation==="noise" && a.shots!==undefined && (!Number.isInteger(a.shots)||a.shots<1||a.shots>2048)) throw new Error("invalid_shots");
       if(operation==="noise" && a.engine!==undefined && !["qcol-browser","mqt-yaqs","qiskit-aer","both","all"].includes(a.engine)) throw new Error("invalid_noise_engine");
       if(operation==="noise" && a.noise!==undefined && (!a.noise || a.noise.schema_version!=="1.0" || !Array.isArray(a.noise.channels) || JSON.stringify(a.noise).length>=5000)) throw new Error("invalid_noise_model");
+      if(module==="circuit-researcher" && operation==="load_circuit") {
+        const c=a.circuit;
+        if(!c||typeof c!=="object"||Array.isArray(c)||!Number.isInteger(c.n)||c.n<1||c.n>8||!Array.isArray(c.gates)||c.gates.length>150||JSON.stringify(c).length>30000) throw new Error("invalid_research_circuit");
+      }
+      if(module==="circuit-researcher" && operation==="set_step" && (!Number.isInteger(a.step)||a.step<0||a.step>1000)) throw new Error("invalid_research_step");
       if(operation==="ui_action") {
         if(!["click","fill","type","select","scroll","hover","key","drag"].includes(a.operation)) throw new Error("invalid_ui_operation");
         if(typeof a.selector!=="string" || a.selector.length>180) throw new Error("invalid_selector");
@@ -77,6 +83,7 @@
         if(typeof host.executeUIAction!=="function") return {ok:false,message:"UI action host is unavailable."};
         return host.executeUIAction(Object.assign({screen:module},args));
       }
+      if(module==="circuit-researcher") return sendAcknowledged(module,{type:"QUOLAB_RESEARCH_AGENT_ACTION",operation,...(operation==="load_circuit"?{circuit:args.circuit}:{}),...(operation==="set_step"?{step:args.step}:{})},operation==="play"?30000:60000);
       const typeMap={set_code:"OPENQ_AI_SET_CODE",set_markdown:"OPENQ_AI_SET_MARKDOWN",add_cell:"OPENQ_AI_ADD_CELL",run:"OPENQ_AI_RUN",noise:"OPENQ_AI_NOISE"};
       const message={type:typeMap[operation]};
       if(operation==="set_code") Object.assign(message,{code:args.code,cellIndex:module==="architect"?undefined:args.cellIndex});
