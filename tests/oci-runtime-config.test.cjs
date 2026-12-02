@@ -1,0 +1,31 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+
+const main = read("deploy/oci/main.tf");
+const variables = read("deploy/oci/variables.tf");
+const cloudInit = read("deploy/oci/cloud-init.sh.tftpl");
+const outputs = read("deploy/oci/outputs.tf");
+const docs = read("deploy/oci/README.md");
+
+assert.match(main, /VM.Standard.A1.Flex|var\.shape/);
+assert.match(main, /ingress_security_rules/);
+assert.match(main, /tcp_options/);
+assert.match(main, /ssh_ingress_cidr/);
+assert.match(main, /SUPABASE_ANON_KEY/);
+assert.doesNotMatch(main, /SUPABASE_SERVICE_ROLE_KEY/);
+assert.match(variables, /ssh_ingress_cidr/);
+assert.match(variables, /cidrhost/);
+assert.match(cloudInit, /podman build/);
+assert.match(cloudInit, /--read-only/);
+assert.match(cloudInit, /--tmpfs \/tmp/);
+assert.match(cloudInit, /quolab-runtime-net/);
+assert.match(cloudInit, /caddy:2/);
+assert.match(cloudInit, /nip\.io/);
+assert.doesNotMatch(cloudInit, /--privileged/);
+assert.doesNotMatch(cloudInit, /SUPABASE_SERVICE_ROLE_KEY/);
+assert.match(outputs, /runtime_url/);
+assert.match(docs, /QUOLAB_RUNTIME_URL/);
+assert.match(docs, /Always Free/);
+console.log("OCI runtime deployment contract: OK");
