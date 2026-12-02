@@ -31,6 +31,8 @@ assert.ok(edge.includes("quolab.puzzle.list_pending_submissions"));
 assert.ok(edge.includes("quolab.puzzle.get_pending_submission"));
 assert.ok(edge.includes("quolab.puzzle.review_submission"));
 assert.match(edge,/draft_must_pass_successful_test_before_submission/);
+assert.match(edge,/QUOLAB_APP_DRAFT_WORKFLOW_GUARD/);
+assert.match(edge,/app_draft_workflow_guard_not_configured/);
 assert.match(edge,/draft_version_conflict/);
 assert.match(edge,/active_founder_admin_required/);
 assert.match(edge,/QUOLAB_FOUNDER_USER_ID/);
