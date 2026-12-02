@@ -3124,8 +3124,10 @@ CONTEXT (staged and size-limited): ${c}`;
       if (!result || result.available !== true || result.mode !== 'operator_plan' || !Array.isArray(result.steps) || !result.steps.length || result.steps.length > 3) return null;
       const mapped = result.steps.map(step => {
         const args = step && step.arguments;
-        if (!step || step.tool !== 'quolab.browser.domain_operation' || !args || typeof args !== 'object' || Array.isArray(args)) throw new Error('operator_plan_step_invalid');
-        return {type:'domain_operation',module:args.module,operation:args.operation,arguments:args.arguments || {}};
+        if (!step || !args || typeof args !== 'object' || Array.isArray(args)) throw new Error('operator_plan_step_invalid');
+        if (step.tool === 'quolab.browser.navigate') return {type:'nav',screen:args.screen};
+        if (step.tool === 'quolab.browser.domain_operation') return {type:'domain_operation',module:args.module,operation:args.operation,arguments:args.arguments || {}};
+        throw new Error('operator_plan_tool_not_allowed');
       });
       return {mode:'operator',planId:String(result.plan_id || ''),actions:mapped};
     } catch (error) {
