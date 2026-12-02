@@ -28,6 +28,7 @@ assert.match(edge,/remote_mcp/);
 assert.match(edge,/native_browser/);
 assert.match(edge,/not_yet_exposed/);
 assert.match(edge,/function routeRest/);
+assert.match(edge,/args=\\{\\.\\.\\.parsed,\\.\\.\\.args\\}/);
 assert.match(edge,/function limited/);
 assert.match(edge,/signed_in_user_required/);
 assert.match(edge,/rate_limit_exceeded/);
