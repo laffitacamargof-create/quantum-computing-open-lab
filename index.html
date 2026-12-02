@@ -1527,7 +1527,7 @@ class QuOLabNexusConfigSyncReader {
       if (!returnTo || !d.circuit || typeof d.circuit !== 'object') return;
       window.__QUOLAB_RESEARCH_RETURN = { screen: returnTo, cellId: d.cellId || null, openedAt: Date.now() };
       nav('circuit-researcher');
-      _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit});
+      _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit,sourceCode:typeof d.sourceCode==='string'?d.sourceCode:null});
       return;
     }
     if (d.type === 'QUOLAB_RESEARCH_RETURN_SAVE') {
