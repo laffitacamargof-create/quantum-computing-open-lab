@@ -439,13 +439,13 @@ function parseFrameworkCode(source) {
   const canonical = name => ({CNOT:'CX',TOFFOLI:'CCX',CCNOT:'CCX',PAULIX:'X',PAULIY:'Y',PAULIZ:'Z',HADAMARD:'H',IDENTITY:'I',PHASESHIFT:'P',ADJOINTS:'SDG'}[name.toUpperCase()]||name.toUpperCase());
   const qiskitMap={h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
   const pennMap={Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
-  const cirqMap={H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',TOFFOLI:'CCX',CCZ:'CCZ',ISWAP:'SWAP'};
+  const cirqMap={H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ',ISWAP:'SWAP'};
   const braketMap={h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',vi:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
   for(const line of lines){
     let m;
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:math\.|np\.|numpy\.)?pi\s*([*/+-])?\s*(\d+(?:\.\d+)?)?$/i))){constants[m[1]]=evalAngle(m[0].slice(m[0].indexOf('=')+1));continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:QuantumRegister|AncillaRegister)\(\s*(\d+)/))){qreg=m[1];n=Math.max(n,+m[2]);continue;}
-    if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*QuantumCircuit\((.*)\)/))){circuitVar=m[1];const a=splitArgs(m[2]);const nums=a.map(x=>/^\d+$/.test(x)?+x:null).filter(x=>x!==null);if(nums.length)n=Math.max(n,nums.reduce((x,y)=>x+y,0));else if(a.length)n=Math.max(n,1);continue;}
+    if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*QuantumCircuit\((.*)\)/))){circuitVar=m[1];const a=splitArgs(m[2]);const nums=a.map(x=>/^\d+$/.test(x)?+x:null).filter(x=>x!==null);if(nums.length)n=Math.max(n,nums[0]);else if(a.length)n=Math.max(n,1);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:cirq\.)?(?:LineQubit|GridQubit)\((\d+)\)/))){qubits[m[1]]=+m[2];n=Math.max(n,+m[2]+1);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.LineQubit\.range\(\s*(\d+)\s*\)/))){qubits[m[1]]=0;n=Math.max(n,+m[2]);continue;}
     if((m=line.match(/^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=\s*cirq\.LineQubit\.range\(\s*(\d+)\s*\)/))){const names=m[1].split(',').map(x=>x.trim()),count=+m[2];if(names.length!==count)throw new Error('LineQubit.range count does not match assigned qubit names.');names.forEach((name,i)=>qubits[name]=i);n=Math.max(n,count);continue;}
@@ -453,7 +453,8 @@ function parseFrameworkCode(source) {
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:qml\.)?device\([^)]*wires\s*=\s*(\d+)/i))){n=Math.max(n,+m[2]);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:Circuit|braket\.circuits\.Circuit)\(\s*\)/))){circuitVar=m[1];continue;}
     if(/^(from |import |@|def |return\b|#)/.test(line)||/^(?:shots|dev|device|simulator|backend|qreg|creg|theta|phi|lam|wires|n_qubits)\s*=/.test(line))continue;
-    if(/\b(measure|measure_all)\s*\(/i.test(line)){warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;}
+    if(/\b(measure|measure_all)\s*\(/i.test(line)||framework==='Cirq'&&/cirq\.measure\s*\(/i.test(line)){warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;}
+    if(framework==='PennyLane'&&/^return\s+qml\.(state|probs|sample|counts|expval)\s*\(/i.test(line))continue;
     if(/\b(barrier|save_statevector|draw)\s*\(/i.test(line))continue;
     if(framework==='Qiskit'||framework==='Amazon Braket'){
       const re=/([A-Za-z_]\w*)\.(\w+)\((.*)\)\s*$/;
@@ -465,7 +466,7 @@ function parseFrameworkCode(source) {
         if(['RX','RY','RZ','P'].includes(g)){const q=framework==='Qiskit'?qid(args[1]):qid(args[0]),a=evalAngle(framework==='Qiskit'?args[0]:args[1]);add(g,[],[q],[a]);}
         else if(g==='U'){const q=qid(args[3]||args[0]);add('U',[],[q],args.slice(0,3).map(evalAngle));}
         else if(['CX','CY','CZ','CH','CP','CRX','CRY','CRZ','SWAP','CCX','CCZ','CSWAP'].includes(g)){
-          const qs=args.map(qid);const k=({CX:1,CY:1,CZ:1,CH:1,CP:1,CRX:1,CRY:1,CRZ:1,SWAP:0,CCX:2,CCZ:2,CSWAP:2})[g];const tar=g==='SWAP'?qs:qs.slice(k+0);if(['CP','CRX','CRY','CRZ'].includes(g)){add(g,[qs[0]],[qs[1]],[evalAngle(args[2])]);}else add(g,qs.slice(0,k),tar,g==='SWAP'?[]:[]);
+          const qs=['CP','CRX','CRY','CRZ'].includes(g)?args.slice(0,2).map(qid):args.map(qid);const k=({CX:1,CY:1,CZ:1,CH:1,CP:1,CRX:1,CRY:1,CRZ:1,SWAP:0,CCX:2,CCZ:2,CSWAP:2})[g];const tar=g==='SWAP'?qs:qs.slice(k+0);if(['CP','CRX','CRY','CRZ'].includes(g)){add(g,[qs[0]],[qs[1]],[evalAngle(args[2])]);}else add(g,qs.slice(0,k),tar,g==='SWAP'?[]:[]);
         } else add(g,[],[qid(args[0])]);
         continue;
       }
@@ -499,6 +500,7 @@ function parseFrameworkCode(source) {
 /* ---------------- app state ---------------- */
 const $ = id => document.getElementById(id);
 let RESEARCH_SESSION = { source: 'standalone', returnTo: null, cellId: null };
+const RESEARCH_EXECUTION_PROFILE = Object.freeze({ name: 'Founder CPU', mode: 'local', routing: false });
 const APP = { sim: null, step: 0, playing: false, timer: null, speed: 1, anim: null, view: { yaw: -0.6, pitch: 0.35, zoom: 1 }, mq: 0, trail: true, mview: { yaw: -0.6, pitch: 0.35, zoom: 1 } };
 const ROWH = 96, COLW = 72, PADL = 56;
 const vecOf = (k, q) => { const b = APP.sim.an[k].qubits[q]; return [b.x, b.y, b.z]; };
@@ -712,7 +714,7 @@ $('btn-return-save').onclick = () => {
 $('btn-import-code').onclick = () => { $('code-dialog').classList.add('open'); $('code-status').textContent='Paste code, then detect or interpret it.'; };
 $('code-close').onclick = () => $('code-dialog').classList.remove('open');
 $('code-detect').onclick = () => { try { const r=parseFrameworkCode($('code-source').value); $('code-framework').textContent='Detected: '+r.framework+' · '+r.n+' qubits · '+r.gates.length+' gates'; $('code-status').textContent='Ready to interpret locally on Founder CPU. No cloud routing.\\n'+r.warnings.join('\\n'); } catch(e) { $('code-framework').textContent='Framework: not detected'; $('code-status').textContent=e.message; } };
-$('code-run').onclick = () => { try { const r=parseFrameworkCode($('code-source').value); load({n:r.n,gates:r.gates,title:r.title},{source:r.framework+' · Founder CPU'}); if(r.warnings.length)APP.sim.warnings.push(...r.warnings); renderMath(); $('code-framework').textContent='Imported: '+r.framework+' · Founder CPU'; $('code-status').textContent='Circuit interpreted and loaded locally. '+r.gates.length+' gates · '+r.n+' qubits.\\n'+r.warnings.join('\\n'); $('code-dialog').classList.remove('open'); } catch(e) { $('code-status').textContent='Import error: '+e.message; } };
+$('code-run').onclick = () => { try { const r=parseFrameworkCode($('code-source').value); load({n:r.n,gates:r.gates,title:r.title},{source:r.framework+' · '+RESEARCH_EXECUTION_PROFILE.name}); if(r.warnings.length)APP.sim.warnings.push(...r.warnings); renderMath(); $('code-framework').textContent='Imported: '+r.framework+' · Founder CPU'; $('code-status').textContent='Circuit interpreted and loaded locally on '+RESEARCH_EXECUTION_PROFILE.name+'. '+r.gates.length+' gates · '+r.n+' qubits.\\n'+r.warnings.join('\\n'); $('code-dialog').classList.remove('open'); } catch(e) { $('code-status').textContent='Import error: '+e.message; } };
 $('btn-load').onclick = () => { $('dtxt').value = JSON.stringify(PRESETS['Bell state'], null, 1); $('derr').textContent = ''; $('dlg').classList.add('open'); };
 $('d-cancel').onclick = () => $('dlg').classList.remove('open');
 $('d-fill').onclick = () => { $('dtxt').value = JSON.stringify(PRESETS[$('preset').value], null, 1); };
