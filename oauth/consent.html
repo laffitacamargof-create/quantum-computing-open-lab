@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Authorize AI access · QuOLab Nexus</title>
+<style>
+:root{color-scheme:dark;--bg:#070b13;--panel:#101827;--line:#263449;--text:#e8eef7;--muted:#9aabc0;--accent:#75a7ff;--danger:#e58b8b}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif;display:grid;place-items:center;padding:24px}
+main{width:min(100%,640px);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px}
+h1{font-size:1.5rem;margin:0 0 8px}p{color:var(--muted)}.client{font-size:1.1rem;color:var(--text);font-weight:650}
+dl{display:grid;grid-template-columns:130px 1fr;gap:8px 16px;border-block:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere}dt{color:var(--muted)}dd{margin:0}
+ul{padding-left:22px}.actions{display:flex;gap:12px;margin-top:24px;flex-wrap:wrap}button,a.button{border:1px solid var(--line);border-radius:10px;padding:11px 18px;font:inherit;text-decoration:none;cursor:pointer}
+.approve{background:var(--accent);color:#08111f;border-color:var(--accent);font-weight:700}.deny{background:transparent;color:var(--danger)}
+#status{white-space:pre-wrap}.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>QuOLab Nexus authorization</h1>
+<p>Review the application and permissions before granting access to your QuOLab account.</p>
+<section id="loading"><p id="status">Checking your QuOLab session…</p></section>
+<section id="consent" class="hidden">
+<p class="client" id="client-name"></p>
+<dl><dt>Application</dt><dd id="client-description"></dd><dt>Redirect address</dt><dd id="redirect-uri"></dd><dt>Requested access</dt><dd id="scope-summary"></dd></dl>
+<p>Approving gives this external application access as your QuOLab user, subject to the permissions shown and QuOLab's server-side access controls. Only approve applications you recognize.</p>
+<div class="actions"><button id="approve" class="approve" type="button">Approve access</button><button id="deny" class="deny" type="button">Deny</button></div>
+</section>
+<section id="signin" class="hidden"><p>You are not signed in to QuOLab on this browser.</p><p><a class="button" href="../index.html" target="_blank" rel="noopener">Open QuOLab and sign in</a></p><p>After signing in, return to this page and reload it to review the request.</p></section>
+</main>
+<script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { QUOLAB_NEXUS_SUPABASE_CONFIG } from "../quolab-nexus-supabase-config.js";
+const supabase=createClient(QUOLAB_NEXUS_SUPABASE_CONFIG.supabaseUrl,QUOLAB_NEXUS_SUPABASE_CONFIG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const params=new URLSearchParams(location.search);
+const authorizationId=params.get("authorization_id");
+const status=document.getElementById("status");
+const loading=document.getElementById("loading");
+const consent=document.getElementById("consent");
+const signin=document.getElementById("signin");
+const setStatus=(value)=>{status.textContent=value;};
+const show=(element)=>{loading.classList.add("hidden");element.classList.remove("hidden");};
+async function decide(approve){
+ const buttons=[document.getElementById("approve"),document.getElementById("deny")];
+ buttons.forEach(button=>button.disabled=true);
+ setStatus(approve?"Approving access…":"Denying access…");
+ try{
+  const result=approve
+   ?await supabase.auth.oauth.approveAuthorization(authorizationId)
+   :await supabase.auth.oauth.denyAuthorization(authorizationId);
+  if(result.error)throw result.error;
+  const target=result.data?.redirect_url;
+  if(target)location.assign(target);
+  else setStatus("Decision recorded. You may close this page.");
+ }catch(error){
+  buttons.forEach(button=>button.disabled=false);
+  setStatus("Could not record your decision: "+String(error?.message||error));
+ }
+}
+document.getElementById("approve").addEventListener("click",()=>decide(true));
+document.getElementById("deny").addEventListener("click",()=>decide(false));
+try{
+ if(!authorizationId)throw new Error("Missing authorization_id.");
+ const {data:{user},error:userError}=await supabase.auth.getUser();
+ if(userError||!user){show(signin);setStatus("Sign in required.");}
+ else{
+  const {data,error}=await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+  if(error||!data)throw error||new Error("Invalid authorization request.");
+  if(!("authorization_id" in data)&&data.redirect_url){location.replace(data.redirect_url);}
+  document.getElementById("client-name").textContent=data.client?.name||"External AI application";
+  document.getElementById("client-description").textContent=data.client?.description||"No description provided";
+  document.getElementById("redirect-uri").textContent=data.redirect_uri||"Not provided";
+  const scopes=String(data.scope||"").split(/\s+/).filter(Boolean);
+  const list=document.createElement("ul");
+  if(scopes.length){for(const scope of scopes){const li=document.createElement("li");li.textContent=scope;list.appendChild(li);}}
+  else{const li=document.createElement("li");li.textContent="No explicit scopes supplied; review the application carefully.";list.appendChild(li);}
+  const scopeNode=document.getElementById("scope-summary");scopeNode.replaceChildren(list);
+  show(consent);
+ }
+}catch(error){show(loading);setStatus(String(error?.message||error));}
+</script>
+</body>
+</html>
