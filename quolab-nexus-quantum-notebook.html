@@ -628,9 +628,9 @@ function parseQiskitCircuitCode(source){
  let qubits=decl?Math.max(1,Math.min(20,Number(decl[1]))):1;
  const add=(id,q,q2,q3,params)=>{const def=NB_GATE_DEFS[id];if(!def)return;gates.push({id,q,q2,q3,params,uid:gates.length+1,def:{bg:def.bg,sym:def.sym,code:def.code}});qubits=Math.max(qubits,q+1,(q2??-1)+1,(q3??-1)+1);};
  for(const line of code.split(/\r?\n/)){let m;
-  if((m=line.match(/\bqc\.([A-Z][A-Za-z0-9_]*)\s*\((.*)\)\s*(?:#.*)?$/))){const tgg=tgNbGate(m[1],m[2]);if(tgg){gates.push({...tgg,uid:gates.length+1});qubits=Math.max(qubits,...tgg.qs.map(x=>x+1));continue;}}
+  if((m=line.match(/\bqc\.([A-Za-z][A-Za-z0-9_]*)\s*\((.*)\)\s*(?:#.*)?$/))){const builtin=m[1].toUpperCase();if(!NB_GATE_DEFS[builtin]){const tgg=tgNbGate(m[1],m[2]);if(tgg){gates.push({...tgg,uid:gates.length+1});qubits=Math.max(qubits,...tgg.qs.map(x=>x+1));continue;}}}
   if((m=line.match(/\bqc\.(h|x|y|z|s|t|sx)\s*\(\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[2]);continue;}
-  if((m=line.match(/\bqc\.(rx|ry|rz)\s*\(\s*([^,]+),\s*(\d+)\s*\)/i))){const angle=parseResearchAngle(m[2]);if(angle===null)warnings.push('Unsupported rotation parameter: '+m[2]);else add(m[1].toUpperCase(),+m[3],undefined,undefined,[angle]);continue;}
+  if((m=line.match(/\bqc\.(rx|ry|rz)\s*\(\s*([^,]+),\s*(?:[A-Za-z_]\w*\s*\[\s*(\d+)\s*\]|(\d+))\s*\)/i))){const angle=parseResearchAngle(m[2]),target=Number(m[3]??m[4]);if(angle===null)warnings.push('Unsupported rotation parameter: '+m[2]);else add(m[1].toUpperCase(),target,undefined,undefined,[angle]);continue;}
   if((m=line.match(/\bqc\.(cx|cz|swap)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[2],+m[3]);continue;}
   if((m=line.match(/\bqc\.(ccx|cswap)\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add(m[1].toLowerCase()==='cswap'?'CSWAP':'CCX',+m[2],+m[3],+m[4]);continue;}
   if((m=line.match(/\bqc\.measure\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add('M',+m[1]);continue;}
@@ -2846,7 +2846,7 @@ function tgNbRender(g,left,ROW){
 }
 function tgNbOpen(){ if(!TGNUI){notify('Theoretical gates are not available');return;} TGNUI.init({notify:m=>notify(m,3500),useGate:g=>{ const lbl=g.label; const ar=TGN.arityOf(lbl,TGN.catalog()); const sample='qc.'+lbl+'('+Array(ar.np).fill('0').concat(Array.from({length:ar.nq},(_,i)=>String(i))).join(', ')+')'; try{navigator.clipboard.writeText(sample);}catch(e){} notify('Copied '+sample+' — paste it in a circuit cell (parameters first, then qubits)',5000); }}); TGNUI.openInventory(); }
 </script>
-
+<script>
 // Persist the research result on the originating notebook cell and save the notebook.
 window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin!==location.origin)return;
@@ -2854,5 +2854,6 @@ window.addEventListener('message',e=>{
  const cell=cells.find(c=>c.id===(d.cellId||_editingCellId));
  if(cell&&cell.type==='circuit'){cell.researchSnapshot=d.snapshot;saveCurrentNb(false);renderCells();focusCell(cell.id);notify('Research session saved to this circuit cell.');}
 });
+</script>
 </body>
 </html>
