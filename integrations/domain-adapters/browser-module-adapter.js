@@ -122,7 +122,7 @@
     }
     return Object.freeze({version:"1.1.0",modules:Array.from(MODULES),inspect,execute,executeSequence});
   }
-  const api=Object.freeze({create,version:"1.0.0"});
+  const api=Object.freeze({create,version:"1.1.0"});
   if(typeof module!=="undefined"&&module.exports) module.exports=api;
   else root.QuOLabNexusDomainAdapter=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
