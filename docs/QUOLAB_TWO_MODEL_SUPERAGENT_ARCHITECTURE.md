@@ -194,10 +194,11 @@ No existing user account or connector secret was converted. Secure per-user conn
 
 ### Phase B — domain adapters
 - MCP/REST now exposes authenticated remote Python execution and runtime health operations.
+- Quantum Circuit Researcher is a registered first-class module. Native QNexusAi can load circuits, step/play/pause and retrieve state receipts through acknowledged browser operations; external MCP clients can prepare a validated researcher deep link. Open Lab and Notebook handoffs preserve the source and support Return and Save.
 - FastAPI and Flask runtime entrypoints verify Supabase identity and fail closed without a signed-in user.
 - Runtime container build and bubblewrap isolation tests pass.
 - The actual runtime host is not deployed; set `QUOLAB_RUNTIME_URL` only after host deployment and secret configuration.
-- Artifact-backed server-side Open Lab/Notebook operations, App Studio Python draft tests and Puzzle published-Python execution are implemented in the feature branch. They depend on the OCI runtime host, which is not yet provisioned. Full HTML app preview, Puzzle review/submission, secure external API execution broker and live QPU dispatch remain pending. Browser adapters are not substitutes for remote services.
+- Artifact-backed server-side Open Lab/Notebook operations, App Studio Python draft tests and Puzzle published-Python execution are implemented in the feature branch. They depend on the OCI runtime host, which is not yet provisioned. Circuit Researcher remains an ideal noiseless inspector (8-qubit maximum); arbitrary source parsers for Qiskit/Cirq/PennyLane/Braket, full HTML app preview, Puzzle review/submission, secure external API execution broker and live QPU dispatch remain pending. Browser adapters are not substitutes for remote services.
 
 ### Phase C — identity and persistence
 - Fourteen additive database migrations applied and verified in QCOL2.
