@@ -494,6 +494,16 @@ async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:st
  else if(method==="POST"&&path==="connectors/assignment-proposals"){name="quolab.connectors.propose_assignment";}
  else if(method==="GET"&&path==="puzzle/apps"){name="quolab.puzzle.list_published_apps";if(q.get("query"))args.query=q.get("query");if(q.get("limit"))args.limit=Number(q.get("limit"));}
  else if(method==="GET"&&path.startsWith("puzzle/apps/")){name="quolab.puzzle.get_published_app";args.app_id=decodeURIComponent(path.slice("puzzle/apps/".length));}
+ else if(method==="POST"&&path==="quantum/circuits"){name="quolab.quantum.circuit.create";}
+ else if(method==="GET"&&/^quantum\/circuits\/[0-9a-f-]{36}$/i.test(path)){name="quolab.quantum.circuit.get";args.artifact_id=path.split("/")[2];}
+ else if(method==="PATCH"&&/^quantum\/circuits\/[0-9a-f-]{36}$/i.test(path)){name="quolab.quantum.circuit.update";args.artifact_id=path.split("/")[2];}
+ else if(method==="POST"&&/^quantum\/circuits\/[0-9a-f-]{36}\/run$/i.test(path)){name="quolab.quantum.circuit.run";args.artifact_id=path.split("/")[2];}
+ else if(method==="POST"&&path==="quantum/notebooks"){name="quolab.quantum.notebook.create";}
+ else if(method==="GET"&&/^quantum\/notebooks\/[0-9a-f-]{36}$/i.test(path)){name="quolab.quantum.notebook.get";args.artifact_id=path.split("/")[2];}
+ else if(method==="PATCH"&&/^quantum\/notebooks\/[0-9a-f-]{36}$/i.test(path)){name="quolab.quantum.notebook.update";args.artifact_id=path.split("/")[2];}
+ else if(method==="POST"&&/^quantum\/notebooks\/[0-9a-f-]{36}\/cells\/[A-Za-z0-9_-]{1,80}\/execute$/i.test(path)){name="quolab.quantum.notebook.execute_cell";args.artifact_id=path.split("/")[2];args.cell_id=decodeURIComponent(path.split("/")[4]);}
+ else if(method==="POST"&&/^puzzle\/apps\/[^/]+\/run$/i.test(path)){name="quolab.puzzle.run_published_app";args.app_id=decodeURIComponent(path.split("/")[2]);}
+ else if(method==="POST"&&/^apps\/drafts\/[0-9a-f-]{36}\/test$/i.test(path)){name="quolab.app.test_draft";args.app_id=path.split("/")[2];}
  else if(method==="GET"&&path==="projects/resources"){name="quolab.projects.search_resources";if(q.get("query"))args.query=q.get("query");if(q.get("kind"))args.kind=q.get("kind");if(q.get("limit"))args.limit=Number(q.get("limit"));}
  else if(method==="GET"&&path==="activity"){name="quolab.agent.activity.list";if(q.get("artifact_id"))args.artifact_id=q.get("artifact_id");if(q.get("limit"))args.limit=Number(q.get("limit"));}
  else if(method==="GET"&&path==="workspaces"){name="quolab.workspace.list";}
