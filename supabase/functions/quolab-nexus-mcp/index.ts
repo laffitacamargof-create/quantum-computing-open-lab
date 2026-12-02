@@ -726,6 +726,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   return toolResult({app_id:id,name:draft.name,version:draft.version,request_id:requestId,execution,status:ready?"ready":draft.status,ready_for_submission:ready,published:false});
  }
  if(name==="quolab.app.submit_draft"){
+  if(env("QUOLAB_APP_DRAFT_WORKFLOW_GUARD")!=="true")throw new Error("app_draft_workflow_guard_not_configured");
   const id=str(a.app_id,"app_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
   const {data:draft,error:draftError}=await db.from("quantum_app_drafts").select("id,owner_id,name,description,python_code,html_code,server_url,manifest,status,version,created_at").eq("id",id).eq("owner_id",userId).maybeSingle();
   if(draftError||!draft)throw new Error("draft_not_found_or_not_owned");
