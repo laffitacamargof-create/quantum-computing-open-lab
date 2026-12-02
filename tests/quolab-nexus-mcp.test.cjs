@@ -23,7 +23,7 @@ assert.match(edge,/resultType:"complete"/);
 assert.ok(edge.includes("quolab.operator.execute"));
 assert.match(edge,/quolab\.operator\.plan/);
 assert.match(edge,/native_operator_agent_required/);
-assert.match(edge,/operator_plan_preflight_rejected/);
+assert.match(edge,/operator_step_preflight_rejected/);
 assert.match(edge,/validateToolSchema/);
 assert.match(edge,/no plan step was executed/);
 assert.match(edge,/operator\/plan/);
