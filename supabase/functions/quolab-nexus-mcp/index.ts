@@ -41,6 +41,7 @@ const toolDefs = [
  {name:"quolab.app.get_open_url",description:"Get the direct Quantum App Studio URL for an owned private draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}}
 ];
 function env(k:string){return Deno.env.get(k)?.trim()||"";}
+function trimTrailingSlashes(value:string){let result=value;while(result.endsWith("/"))result=result.slice(0,-1);return result;}
 function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
 
 function reply(status:number,body:unknown,origin:string|null,extra:Record<string,string>={}) {
