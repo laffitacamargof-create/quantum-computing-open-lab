@@ -124,7 +124,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const context=obj(a.context);const serializedContext=JSON.stringify(context,(key,value)=>/secret|token|password|api.?key|credential/i.test(key)?"[REDACTED]":value);const safeContext=serializedContext.length>24000?{truncated:true,serialized_preview:serializedContext.slice(0,23000)}:JSON.parse(serializedContext);
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
   try{
-   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({goal,catalog:toolDefs.filter(t=>allowed.includes(t.name)),modules:catalog,context:safeContext,agent:String(a.agent||"external_ai").slice(0,80)})});
+   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({request_id:crypto.randomUUID(),goal,catalog_version:"0.2.0",available_tools:toolDefs.filter(t=>allowed.includes(t.name)),modules:catalog,context:safeContext,agent:String(a.agent||"external_ai").slice(0,80)})});
    if(!response.ok)throw new Error("operator_http_"+response.status);plan=await response.json();
   }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",next_action:"Continue directly with the available quolab.* tools; do not wait for the small operator."});}
   finally{clearTimeout(timeout);}
