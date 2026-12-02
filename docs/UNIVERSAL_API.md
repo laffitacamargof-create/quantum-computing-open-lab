@@ -34,7 +34,7 @@ The MCP gateway implements protocol negotiation, initialization, ping, tool disc
 - OAuth clients receive explicit per-client grants for `read`, `write`, `execute`, `connectors`, `share` and `operator`.
 - The database permission helper checks signed-in status, active account status and client-specific grants. RLS remains enabled on user data.
 - Runtime execution forwards the user access token to the Python service. The runtime source now independently validates the token against Supabase Auth, checks `nexus_user_profiles.account_status = active`, and calls `nexus_oauth_client_has_permission('execute')` before accepting execution. The runtime health endpoint reports degraded readiness if identity configuration is absent.
-- Configure runtime secrets server-side: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`). Never expose a service-role key in browser code.
+- The runtime Dockerfile supplies the project's Supabase URL and publishable key as public configuration defaults; deployments may override them. Never place a service-role/secret key in the image or browser code.
 
 ## Runtime execution
 
@@ -64,11 +64,11 @@ Cooldown state is in-memory per Edge Function isolate, not a durable cross-regio
 
 ## Database and security
 
-The QCOL2 project is active and includes migrations for user profiles, connector vault, secure identity, active-user access checks, workspaces, artifacts, sharing, connector assignments, OAuth client permissions and RLS hardening. Eight RLS linter warnings about anonymous access are produced for authenticated-role policies; the inspected policies call `nexus_oauth_client_has_permission`, which explicitly rejects anonymous JWTs and requires an active user profile. Do not weaken this helper to silence a linter warning.
+The QCOL2 project is active and includes migrations for user profiles, connector vault, secure identity, active-user access checks, workspaces, artifacts, sharing, connector assignments, OAuth client permissions and RLS hardening. Eight RLS linter warnings about anonymous access are produced for authenticated-role policies; the inspected policies call `nexus_oauth_client_has_permission`, which explicitly rejects anonymous JWTs and requires an active user profile. Do not weaken this helper to silence a linter warning. Supabase also reports leaked-password protection disabled; enable it in Auth security settings as a remaining hardening item.
 
 ## Deployment and remaining verification
 
-The Python runtime needs a reachable Docker host with Bubblewrap namespace support and the two Supabase identity variables. The connected Hugging Face account contains an existing public Docker Space, `francilaffita1027/qcol-motor`, currently reported as RUNNING on CPU Basic. Inspection showed that its deployed `app.py` is the legacy implementation: it uses unrestricted in-process `exec`, wildcard CORS, and has no Supabase authentication or OS sandbox. It is therefore not safe for public execution. The MCP gateway now has this Space as its default candidate URL, but its security readiness check rejects the legacy health response and blocks remote execution.
+The Python runtime needs a reachable Docker host with Bubblewrap namespace support. The Dockerfile already contains the public Supabase identity defaults, so no service-role secret is required. The connected Hugging Face account contains an existing public Docker Space, `francilaffita1027/qcol-motor`, currently reported as RUNNING on CPU Basic. Inspection showed that its deployed `app.py` is the legacy implementation: it uses unrestricted in-process `exec`, wildcard CORS, and has no Supabase authentication or OS sandbox. It is therefore not safe for public execution. The MCP gateway now has this Space as its default candidate URL, but its security readiness check rejects the legacy health response and blocks remote execution.
 
 The hardened runtime source, Dockerfile, requirements, and tests are committed in GitHub. Updating the Hugging Face Space through the connected HF tool was denied with `commit: access denied for this token`, including a pull-request attempt. The connected OAuth credential exposes `contribute-repos` but not repository write access. The separate `controlsystem240` Space was not modified. Do not expose the legacy `qcol-motor` execution API publicly; pause the Space or make it private until the hardened deployment is installed.
 
