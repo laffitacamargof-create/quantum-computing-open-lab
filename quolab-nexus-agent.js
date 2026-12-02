@@ -463,4 +463,28 @@
     getRecentEvents: () => recentEvents.slice(),
     acknowledgeEventDelta
   });
+
+  // Load the typed module-operation adapter after the canonical UI connector is ready.
+  // The adapter reuses existing Notebook/Open Lab ACK protocols and guarded UI actions.
+  try {
+    const script = document.createElement('script');
+    script.src = 'integrations/domain-adapters/browser-module-adapter.js?v=' + encodeURIComponent(VERSION);
+    script.async = true;
+    script.onload = () => {
+      const api = global.QuOLabNexusDomainAdapter;
+      if (!api || typeof api.create !== 'function') return;
+      global.QuOLabNexusDomainOperations = api.create({
+        getFrame: frameFor,
+        inspect: () => snapshot({}),
+        executeUIAction
+      });
+      global.dispatchEvent(new CustomEvent('quolab:nexus-domain-adapter-ready', {
+        detail: { version: api.version, modules: global.QuOLabNexusDomainOperations.modules }
+      }));
+    };
+    script.onerror = () => console.warn('[QNexusAi] Domain adapter failed to load; existing UI controls remain available.');
+    (document.head || document.documentElement).appendChild(script);
+  } catch (error) {
+    console.warn('[QNexusAi] Domain adapter initialization failed:', error);
+  }
 })(window);
