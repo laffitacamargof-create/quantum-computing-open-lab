@@ -415,6 +415,60 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
         if (select) select.value = ['cpu','qpu','storage'].includes(currentNexusRoute.slot) ? currentNexusRoute.slot : 'cpu';
     }
 
+    // Private MCP-created drafts use a short-lived, single-artifact capability token.
+    // The token is carried in the URL fragment (never sent in HTTP Referer) and removed after loading.
+    const NEXUS_WORKSPACE_URL = "https://rtkcfbnoqbivylejhspv.supabase.co";
+    const NEXUS_WORKSPACE_KEY = "sb_publishable_xo_Fyb_LQT3T5i3LQ1JNTw_NtLm2Zjd";
+    let agentDraftCapability = null;
+    async function nexusDraftRequest(action, payload) {
+        const response = await fetch(NEXUS_WORKSPACE_URL + "/functions/v1/quolab-nexus-mcp/draft-link", {
+            method: "POST", headers: { "apikey": NEXUS_WORKSPACE_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify(Object.assign({}, payload || {}, { action }))
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.ok !== true) throw new Error(data.error || ("Draft service HTTP " + response.status));
+        return data.draft;
+    }
+    async function openNexusDraftFromLink() {
+        const params = new URLSearchParams(String(window.location.hash || "").replace(/^#/, ""));
+        const draftId = params.get("nexusDraft"), token = params.get("nexusAccess");
+        if (!draftId && !token) return;
+        if (!draftId || !token) { notify("Invalid private application link."); return; }
+        try {
+            const draft = await nexusDraftRequest("read", { token });
+            if (!draft || String(draft.id) !== String(draftId)) throw new Error("The private link does not match this application.");
+            agentDraftCapability = { id: String(draft.id), token };
+            currentEditId = "nexus-agent-draft-" + String(draft.id);
+            externalEditContext = { type: "agent-draft", id: String(draft.id) };
+            document.getElementById("project-name-input").value = String(draft.name || "Quantum application");
+            document.getElementById("python-editor").value = String(draft.python_code || "");
+            document.getElementById("html-editor").value = String(draft.html_code || "");
+            if (draft.server_url) setServerUrl(draft.server_url);
+            setNexusRoute({ nexusSlot: draft.nexus_slot || "cpu", nexusConnectorId: draft.nexus_connector_id || "", nexusModule: "quantum-app-studio" });
+            showScreen("editor");
+            try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (_) {}
+            notify("Private AI-created draft opened. It has not been published.", 4500);
+            sendToParent({ type: "QCOL_STUDIO_APP_LOADED", appId: String(draft.id), sourceType: "agent-draft", section: "editor" });
+        } catch (error) {
+            console.error("[Quantum App Studio] Private draft link failed:", error);
+            notify("Could not open private draft: " + (error.message || "access denied"), 6000);
+        }
+    }
+    async function saveNexusAgentDraft() {
+        if (!agentDraftCapability || !externalEditContext || externalEditContext.type !== "agent-draft") throw new Error("Private draft editing session is unavailable.");
+        const draft = await nexusDraftRequest("update", {
+            token: agentDraftCapability.token,
+            name: document.getElementById("project-name-input").value.trim(),
+            python_code: document.getElementById("python-editor").value,
+            html_code: document.getElementById("html-editor").value,
+            server_url: (window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : "") || "",
+            nexus_slot: selectedNexusRoute().slot, nexus_connector_id: selectedNexusRoute().connector
+        });
+        notify("Private draft saved. It remains unpublished.", 4000);
+        sendToParent({ type: "QCOL_APP_SAVED", appId: String(draft.id), appData: { name: draft.name, version: draft.version } });
+        return draft;
+    }
+
     // ================== OVER-READING PROTECTION ==================
     // Validate the origin of each message before processing it
     window.addEventListener('message', async (event) => {
@@ -1228,6 +1282,15 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     // ============================================================
     function saveCurrentEdit() {
         const nameVal = document.getElementById('project-name-input').value.trim();
+        if (externalEditContext && externalEditContext.type === "agent-draft") {
+            if (pendingSaveInFlight) { notify("A private draft save is already in progress."); return; }
+            if (!nameVal) { notify("Enter a name"); return; }
+            pendingSaveInFlight = true;
+            const button = document.getElementById("save-project-editor"); if (button) button.disabled = true;
+            saveNexusAgentDraft().catch(error => notify("Private draft save failed: " + (error.message || error), 6000))
+                .finally(() => { pendingSaveInFlight = false; if (button) button.disabled = false; });
+            return;
+        }
         if (externalEditContext && externalEditContext.type === 'pending') {
             if (pendingSaveInFlight) { notify('A cloud save is already in progress.'); return; }
             const pendingId = String(externalEditContext.id);
@@ -1407,6 +1470,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
 
     renderRepository();
     bindEvents();
+    void openNexusDraftFromLink();
     
     if (window.parent !== window) {
         setTimeout(() => {
