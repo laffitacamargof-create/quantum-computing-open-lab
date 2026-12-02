@@ -57,7 +57,8 @@ def health_response():
         "identity": {
             "provider": "supabase-auth",
             "configured": identity_ready,
-            "requires_signed_in_active_user": True
+            "requires_signed_in_active_user": True,
+            "requires_oauth_execute_permission": True
         },
         "sandbox": {
             **runtime,
@@ -129,6 +130,26 @@ def _verify_supabase_user(token):
         return None, 503, "identity_provider_unavailable"
     if not _profile_is_active(profile):
         return None, 403, "account_not_active"
+
+    permission_request = urllib.request.Request(
+        base + "/rest/v1/rpc/nexus_oauth_client_has_permission",
+        data=json.dumps({"p_permission": "execute"}).encode("utf-8"),
+        headers={**headers, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(permission_request, timeout=6) as response:
+            execute_allowed = json.loads(response.read(65536).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            return None, 401, "invalid_user_session"
+        if exc.code == 403:
+            return None, 403, "execute_permission_denied"
+        return None, 503, "identity_provider_unavailable"
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
+        return None, 503, "identity_provider_unavailable"
+    if execute_allowed is not True:
+        return None, 403, "execute_permission_required"
     return user_id, 200, "ok"
 
 
@@ -222,7 +243,7 @@ async def health_get():
 @app.post("/health")
 async def health_post():
     status = health_response()
-    return JSONResponse(status, status_code=200 if status["sandbox"]["ready"] else 503)
+    return JSONResponse(status, status_code=200 if status["status"] == "ok" else 503)
 
 @app.get("/health/predict")
 async def health_predict_get():
