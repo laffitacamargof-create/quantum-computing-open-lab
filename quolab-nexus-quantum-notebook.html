@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.NEXUS_MODULE_BUILD='20261202-notebook-rz-return-3';
+window.NEXUS_MODULE_BUILD='20261202-notebook-research-import-4';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -699,7 +699,10 @@ function openCircuitResearch(cellId){
   if(!sourceCode&&(!data||!Array.isArray(data.gates)))throw new Error('This cell does not contain a readable visual circuit.');
   // Prefer the original source: the Researcher has a framework-aware importer for RZ/U,
   // arbitrary unitary matrices, QFT and operations that have no visual-catalog entry.
-  const gates=sourceCode?[]:data.gates.flatMap(g=>{
+  // Always send the structured representation as a fallback, even when original source is present.
+  // The Researcher tries source parsing first and falls back to these normalized gates if a framework
+  // statement is outside its safe parser's supported syntax.
+  const gates=data.gates.flatMap(g=>{
    if(g.tg)return expandResearchTheoretical(g);
    if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
@@ -2662,6 +2665,29 @@ window.addEventListener('message',e=>{
         checkEngine();
       }
     });
+  }
+
+  if(d.type === 'OPENQ_RESEARCH_RETURN'){
+    const cellId = d.cellId || _editingCellId;
+    const cell = cells.find(c => c.id === cellId);
+    if(!cell || cell.type !== 'circuit'){
+      notify('Research result received, but its original circuit cell is no longer available.',5000);
+      return;
+    }
+    if(!d.snapshot || typeof d.snapshot !== 'object'){
+      notify('Researcher returned an empty or invalid result.',5000);
+      return;
+    }
+    // Persist the complete researcher session on the originating cell, not only in the portal.
+    cell.researchSnapshot = JSON.parse(JSON.stringify(d.snapshot));
+    cell.output = '';
+    cell.exec_count = null;
+    cell.errorLine = null;
+    renderCells();
+    focusCell(cellId);
+    saveCurrentNb(false);
+    notify('Research result saved to the original Quantum Notebook cell.');
+    return;
   }
 
   if(d.type === 'OPENQ_CIRCUIT_RETURN'){
