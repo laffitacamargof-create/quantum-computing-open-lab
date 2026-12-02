@@ -19,6 +19,7 @@ const vaultPrivateSql = read("supabase/migrations/20261202061005_nexus_vault_pri
 const sharePrivateSql = read("supabase/migrations/20261202061039_nexus_share_private_rpc_wrappers.sql");
 const fkIndexSql = read("supabase/migrations/20261202061309_nexus_foreign_key_indexes.sql");
 const artifactExecuteSql = read("supabase/migrations/20261202062214_nexus_artifact_execute_permissions.sql");
+const oauthPermissionsSql = read("supabase/migrations/20261202063350_nexus_oauth_client_permissions.sql");
 const oauthConsent = read("oauth/consent.html");
 const config = read("quolab-nexus-supabase-config.js");
 const requirements = read("requirements.txt");
