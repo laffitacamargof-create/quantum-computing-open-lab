@@ -470,6 +470,11 @@ function parseFrameworkCode(source) {
         continue;
       }
     }
+    if(framework==='Cirq' && (m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.Circuit\((.*)\)\s*$/))){
+      circuitVar=m[1];
+      for(const expr of splitArgs(m[2])){const cm=expr.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?$/);if(!cm)throw new Error('Unsupported Cirq circuit expression: '+expr);const raw=cm[1],g=cirqMap[raw]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const aa=splitArgs(cm[2]),qs=cm[3]?splitArgs(cm[3]).map(qid):aa.map(qid);if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(aa[0])]);else if(g==='CX'||g==='CZ')add(g,[qs[0]],[qs[1]]);else if(g==='CCX')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='CCZ')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='SWAP')add(g,[],qs);else add(g,[],[qs[0]]);}
+      continue;
+    }
     if(framework==='Cirq'){
       m=line.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?\s*$/);
       if(m){const raw=m[1],g=cirqMap[raw]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const a=splitArgs(m[2]),qs=m[3]?splitArgs(m[3]).map(qid):a.map(qid);if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(a[0])]);else if(g==='CX'||g==='CZ'||g==='SWAP'||g==='CCX'||g==='CCZ')add(g,g==='CCX'?[qs[0],qs[1]]:g==='CCZ'?[qs[0],qs[1]]:g==='CX'||g==='CZ'?[qs[0]]:[],g==='CCX'?[qs[2]]:g==='CCZ'?[qs[2]]:g==='CX'||g==='CZ'?[qs[1]]:qs);else add(g,[],[qs[0]]);continue;}
@@ -480,6 +485,8 @@ function parseFrameworkCode(source) {
     }
     if(/\b(?:qc|circuit|circ)\.[A-Za-z_]\w*\s*\(/.test(line)||/\bqml\.[A-Za-z_]\w*\s*\(/.test(line)||/\bcirq\.[A-Za-z_]\w*\s*\(/.test(line))throw new Error('Unsupported circuit statement: '+line);
     if(/^(?:for |while |if |with |try:|except|class )/.test(line))throw new Error('Control-flow and arbitrary Python execution are disabled. Paste a straight-line circuit definition.');
+    if(/=/.test(line)&&/^[A-Za-z_]\w*\s*=/.test(line))throw new Error('Unsupported assignment (only circuit declarations and numeric constants are accepted): '+line);
+    if(!/^(?:from |import |@|def |return\b|pass\b)/.test(line)&&!/^\w+\s*\(/.test(line))throw new Error('Unsupported Python statement; only circuit-building syntax is interpreted: '+line);
   }
   if(!gates.length)throw new Error('No supported gate operations were found. Check the selected framework syntax.');
   if(n<1)n=Math.max(...gates.flatMap(g=>g.c.concat(g.t)))+1;
