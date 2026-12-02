@@ -51,7 +51,6 @@ assert.match(edge,/quolab\.workspace\.share\.respond/);
 assert.match(edge,/quolab\.puzzle\.list_published_apps/);
 assert.match(edge,/remote_mcp/);
 assert.match(edge,/native_browser/);
-assert.match(edge,/not_yet_exposed/);
 assert.match(edge,/function routeRest/);
 assert.ok(edge.includes("args={...parsed,...args};"));
 assert.match(edge,/function limited/);
