@@ -80,6 +80,18 @@ Still outstanding for a fully production-complete platform:
 - add automated integration tests for MCP OAuth flows and each high-impact tool;
 - verify production AI provider secrets and live failover behavior.
 
+## Deployment smoke test
+
+After the Docker host is deployed and its Supabase environment variables are set, run the authenticated Qiskit check from a trusted local shell:
+
+```bash
+export QUOLAB_RUNTIME_URL="https://YOUR-RUNTIME-HOST"
+export SUPABASE_ACCESS_TOKEN="YOUR-USER-ACCESS-TOKEN"
+python scripts/smoke_test_runtime.py
+```
+
+The script checks readiness, then submits a one-qubit Hadamard circuit. It never prints the access token.
+
 ## API reference
 
 - Generated OpenAPI document for FastAPI runtime: `/openapi.json`.
