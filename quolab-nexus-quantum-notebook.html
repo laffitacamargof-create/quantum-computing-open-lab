@@ -702,7 +702,14 @@ function openCircuitResearch(cellId){
  try{
   const sourceCode=String(cell.hiddenCode||'').trim();
   let data=cell.circuitData,warnings=cell.visualWarnings||[];
-  if(sourceCode){const parsed=parseQiskitCircuitCode(sourceCode);if(parsed.circuitData.gates.length||!data)data=parsed.circuitData;warnings=parsed.warnings;}
+  if(sourceCode){
+   const parsed=parseQiskitCircuitCode(sourceCode);
+   const hasStructured=!!(data&&Array.isArray(data.gates)&&data.gates.length);
+   // Keep the complete editor/transpiler structure when the lightweight source parser
+   // only understands part of a custom circuit. Prefer parsed source only when complete.
+   if(!hasStructured||(!parsed.warnings.length&&parsed.circuitData.gates.length>=data.gates.length))data=parsed.circuitData;
+   warnings=parsed.warnings;
+  }
   if(!sourceCode&&warnings.length)throw new Error('Unsupported source operations: '+warnings.join(' · '));
   if(!sourceCode&&(!data||!Array.isArray(data.gates)))throw new Error('This cell does not contain a readable visual circuit.');
   // Prefer the original source: the Researcher has a framework-aware importer for RZ/U,
