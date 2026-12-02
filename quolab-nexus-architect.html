@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.NEXUS_MODULE_BUILD='20261202-circuit-researcher-agent-1';
+window.NEXUS_MODULE_BUILD='20261202-researcher-code-import-1';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -3852,10 +3852,14 @@ try { tgMountPanel(); renderCircuit(); } catch (e) { console.error(e); }
 </script>
 
 <script>
-window.addEventListener('message',function(event){
-  if(event.origin!==location.origin||!event.data||event.data.type!=='OPENQ_CIRCUIT_RESEARCH_RETURN')return;
-  window.__QUOLAB_LAST_CIRCUIT_RESEARCH=event.data.result||null;
-  if(typeof window.notify==='function')window.notify('Circuit research snapshot returned and saved in this browser session.');
+window.addEventListener('message',e=>{
+ if(e.source!==window.parent||e.origin!==location.origin)return;
+ const d=e.data||{};if(d.type!=='OPENQ_RESEARCH_RETURN'||!d.snapshot)return;
+ try{
+  const user=window.curUser||null, key='qcol_research_sessions_'+(user&&user.username||'local');
+  const rows=JSON.parse(localStorage.getItem(key)||'[]');rows.unshift(d.snapshot);localStorage.setItem(key,JSON.stringify(rows.slice(0,50)));
+  if(typeof notify==='function')notify('Research session saved.');
+ }catch(err){console.warn('Could not persist research session',err);}
 });
 </script>
 </body>
