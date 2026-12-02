@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = new Set(["https://laffitacamargof-create.github.io","https://quantum-computing-open-lab.vercel.app","http://localhost:4173","http://localhost:5173","http://127.0.0.1:4173","http://127.0.0.1:5173"]);
 const PROTOCOL_VERSION = "2026-07-28";
-const SUPPORTED_PROTOCOLS = ["2026-07-28","2025-11-25","2025-06-18","2025-03-26"];
+const SUPPORTED_PROTOCOLS = [PROTOCOL_VERSION,"2025-11-25","2025-06-18","2025-03-26"];
 const MAX_BODY = 1_100_000;
 const buckets = new Map<string,{start:number;count:number}>();
 const catalog = [
@@ -298,7 +298,7 @@ Deno.serve(async(req:Request)=>{
  const legacyVersion=msg.method==="initialize"?msg.params?.protocolVersion:undefined;
  const protocolVersion=headerVersion||metaVersion||legacyVersion||"2025-03-26";
  if(!SUPPORTED_PROTOCOLS.includes(protocolVersion))return reply(400,error(msg.id,-32022,"Unsupported MCP protocol version",{supportedVersions:SUPPORTED_PROTOCOLS}),origin);
- const modernProtocol=protocolVersion==="2026-07-28";
+ const modernProtocol=protocolVersion===PROTOCOL_VERSION;
  if(modernProtocol){
   if(!headerVersion||headerVersion!==metaVersion)return reply(400,error(msg.id,-32020,"MCP-Protocol-Version header must match request _meta protocolVersion"),origin);
   if(req.headers.get("Mcp-Method")!==msg.method)return reply(400,error(msg.id,-32020,"Mcp-Method header must match JSON-RPC method"),origin);
