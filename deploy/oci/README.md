@@ -1,6 +1,6 @@
 # QuOLab Nexus remote runtime on OCI Always Free
 
-This deployment creates a small Oracle Linux 9 ARM VM, builds the repository's isolated Python/Qiskit Docker image with Podman, and publishes it through Caddy HTTPS. It does not put a Supabase service-role key on the VM. The runtime receives only the public Supabase key and validates each user's bearer token against Supabase Auth and the active user profile.
+This deployment creates a small Oracle Linux 9 ARM VM, builds the repository's isolated Python/Qiskit image with Podman, and publishes the runtime and optional operator behind Caddy HTTPS. It does not put a Supabase service-role key on the VM. The runtime validates each user's bearer token against Supabase Auth and the active user profile. The operator is deployed with no model configured; it remains inactive and the MCP host falls back to direct large-model execution until you add a small model.
 
 ## Resources
 
@@ -53,11 +53,11 @@ In the Supabase Dashboard for project \`rtkcfbnoqbivylejhspv\`, open **Edge Func
 - Name: \`QUOLAB_RUNTIME_URL\`
 - Value: the exact HTTPS URL returned by \`terraform output -raw runtime_url\`
 
-Do not add the service-role key to OCI or to the runtime. The MCP Edge Function already holds its own server-side Supabase credentials.
+Do not add the service-role key to OCI or to the runtime. The MCP Edge Function already holds its own server-side Supabase credentials.\n\nFor the optional operator, copy the generated service key from \\`/opt/quolab-operator-api-key.txt\\` using your OCI console/SSH session, then set these Edge Function secrets:\n\n- \\`QUOLAB_OPERATOR_URL\\`: the same HTTPS runtime host (for example \\`https://YOUR_RUNTIME_HOST\\`)\n- \\`QUOLAB_OPERATOR_API_KEY\\`: the generated operator service key\n\nKeep that key private. Do not paste it into a model prompt or commit it to GitHub.
 
 After setting the secret, check \`quolab.runtime.status\` through the authenticated MCP endpoint, then run a harmless isolated test such as \`print(1 + 1)\`. The runtime rejects anonymous users, inactive profiles, and requests outside the configured limits.
 
-## 4. Verify and operate
+## 5. Verify and operate
 
 - \`GET https://YOUR_RUNTIME_HOST/health\` should return the health response.
 - The MCP tool \`quolab.runtime.status\` should report \`available: true\`.
