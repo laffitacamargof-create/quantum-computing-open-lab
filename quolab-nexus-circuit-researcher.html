@@ -129,7 +129,7 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
 <div id="code-dialog" role="dialog" aria-modal="true" aria-label="Import quantum circuit source code">
  <div id="code-box">
   <div class="code-meta"><h3 style="margin:0">PASTE CIRCUIT CODE</h3><span class="sp"></span><span class="badge">AUTO DETECT</span></div>
-  <p class="mu">Paste a circuit-building snippet from Qiskit, Cirq, PennyLane or Amazon Braket. The researcher interprets supported circuit statements locally on the founder CPU profile; no model router, cloud backend, imports, file access or network calls are used.</p>
+  <p class="mu">Paste a circuit-building snippet from Qiskit, Cirq, PennyLane or Amazon Braket. It supports rotation parameters, custom unitary matrices and QFT where expressed in the supported syntax. Interpretation runs locally on Founder CPU; no model router, cloud backend or network calls are used.</p>
   <textarea id="code-source" spellcheck="false" placeholder="from qiskit import QuantumCircuit&#10;qc = QuantumCircuit(2)&#10;qc.h(0)&#10;qc.cx(0, 1)"></textarea>
   <div class="code-meta"><span id="code-framework" class="mu">Framework: waiting for code</span><span class="sp"></span><button id="code-detect">Detect &amp; Preview</button><button id="code-run" class="on">Interpret &amp; Research</button><button id="code-close">Close</button></div>
   <p id="code-status" class="mu">Only recognized circuit declarations, gate calls and constant angle expressions are interpreted. Unsupported executable statements are rejected instead of run.</p>
@@ -434,7 +434,7 @@ function angTxt(p) {
   return (+p.toFixed(3)).toString();
 }
 const LAB = { SDG: 'S†', TDG: 'T†', SX: '√X', RX: 'Rx', RY: 'Ry', RZ: 'Rz', P: 'P', U: 'U' };
-const gLabel = g => LAB[g.base] || g.base;
+const gLabel = g => g.base === 'MATRIX' ? g.name : (LAB[g.base] || g.base);
 const gDesc = g => g.name + '(' + g.c.map(q => 'q' + q).concat(g.t.map(q => 'q' + q)).join(g.c.length ? ', ' : '') + (g.params.length ? '; ' + g.params.map(angTxt).join(', ') : '') + ')';
 const EXPLAIN = {
   I: 'Identity: leaves the state unchanged.', X: 'Pauli-X (NOT): swaps |0⟩ and |1⟩, a π rotation about the X axis.', Y: 'Pauli-Y: a π rotation about the Y axis.', Z: 'Pauli-Z: flips the sign of |1⟩, a π rotation about the Z axis.',
@@ -574,7 +574,7 @@ function parseFrameworkCode(source) {
   if(!gates.length)throw new Error('No supported gate operations were found. Check the selected framework syntax.');
   if(n<1)n=Math.max(...gates.flatMap(g=>g.c.concat(g.t)))+1;
   if(n>8)throw new Error('Circuit has '+n+' qubits; researcher limit is 8. No qubits were truncated.');
-  const normalized=gates.map(g=>({g:g.g,c:g.c,t:g.t,p:g.p}));
+  const normalized=gates.map(g=>({g:g.g,c:g.c,t:g.t,p:g.p,...(g.matrix?{matrix:g.matrix}:{} )}));
   return {framework,n,gates:normalized,warnings,title:framework+' imported circuit'};
 }
 /*CODE-IMPORT-END*/
@@ -789,7 +789,7 @@ $('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('moda
 $('btn-return-save').onclick = () => {
   pause();
   const payload = { type: 'QUOLAB_RESEARCH_RETURN_SAVE', source: RESEARCH_SESSION.source, returnTo: RESEARCH_SESSION.returnTo,
-    cellId: RESEARCH_SESSION.cellId, snapshot: { version: 1, savedAt: new Date().toISOString(), circuit: APP.sim ? { n: APP.sim.n, init: APP.sim.init || Array(APP.sim.n).fill('0'), gates: APP.sim.layers.flat().map(g => ({ g: g.name, c: g.c.slice(), t: g.t.slice(), p: g.params.slice() })) } : null,
+    cellId: RESEARCH_SESSION.cellId, snapshot: { version: 1, savedAt: new Date().toISOString(), circuit: APP.sim ? { n: APP.sim.n, init: APP.sim.init || Array(APP.sim.n).fill('0'), gates: APP.sim.layers.flat().map(g => ({ g: g.name, c: g.c.slice(), t: g.t.slice(), p: g.params.slice(), ...(g.matrix?{matrix:g.matrix}:{}) })) } : null,
       step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0, speed: APP.speed, state: APP.sim ? 'paused' : 'empty' } };
   try { window.parent.postMessage(payload, location.origin); } catch (_) {}
 };
@@ -829,7 +829,7 @@ window.addEventListener('message', e => {
   try { load(e.data.circuit, { source: e.data.source || 'host', returnTo: e.data.returnTo || null, cellId: e.data.cellId || null }); if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: true }, e.origin); }
   catch (err) { if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: false, error: String(err.message) }, e.origin); }
 });
-window.QuOLabCircuitResearcher = { version: '1.4.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
+window.QuOLabCircuitResearcher = { version: '1.5.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
   const m = /[#&]circuit=([^&]+)/.exec(location.hash);
