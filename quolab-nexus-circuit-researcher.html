@@ -510,7 +510,7 @@ function parseFrameworkCode(source) {
   for(const line of lines){if(functionBodyLines.has(line)||/^def\s+/.test(line))continue;const cm=line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(cm){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
   const parseLines=[];
   for(const line of lines){
-    if(/^def\s+/.test(line)||functionBodyLines.has(line))continue;
+    if(/^def\s+/.test(line))continue;if(functionBodyLines.has(line)){if(framework==='PennyLane'&&/^qml\./.test(line))parseLines.push(line);continue;}
     const call=line.match(/^([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\((.*)\)\s*$/);
     if(call&&functionDefs[call[2]]&&!call[3].includes(').')){
       const def=functionDefs[call[2]],args=splitArgs(call[3]);if(args.length!==def.args.length)throw new Error('Wrong argument count calling '+call[2]);
