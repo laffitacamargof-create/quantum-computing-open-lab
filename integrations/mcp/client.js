@@ -46,6 +46,7 @@
       runtimeStatus:()=>rest("GET","runtime/status"),
       executePython:(code,requestId)=>rest("POST","runtime/execute",{code,request_id:requestId}),
       connectors:kind=>rest("GET","connectors"+(kind?"?service_kind="+encodeURIComponent(kind):"")),
+      testAIConnector:id=>rest("POST","connectors/"+encodeURIComponent(id)+"/test-ai",{}),
       proposeConnectorAssignment:proposal=>rest("POST","connectors/assignment-proposals",proposal),
       connectorProposals:status=>rest("GET","connectors/assignment-proposals"+(status?"?status="+encodeURIComponent(status):"")),
       puzzleApps:(query,limit)=>rest("GET","puzzle/apps?"+new URLSearchParams({...(query?{query}:{}),...(limit?{limit:String(limit)}:{})}).toString()),
