@@ -258,6 +258,13 @@ async function routeRest(req:Request,url:URL,db:any,userId:string){
  else if(method==="GET"&&path.startsWith("puzzle/apps/")){name="quolab.puzzle.get_published_app";args.app_id=decodeURIComponent(path.slice("puzzle/apps/".length));}
  else if(method==="GET"&&path==="projects/resources"){name="quolab.projects.search_resources";if(q.get("query"))args.query=q.get("query");if(q.get("kind"))args.kind=q.get("kind");if(q.get("limit"))args.limit=Number(q.get("limit"));}
  else if(method==="GET"&&path==="activity"){name="quolab.agent.activity.list";if(q.get("artifact_id"))args.artifact_id=q.get("artifact_id");if(q.get("limit"))args.limit=Number(q.get("limit"));}
+ else if(method==="GET"&&path==="workspaces"){name="quolab.workspace.list";}
+ else if(method==="POST"&&path==="workspaces"){name="quolab.workspace.create";}
+ else if(method==="GET"&&/^workspaces\/[0-9a-f-]{36}\/artifacts$/i.test(path)){name="quolab.workspace.artifacts.list";args.workspace_id=path.split("/")[1];if(q.get("limit"))args.limit=Number(q.get("limit"));}
+ else if(method==="POST"&&/^workspaces\/[0-9a-f-]{36}\/artifacts$/i.test(path)){name="quolab.workspace.artifact.create";args.workspace_id=path.split("/")[1];}
+ else if((method==="GET"||method==="PATCH")&&/^artifacts\/[0-9a-f-]{36}$/i.test(path)){args.artifact_id=path.split("/")[1];name=method==="GET"?"quolab.workspace.artifact.get":"quolab.workspace.artifact.update";}
+ else if(method==="POST"&&/^artifacts\/[0-9a-f-]{36}\/share-proposals$/i.test(path)){name="quolab.workspace.share.propose";args.artifact_id=path.split("/")[1];}
+ else if(method==="GET"&&path==="share-proposals"){name="quolab.workspace.share.proposals.list";if(q.get("status"))args.status=q.get("status");}
  else if(method==="POST"&&path==="apps/drafts"){name="quolab.app.create_draft";}
  else if((method==="GET"||method==="PATCH")&&/^apps\/drafts\/[0-9a-f-]{36}$/i.test(path)){const id=path.split("/")[2];args.app_id=id;name=method==="GET"?"quolab.app.get_draft":"quolab.app.update_draft";}
  else if(method==="POST"&&/^apps\/drafts\/[0-9a-f-]{36}\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
