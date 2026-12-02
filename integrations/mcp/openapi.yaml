@@ -554,6 +554,13 @@ paths:
       responses:
         '200': { description: Draft test execution receipt; draft remains private }
 
+  /operator/status:
+    get:
+      operationId: getOperatorStatus
+      summary: Read optional operator service readiness without returning credentials
+      responses:
+        '200': { description: Operator status, model configuration state and direct-mode fallback }
+
 components:
   securitySchemes:
     bearerAuth:
