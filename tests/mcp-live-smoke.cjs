@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-const base = (process.env.QUOLAB_MCP_URL || "https://rtkcfbnoqbivylejhspv.supabase.co/functions/v1/quolab-nexus-mcp").replace(/\\/$/, "");
+const base = (process.env.QUOLAB_MCP_URL || "https://rtkcfbnoqbivylejhspv.supabase.co/functions/v1/quolab-nexus-mcp").replace(/\/$/, "");
 const token = process.env.QUOLAB_MCP_TEST_ACCESS_TOKEN || "";
 
 async function main() {
