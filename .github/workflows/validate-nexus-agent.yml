@@ -70,6 +70,8 @@ jobs:
         run: python tests/test_runtime_auth.py -v
       - name: Verify Nexus connectors integration checks
         run: node tests/quolab-nexus-connectors.test.cjs
+      - name: Verify OCI runtime deployment contract
+        run: node tests/oci-runtime-config.test.cjs
       - name: Verify QuOLab MCP operation and RLS contracts
         run: node tests/quolab-nexus-mcp.test.cjs
       - name: Verify deployed MCP authentication and live discovery boundary
