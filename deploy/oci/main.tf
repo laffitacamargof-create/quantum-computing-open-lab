@@ -80,13 +80,13 @@ resource "oci_core_security_list" "runtime" {
 }
 
 resource "oci_core_subnet" "runtime" {
-  compartment_id            = var.compartment_ocid
-  vcn_id                    = oci_core_vcn.runtime.id
-  cidr_block                = "10.42.1.0/24"
-  display_name              = "quolab-nexus-runtime-public-subnet"
-  dns_label                 = "runtime"
-  route_table_id            = oci_core_route_table.runtime.id
-  security_list_ids         = [oci_core_security_list.runtime.id]
+  compartment_id             = var.compartment_ocid
+  vcn_id                     = oci_core_vcn.runtime.id
+  cidr_block                 = "10.42.1.0/24"
+  display_name               = "quolab-nexus-runtime-public-subnet"
+  dns_label                  = "runtime"
+  route_table_id             = oci_core_route_table.runtime.id
+  security_list_ids          = [oci_core_security_list.runtime.id]
   prohibit_public_ip_on_vnic = false
 }
 
@@ -97,7 +97,7 @@ locals {
     "QUOLAB_ALLOWED_ORIGINS=${var.allowed_origins}",
     "PORT=7860",
     "HOME=/tmp"
-  ]) + "\n"
+  ])
 }
 
 resource "oci_core_instance" "runtime" {
@@ -125,7 +125,7 @@ resource "oci_core_instance" "runtime" {
 
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
-    user_data           = base64encode(templatefile("${path.module}/cloud-init.sh.tftpl", {
+    user_data = base64encode(templatefile("${path.module}/cloud-init.sh.tftpl", {
       repo_branch     = var.repo_branch
       runtime_env_b64 = base64encode(local.runtime_env)
     }))
