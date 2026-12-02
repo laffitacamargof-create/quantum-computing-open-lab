@@ -692,22 +692,19 @@ function expandResearchTheoretical(g){
 function openCircuitResearch(cellId){
  const cell=cells.find(c=>c.id===cellId);if(!cell||cell.type!=='circuit')return;
  try{
+  const sourceCode=String(cell.hiddenCode||'').trim();
   let data=cell.circuitData,warnings=cell.visualWarnings||[];
-  if((cell.hiddenCode||'').trim()){const parsed=parseQiskitCircuitCode(cell.hiddenCode);if(parsed.circuitData.gates.length||!data)data=parsed.circuitData;warnings=parsed.warnings;}
-  if(warnings.length)throw new Error('Unsupported source operations: '+warnings.join(' · '));
-  if(!data||!Array.isArray(data.gates))throw new Error('This cell does not contain a readable visual circuit.');
-  const gates=data.gates.flatMap(g=>{
+  if(sourceCode){const parsed=parseQiskitCircuitCode(sourceCode);if(parsed.circuitData.gates.length||!data)data=parsed.circuitData;warnings=parsed.warnings;}
+  if(!sourceCode&&warnings.length)throw new Error('Unsupported source operations: '+warnings.join(' · '));
+  if(!sourceCode&&(!data||!Array.isArray(data.gates)))throw new Error('This cell does not contain a readable visual circuit.');
+  // Prefer the original source: the Researcher has a framework-aware importer for RZ/U,
+  // arbitrary unitary matrices, QFT and operations that have no visual-catalog entry.
+  const gates=sourceCode?[]:data.gates.flatMap(g=>{
    if(g.tg)return expandResearchTheoretical(g);
    if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
    const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
-   // Preserve arbitrary matrix-backed operations and multi-wire targets from the visual circuit model.
-   if(g.matrix){
-     out.g='UNITARY';
-     out.t=Array.isArray(g.t)?g.t.map(Number):(Number.isInteger(q)?[q]:[]);
-     if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);
-     out.matrix=JSON.parse(JSON.stringify(g.matrix));
-   }
+   if(g.matrix){out.g='UNITARY';out.t=Array.isArray(g.t)?g.t.map(Number):(Number.isInteger(q)?[q]:[]);if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);out.matrix=JSON.parse(JSON.stringify(g.matrix));}
    else if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
    else if(id==='CCX'||id==='TOFFOLI'){out.c=[q,q2];out.t=[q3];}
    else if(id==='CSW'||id==='CSWAP'||id==='FREDKIN'){out.c=[q];out.t=[q2,q3];}
@@ -719,8 +716,8 @@ function openCircuitResearch(cellId){
    if(!g.matrix&&Array.isArray(g.t)&&g.t.length>1&&!out.c.length)out.t=g.t.map(Number);
    return [out];
   });
-  const n=Number(data.qubits||data.n||1);
-  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',returnTo:'architect-pro',cellId,circuit:{n,init:Array(n).fill('0'),gates}});
+  const n=Number(data?.qubits||data?.n||1);
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',returnTo:'architect-pro',cellId,sourceCode:sourceCode||null,circuit:{n,init:Array(n).fill('0'),gates}});
   notify('Opening Quantum Circuit Researcher...');
  }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
 }
