@@ -107,6 +107,23 @@ function adminDb(){
  if(!secret)throw new Error("draft_link_service_unavailable");
  return createClient(env("SUPABASE_URL"),secret,{auth:{persistSession:false,autoRefreshToken:false}});
 }
+
+async function resolveClientAccess(db:any,userId:string):Promise<{clientId:string|null;permissions:Set<string>}>{
+ const {data:rawClientId,error:clientIdError}=await db.rpc("nexus_current_oauth_client_id");
+ if(clientIdError)throw new Error("oauth_client_context_unavailable");
+ const clientId=typeof rawClientId==="string"?rawClientId.trim():"";
+ if(!clientId)return {clientId:null,permissions:FULL_CLIENT_PERMISSIONS};
+ const {data:grant,error:grantError}=await db.from("nexus_oauth_client_permissions")
+  .select("permissions,revoked_at")
+  .eq("owner_id",userId)
+  .eq("client_id",clientId)
+  .maybeSingle();
+ if(grantError||!grant||grant.revoked_at)throw new Error("oauth_client_not_authorized");
+ const allowed=new Set(["read","write","execute","connectors","share","operator"]);
+ const permissions=new Set<string>(Array.isArray(grant.permissions)?grant.permissions.filter((p:unknown)=>typeof p==="string"&&allowed.has(p)) : []);
+ if(!permissions.has("read"))throw new Error("oauth_client_read_permission_required");
+ return {clientId,permissions};
+}
 async function hashToken(token:string){
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
  return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
