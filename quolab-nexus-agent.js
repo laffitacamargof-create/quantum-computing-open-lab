@@ -24,6 +24,16 @@
       how_to: 'Use the live canvas/palette controls for visual construction; prefer the module code editor only when code is the requested artifact. Never assume a code write changed the circuit: sync and inspect both. Before execution check engineOK; run only when requested; require fresh output. For noise, specify a supported model and shot count, then verify noise_last/output. Saving/exporting is separate from running.',
       limits: 'The simulator/compiler is the source of scientific results, not the LLM. Current guardrails limit circuits to 20 qubits and 150 gates. A successful code insertion or click is not a simulation result. Clear/delete/save/export are distinct operations.'
     },
+    'circuit-researcher': {
+      name: 'Quantum Circuit Researcher',
+      purpose: 'Dedicated ideal-state research tool for inspecting quantum-circuit evolution, operator matrices, state vectors, reduced density matrices, probabilities, entanglement and Bloch vectors step by step.',
+      workflow: 'Open the researcher with a normalized circuit payload; inspect qubit count, gates, current step and warnings; navigate steps or play/pause; read the computed state vector, probabilities and per-qubit Bloch data; use Return and Save to persist a research snapshot locally and return to the invoking Open Lab or Notebook.',
+      capabilities: ['load-normalized-circuit','ideal-state-evolution','step-navigation','playback-control','state-vector-inspection','probability-distribution','bloch-vector-inspection','reduced-density-matrix','entanglement-diagnostics','return-and-save'],
+      controls: 'AI domain operations: load_circuit with {circuit:{n,init,gates}}, set_step with {step}, play, pause and get_state. UI controls: #btn-load, #btn-return-save, #b-restart, #b-prev, #b-play, #b-next and #tl.',
+      functions: 'QuOLabCircuitResearcher.load, setStep, play, pause, getState, buildSim.',
+      how_to: 'Use only normalized circuit payloads with 1–8 qubits and supported gates. Load the exact source circuit; never truncate, reorder or approximate gates. Use get_state after loading and after each requested step. Report that this is ideal noiseless state evolution; measurements are warnings, not collapse or classical feed-forward. Use Return and Save when invoked from Open Lab or Notebook.',
+      limits: 'This researcher is an ideal-state inspector, not a compiler, hardware backend or general source-code parser. Maximum 8 qubits. It does not simulate measurement collapse, noise or classical feed-forward. Unsupported gates and composite blocks must be reported, never silently approximated. The source circuit remains unchanged.'
+    },
     'architect-pro': {
       name: 'Quantum Notebook',
       purpose: 'Visual-first quantum notebook combining editable circuit diagrams, hidden Qiskit source attached to each circuit cell, Markdown/LaTeX exposition, execution outputs, noise experiments, persistence, import/export and publishing.',
