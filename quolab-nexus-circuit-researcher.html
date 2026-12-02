@@ -81,6 +81,7 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
   <span class="sub" id="meta">no circuit</span>
   <span class="sp"></span>
   <button id="btn-load">Load circuit</button>
+  <button id="btn-return-save" class="on" type="button" hidden>↩ Return and Save</button>
 </header>
 <main>
   <section class="panel">
@@ -618,12 +619,61 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', () => drawAll());
 
 /* Integration surface: postMessage (same origin), URL hash, and a direct API */
+let RESEARCH_SOURCE_MODULE = '';
+let RESEARCH_SOURCE_CELL = '';
+function getResearchSnapshot() {
+  if (!APP.sim) return { available:false };
+  const sim=APP.sim, state=sim.states[APP.step], analysis=sim.an[APP.step];
+  return {
+    available:true, source_module:RESEARCH_SOURCE_MODULE, source_cell_id:RESEARCH_SOURCE_CELL,
+    step:APP.step, steps:sim.layers.length, qubits:sim.n,
+    probabilities:analysis.probs.slice(),
+    bloch:analysis.qubits.map(q=>({x:q.x,y:q.y,z:q.z,r:q.r,purity:q.purity,entropy:q.entropy,rho:q.rho})),
+    state_vector:Array.from({length:state.re.length},(_,i)=>({basis:i.toString(2).padStart(sim.n,'0'),re:state.re[i],im:state.im[i]})),
+    gates:sim.layers.flat().map(g=>({g:g.g,c:g.c||[],t:g.t||[],p:g.p||[]})),
+    warnings:sim.warnings||[]
+  };
+}
+function sendResearchAck(target,origin,requestId,ok,message,data) {
+  if(target)target.postMessage({type:'OPENQ_AI_ACTION_ACK',requestId,ok,message,output:data?JSON.stringify(data).slice(0,12000):''},origin);
+}
 window.addEventListener('message', e => {
-  if (e.origin !== location.origin || !e.data || e.data.type !== 'QUOLAB_RESEARCH_CIRCUIT') return;
-  try { load(e.data.circuit, { source: e.data.source || 'host' }); if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: true }, e.origin); }
-  catch (err) { if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: false, error: String(err.message) }, e.origin); }
+  if (e.origin !== location.origin || !e.data || typeof e.data!=='object') return;
+  const d=e.data;
+  if(d.type==='QUOLAB_RESEARCH_CIRCUIT'){
+    try {
+      RESEARCH_SOURCE_MODULE=['architect','architect-pro'].includes(d.sourceModule)?d.sourceModule:'';
+      RESEARCH_SOURCE_CELL=typeof d.sourceCellId==='string'?d.sourceCellId.slice(0,80):'';
+      $('btn-return-save').hidden=!RESEARCH_SOURCE_MODULE;
+      load(d.circuit,{source:d.source||'host'});
+      if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true},e.origin);
+    } catch(err) {
+      if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:false,error:String(err.message)},e.origin);
+    }
+    return;
+  }
+  if(d.type==='QUOLAB_RESEARCH_AGENT_ACTION'){
+    const id=String(d.requestId||'').slice(0,100);
+    try {
+      let result={};
+      if(d.operation==='load_circuit'){load(d.circuit,{source:'QNexusAi'});result=getResearchSnapshot();}
+      else if(d.operation==='set_step'){if(!Number.isInteger(d.step)||d.step<0||d.step>1000)throw new Error('invalid_step');pause();setStep(d.step,false);result=getResearchSnapshot();}
+      else if(d.operation==='play'){play();result=getResearchSnapshot();}
+      else if(d.operation==='pause'){pause();result=getResearchSnapshot();}
+      else if(d.operation==='get_state'){result=getResearchSnapshot();}
+      else throw new Error('unsupported_research_operation');
+      sendResearchAck(e.source,e.origin,id,true,'Researcher operation completed.',result);
+    } catch(err) { sendResearchAck(e.source,e.origin,id,false,String(err.message||err)); }
+    return;
+  }
 });
-window.QuOLabCircuitResearcher = { version: '1.0.0', load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
+$('btn-return-save').addEventListener('click',()=>{
+  if(!['architect','architect-pro'].includes(RESEARCH_SOURCE_MODULE))return;
+  const report=getResearchSnapshot();
+  if(window.parent!==window)window.parent.postMessage({type:'QUOLAB_RESEARCH_RETURN',sourceModule:RESEARCH_SOURCE_MODULE,sourceCellId:RESEARCH_SOURCE_CELL,result:report},location.origin);
+  else if(window.opener)window.opener.postMessage({type:'QUOLAB_RESEARCH_RETURN',sourceModule:RESEARCH_SOURCE_MODULE,sourceCellId:RESEARCH_SOURCE_CELL,result:report},location.origin);
+});
+window.QuOLabCircuitResearcher = { version: '1.1.0', load, setStep, play, pause, getState:getResearchSnapshot, buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
   const m = /[#&]circuit=([^&]+)/.exec(location.hash);
