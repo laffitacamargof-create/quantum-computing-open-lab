@@ -62,6 +62,22 @@ check('Researcher accepts only same-origin host circuit messages and replies wit
   has(files.researcher, /QUOLAB_RESEARCH_CIRCUIT/, 'Missing circuit receiver');
   has(files.researcher, /QUOLAB_RESEARCH_LOADED/, 'Missing load acknowledgement');
 });
+check('Researcher auto-detects and safely imports Qiskit, Cirq, PennyLane and Braket snippets', () => {
+  const start=files.researcher.indexOf('/*CODE-IMPORT-START*/');
+  const end=files.researcher.indexOf('/*CODE-IMPORT-END*/')+'/*CODE-IMPORT-END*/'.length;
+  if(start<0||end<0) throw new Error('Missing safe framework parser');
+  const parser=files.researcher.slice(start,end);
+  const parse=vm.runInNewContext(parser+'; parseFrameworkCode');
+  const cases=[
+    ['Qiskit','from qiskit import QuantumCircuit\nqc = QuantumCircuit(2, 2)\nqc.h(0)\nqc.cx(0, 1)\nqc.cp(pi/4, 0, 1)','CP'],
+    ['Cirq','import cirq\nq0, q1 = cirq.LineQubit.range(2)\ncircuit = cirq.Circuit(cirq.H(q0), cirq.CNOT(q0, q1))','CX'],
+    ['PennyLane','import pennylane as qml\ndev = qml.device("default.qubit", wires=2)\n@qml.qnode(dev)\ndef circuit():\n qml.Hadamard(wires=0)\n qml.CNOT(wires=[0,1])\n return qml.state()','CX'],
+    ['Amazon Braket','from braket.circuits import Circuit\ncircuit = Circuit()\ncircuit.h(0)\ncircuit.cnot(0,1)','CX']
+  ];
+  for(const [framework,source,gate] of cases){const r=parse(source);if(r.framework!==framework||r.n!==2||!r.gates.some(g=>g.g===gate))throw new Error(framework+' import failed');}
+  let rejected=false;try{parse('from qiskit import QuantumCircuit\\nqc = QuantumCircuit(2)\\nos.system("whoami")');}catch(e){rejected=/Unsupported/.test(e.message);}
+  if(!rejected)throw new Error('Arbitrary statements were not rejected');
+});
 check('All inline scripts parse without syntax errors', () => {
   for (const [name, html] of Object.entries(files)) {
     const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
