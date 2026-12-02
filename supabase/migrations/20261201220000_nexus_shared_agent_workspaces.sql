@@ -118,3 +118,7 @@ drop policy if exists "Owners create agent artifacts" on public.nexus_agent_arti
 create policy "Owners create agent artifacts" on public.nexus_agent_artifacts for insert to authenticated with check ((select auth.uid())=owner_id and exists(select 1 from public.nexus_agent_workspaces w where w.id=workspace_id and w.owner_id=(select auth.uid())));
 drop policy if exists "Owners delete agent artifacts" on public.nexus_agent_artifacts;
 create policy "Owners delete agent artifacts" on public.nexus_agent_artifacts for delete to authenticated using ((select auth.uid())=owner_id);
+
+drop policy if exists "Users respond to share proposals" on public.nexus_agent_share_proposals;
+drop policy if exists "Owners manage their share proposals" on public.nexus_agent_share_proposals;
+create policy "Owners manage their share proposals" on public.nexus_agent_share_proposals for update to authenticated using ((select auth.uid())=owner_id) with check ((select auth.uid())=owner_id);
