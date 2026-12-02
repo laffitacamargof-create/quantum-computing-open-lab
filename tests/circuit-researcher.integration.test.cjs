@@ -246,5 +246,10 @@ check('Quantum Open Lab preserves rotation parameters when converting Qiskit ope
  if(gates.length!==2||gates[0].id!=='RY'||Math.abs(gates[0].params[0]+Math.PI/3)>1e-10)throw new Error('RY parameter lost in Open Lab converter');
  if(gates[1].id!=='CRY'||gates[1].controls[0]!==1||gates[1].targets[0]!==0||Math.abs(gates[1].params[0]-Math.PI/7)>1e-10)throw new Error('Controlled rotation lost wire order or angle');
 });
+
+check('Notebook keeps full decomposed circuit when source parsing is partial',()=>{
+ const nb=files.notebook;
+ if(!nb.includes("if(!hasStructured||(!parsed.warnings.length&&parsed.circuitData.gates.length>=data.gates.length))data=parsed.circuitData;"))throw new Error('Partial source parsing can overwrite the full structured circuit');
+});
 console.log(checks.filter(x=>x.ok).length+' integration checks passed');
 if (checks.some(x=>!x.ok)) process.exitCode=1;
