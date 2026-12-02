@@ -116,6 +116,8 @@ jobs:
         run: node tests/quolab-nexus-specialists.test.cjs
       - name: Verify security invariants across the app and backend
         run: node tests/quolab-nexus-security.test.cjs
+      - name: Verify OAuth consent page syntax and capability controls
+        run: node tests/oauth-consent.test.cjs
       - name: Extract and check the main index module
         run: |
           python - <<'PY'
