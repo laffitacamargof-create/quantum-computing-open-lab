@@ -50,6 +50,31 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 - Live Supabase schema drift must be reconciled before any migration is applied.
 - Browser E2E, OAuth/MCP client interoperability, RLS ownership and live runtime tests remain required.
 
+## JavaScript client SDK
+
+`integrations/mcp/client.js` provides REST convenience methods and a modern MCP 2026-07-28 transport client. It accepts a signed-in user's access-token provider; it does not store credentials or implement OAuth.
+
+Example:
+
+```js
+const quolab = QuOLabNexusMCPClient.create({
+  baseUrl: "https://YOUR_PROJECT.supabase.co/functions/v1/quolab-nexus-mcp",
+  accessToken: () => supabase.auth.getSession().then(({ data }) => data.session?.access_token)
+});
+
+const catalog = await quolab.discover();
+const tools = await quolab.listTools();
+const draft = await quolab.createAppDraft({
+  name: "My quantum app",
+  description: "Private draft",
+  python_code: "# Python backend",
+  html_code: "<main>My app</main>"
+});
+const editor = await quolab.appStudioUrl(draft.id);
+```
+
+Do not put a service-role key or provider API key in this client. The token must belong to the signed-in user. Do not automatically retry a timed-out non-idempotent operation.
+
 ## Security and release boundaries
 
 - Never expose provider credentials, secret references, passwords, JWTs or session tokens to models or operator context.
