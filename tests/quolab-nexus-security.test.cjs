@@ -19,7 +19,6 @@ const config = read("quolab-nexus-supabase-config.js");
 const requirements = read("requirements.txt");
 const docker = read("Dockerfile");
 const pages = read(".github/workflows/deploy-pages.yml");
-const oauthConsent = read("oauth/consent.html");
 
 assert.match(admin, /const origins = new Set/);
 assert.match(admin, /MAX_BODY = 2_300_000/);
@@ -66,20 +65,20 @@ assert.match(connectorVaultSql, /service_role_required/);
 assert.match(connectorVaultSql, /nexus_connector_secret_cleanup/);
 assert.match(connectorVaultGrantSql, /revoke execute.*from service_role/i);
 assert.match(connectorCore, /nexus_store_connector_secret/);
-assert.match(connectorCore, /quolab_nexus_ai_auth_v1/);
+assert.match(connectorCore, /quolab_nexus_server_auth_v1/);
 assert.match(connectorCore, /ServerVault/);
 assert.match(connectorPage, /NC\.ServerVault\.sync/);
 assert.match(connectorPage, /server credential cleanup still needs attention/);
 const secureRegister = shell.slice(shell.indexOf("async function doRegister"), shell.indexOf("function doFounder"));
-assert.match(secureRegister, /auth\\/v1\\/signup/);
-assert.doesNotMatch(secureRegister, /dbSet\\(['"]users['"]/);
+assert.ok(secureRegister.includes("/auth/v1/signup"));
+assert.ok(!secureRegister.includes("dbSet('users'") && !secureRegister.includes('dbSet("users"'));
 assert.match(shell, /SERVER_AUTH_STORAGE_KEY/);
 assert.match(shell, /secureSession/);
-assert.match(secureIdentitySql, /create or replace function public\\.nexus_handle_new_user/);
-assert.match(secureIdentitySql, /revoke update on public\\.nexus_user_profiles from authenticated/);
+assert.ok(secureIdentitySql.includes("create or replace function public.nexus_handle_new_user"));
+assert.ok(secureIdentitySql.includes("revoke update on public.nexus_user_profiles from authenticated"));
 assert.match(secureIdentitySql, /username_ci/);
 assert.match(oauthConsent, /quolab_nexus_server_auth_v1/);
-assert.match(oauthConsent, /quolab-nexus-connectors\\.html\\?server-auth=1/);
+assert.ok(oauthConsent.includes("quolab-nexus-connectors.html?server-auth=1"));
 
 
 
