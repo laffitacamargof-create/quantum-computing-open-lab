@@ -835,12 +835,22 @@ window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data || e.data.type !== 'QUOLAB_RESEARCH_CIRCUIT') return;
   try {
     const opts={source:e.data.source||'host',returnTo:e.data.returnTo||null,cellId:e.data.cellId||null};
+    let imported = null, sourceError = null;
     if(typeof e.data.sourceCode==='string'&&e.data.sourceCode.trim()){
-      const parsed=parseFrameworkCode(e.data.sourceCode);
-      load({n:parsed.n,init:Array(parsed.n).fill('0'),gates:parsed.gates,title:parsed.title},opts);
-      if(parsed.warnings.length)APP.sim.warnings.push(...parsed.warnings);
-    }else load(e.data.circuit,opts);
-    if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true},e.origin);
+      try { imported = parseFrameworkCode(e.data.sourceCode); }
+      catch(err) { sourceError = String(err && err.message || err); }
+    }
+    if(imported){
+      load({n:imported.n,init:Array(imported.n).fill('0'),gates:imported.gates,title:imported.title},opts);
+      if(imported.warnings.length)APP.sim.warnings.push(...imported.warnings);
+    }else if(e.data.circuit && Array.isArray(e.data.circuit.gates) && e.data.circuit.gates.length){
+      // Do not strand the user because one source-code construct is unsupported by the safe parser.
+      // The Notebook's structured circuit is an independent import path.
+      load(e.data.circuit,opts);
+      if(sourceError)APP.sim.warnings.push('Original source could not be fully parsed; loaded the Notebook structured circuit instead: '+sourceError);
+    }else if(sourceError) throw new Error(sourceError);
+    else throw new Error('The host did not provide a readable source or structured circuit.');
+    if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true,sourceFallback:!!sourceError},e.origin);
   }catch(err){if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:false,error:String(err.message)},e.origin);}
 });
 window.QuOLabCircuitResearcher = { version: '1.7.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
