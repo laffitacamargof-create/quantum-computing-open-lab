@@ -79,6 +79,17 @@ check('Notebook sends both original source and structured circuit fallback to Re
   has(files.notebook, /const gates=data\.gates\.flatMap\(g=>/, 'Structured gates are discarded when source code is present');
   has(files.notebook, /sourceCode:sourceCode\|\|null,circuit:\{n,init:Array\(n\)\.fill\('0'\),gates\}/, 'Research handoff lacks source and structured circuit');
 });
+check('Notebook forwards unresolved parameter diagnostics to Researcher',()=>{
+ if(!/importWarnings:warnings\.slice\(\)/.test(files.notebook))throw new Error('Notebook does not send import warnings');
+ if(!/e\.data\.importWarnings\)\)APP\.sim\.warnings\.push/.test(files.researcher))throw new Error('Researcher does not display Notebook import warnings');
+});
+check('Researcher simulator executes RX/RY/RZ imported from Notebook',()=>{
+ const start=files.researcher.indexOf('/*CORE-START*/'),end=files.researcher.indexOf('/*CORE-END*/')+'/*CORE-END*/'.length;
+ const sim=new Function(files.researcher.slice(start,end)+';return buildSim;')();
+ const gates=[['RX',Math.PI/4],['RY',-Math.PI/3],['RZ',Math.PI/5]].map(([g,p])=>({g,t:[0],p:[p]}));
+ const result=sim({n:1,init:['0'],gates});
+ if(result.layers.length!==3||!Number.isFinite(result.states[3].re[0])||!Number.isFinite(result.states[3].im[0]))throw new Error('RX/RY/RZ simulation produced invalid state');
+});
 check('Researcher falls back to structured gates when safe source parsing rejects a construct', () => {
   has(files.researcher, /sourceError\s*=\s*String\(err[\s\S]{0,900}e\.data\.circuit\.gates\.length/, 'Missing structured circuit fallback');
   has(files.researcher, /sourceFallback:\!\!sourceError/, 'Load acknowledgement does not report source fallback');
