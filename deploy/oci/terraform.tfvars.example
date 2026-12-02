@@ -1,0 +1,13 @@
+region                  = "us-ashburn-1"
+compartment_ocid        = "ocid1.compartment.oc1..replace-me"
+ssh_public_key          = "ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY"
+ssh_ingress_cidr        = "203.0.113.10/32"
+
+# Optional: keep these at the Always Free defaults unless OCI reports capacity limits.
+shape                   = "VM.Standard.A1.Flex"
+ocpus                   = 2
+memory_in_gbs           = 12
+boot_volume_gb          = 100
+
+# The runtime image is built from the feature branch until PR #172 is approved and merged.
+repo_branch             = "feat/nexus-superagent-mcp-core"
