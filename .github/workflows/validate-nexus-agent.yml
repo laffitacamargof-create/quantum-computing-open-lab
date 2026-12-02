@@ -1,5 +1,5 @@
 name: Validate QuOLab Nexus AI
-# Covers source contracts, deployed MCP auth boundaries and native agent regressions.
+# Covers source contracts, active-profile runtime auth, deployed MCP boundaries and native agent regressions.
 
 on:
   push:
