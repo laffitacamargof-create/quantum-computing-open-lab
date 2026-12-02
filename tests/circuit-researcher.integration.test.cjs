@@ -30,8 +30,8 @@ check('All active modules advertise the same build as the Nexus shell', () => {
     if (!match || match[1] !== build) throw new Error(name+' module build does not match shell build');
   }
 });
-check('Shell only accepts circuit research requests from the two editor iframes', () => {
-  has(files.shell, /OPENQ_OPEN_CIRCUIT_RESEARCH[\s\S]{0,500}iframes\.architect[\s\S]{0,220}architect-pro/, 'Missing source validation or route handoff');
+check('Shell only accepts circuit research requests from registered editor iframes', () => {
+  has(files.shell, /OPENQ_OPEN_CIRCUIT_RESEARCH[\s\S]{0,700}Object\.keys\(iframes\)\.find[\s\S]{0,350}contentWindow === e\.source/, 'Missing registered-iframe source validation or route handoff');
 });
 check('Notebook exposes Research action on visual circuit cells', () => {
   has(files.notebook, /function openCircuitResearch\(cellId\)/, 'Missing notebook adapter');
@@ -40,7 +40,8 @@ check('Notebook exposes Research action on visual circuit cells', () => {
 });
 check('Notebook preserves numeric RX/RY/RZ parameters', () => {
   has(files.notebook, /function parseResearchAngle\(value\)/, 'Missing safe angle parser');
-  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),\+m\[3\],undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
+  has(files.notebook, /const angle=parseResearchAngle\(m\[2\]\),target=Number\(m\[3\]\?\?m\[4\]\)/, 'Rotation target and angle are not parsed');
+  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),target,undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
 });
 check('Notebook receives Researcher snapshots and saves them on the originating cell', () => {
   has(files.notebook, /d\.type === 'OPENQ_RESEARCH_RETURN'[\s\S]{0,900}cell\.researchSnapshot\s*=\s*JSON\.parse\(JSON\.stringify\(d\.snapshot\)\)/, 'Missing research-return receiver or cell snapshot persistence');
