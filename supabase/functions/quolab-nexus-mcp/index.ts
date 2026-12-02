@@ -36,6 +36,7 @@ const toolDefs = [
  {name:"quolab.connectors.propose_assignment",description:"Stage a connector assignment proposal. This does not apply or change active routing.",inputSchema:{type:"object",properties:{connector_id:{type:"string",format:"uuid"},module_id:{type:"string",enum:["architect","architect-pro","quantum-app-studio","quantum-puzzle","projects","nexus-connectors"]},resource_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]},reason:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["connector_id","module_id","resource_kind"],additionalProperties:false}},
  {name:"quolab.puzzle.list_published_apps",description:"Search the public Quantum Puzzle catalogue. Returns metadata only.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
  {name:"quolab.puzzle.get_published_app",description:"Read a published public Quantum Puzzle app, including its code for inspection. Does not execute or modify it.",inputSchema:{type:"object",properties:{app_id:{type:"string",maxLength:160}},required:["app_id"],additionalProperties:false}},
+ {name:"quolab.puzzle.run_published_app",description:"Run the Python source of a public published Puzzle app in the isolated QuOLab runtime. Does not modify or republish the app.",inputSchema:{type:"object",properties:{app_id:{type:"string",maxLength:160},request_id:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.projects.search_resources",description:"Search public Projects resources such as notebooks, PDFs and videos.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},kind:{type:"string",enum:["nb","pdf","video"]},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
  {name:"quolab.agent.activity.list",description:"Read the authenticated user’s recent QNexusAi and external-agent activity records.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false}},
  {name:"quolab.workspace.create",description:"Create a private shared workspace for artifacts produced by QNexusAi or external AI agents.",inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:160},description:{type:"string",maxLength:4000}},required:["name"],additionalProperties:false}},
@@ -407,6 +408,19 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const id=str(a.app_id,"app_id",160,true)!;
   const {data,error:e}=await db.from("quantum_published_apps").select("id,name,title,description,tags,duration,python_code,html_code,server_url,version,published_at,is_active").eq("id",id).eq("is_active",true).maybeSingle();
   if(e||!data)throw new Error("published_app_not_found");return toolResult({...data,server_url:safeEndpoint(data.server_url)});
+ }
+ if(name==="quolab.puzzle.run_published_app"){
+  const id=str(a.app_id,"app_id",160,true)!;
+  const {data:app,error:e}=await db.from("quantum_published_apps").select("id,title,python_code,version,is_active").eq("id",id).eq("is_active",true).maybeSingle();
+  if(e||!app)throw new Error("published_app_not_found");
+  const code=str(app.python_code,"published_python_code",20000,true)!;
+  const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
+  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_puzzle"},db,userId,accessToken);
+  if((executed as any).isError)throw new Error("published_app_execution_failed");
+  const execution=(executed as any).structuredContent?.data?.execution;
+  if(!execution)throw new Error("published_app_missing_execution_receipt");
+  await audit(db,userId,null,"quantum_puzzle","puzzle.run_published_app",{app_id:id,version:app.version,request_id:requestId,success:execution.success===true});
+  return toolResult({app_id:id,title:app.title,version:app.version,request_id:requestId,execution,public_app_unchanged:true});
  }
  if(name==="quolab.projects.search_resources"){
   const q=str(a.query,"query",120)||"";const kind=str(a.kind,"kind",10);const limit=Math.min(Math.max(Number(a.limit)||30,1),50);
