@@ -1,5 +1,5 @@
 const fs=require('fs'), assert=require('assert');
-const html=fs.readFileSync(require('path').join(__dirname,'..','quolab-nexus-circuit-researcher.html'),'utf8');
+const html=fs.readFileSync(require('path').join(__dirname,'quolab-nexus-circuit-researcher.html'),'utf8');
 const core=html.split('/*CORE-START*/')[1].split('/*CORE-END*/')[0];
 const api=new Function(core+';return {buildSim,applyGate,opMatrix,initState,analyze,normalizeGate,parseCircuit,newState,schedule};')();
 const {buildSim,opMatrix,parseCircuit,applyGate,initState,analyze}=api;

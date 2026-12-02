@@ -629,7 +629,14 @@ window.QuOLabCircuitResearcher = { version: '1.0.0', load, setStep, play, pause,
   const m = /[#&]circuit=([^&]+)/.exec(location.hash);
   if (m) { try { load(JSON.parse(decodeURIComponent(m[1])), { source: 'link' }); loaded = true; } catch (_) {} }
   if (!loaded) load(PRESETS['Bell state']);
-  try { (window.opener || (window.parent !== window ? window.parent : null))?.postMessage({ type: 'QUOLAB_RESEARCH_READY' }, location.origin); } catch (_) {}
+  try {
+    const host = window.parent !== window ? window.parent : window.opener;
+    if (host) {
+      const build = new URLSearchParams(location.search).get('v') || '';
+      host.postMessage({ type: 'NEXUS_MODULE_BUILD', build, module: 'circuit-researcher' }, location.origin);
+      host.postMessage({ type: 'QUOLAB_RESEARCH_READY' }, location.origin);
+    }
+  } catch (_) {}
 })();
 </script>
 </body>
