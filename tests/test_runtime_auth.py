@@ -29,12 +29,15 @@ class RuntimeAuthTests(unittest.TestCase):
     @patch.dict("os.environ", {"SUPABASE_URL":"https://example.supabase.co","SUPABASE_ANON_KEY":"public-key"})
     @patch("quolab_runtime_auth.urlopen")
     def test_signed_in_user_is_verified_server_side(self, open_url):
-        open_url.return_value = FakeResponse({"id":"user-123","is_anonymous":False})
+        open_url.side_effect = [FakeResponse({"id":"user-123","is_anonymous":False}), FakeResponse([{"account_status":"active"}])]
         user = verify_supabase_user("valid-access-token")
         self.assertEqual(user["id"], "user-123")
         request = open_url.call_args.args[0]
         self.assertEqual(request.full_url, "https://example.supabase.co/auth/v1/user")
         self.assertEqual(request.get_header("Authorization"), "Bearer valid-access-token")
+        self.assertEqual(open_url.call_count, 2)
+        profile_request = open_url.call_args_list[1].args[0]
+        self.assertIn("/rest/v1/nexus_user_profiles?user_id=eq.user-123", profile_request.full_url)
 
     @patch.dict("os.environ", {"SUPABASE_URL":"https://example.supabase.co","SUPABASE_ANON_KEY":"public-key"})
     @patch("quolab_runtime_auth.urlopen")
@@ -43,6 +46,23 @@ class RuntimeAuthTests(unittest.TestCase):
         with self.assertRaises(RuntimeAuthError) as ctx:
             verify_supabase_user("anonymous-token")
         self.assertEqual(ctx.exception.code, "signed_in_user_required")
+
+    @patch.dict("os.environ", {"SUPABASE_URL":"https://example.supabase.co","SUPABASE_ANON_KEY":"public-key"})
+    @patch("quolab_runtime_auth.urlopen")
+    def test_inactive_profile_is_rejected(self, open_url):
+        open_url.side_effect = [FakeResponse({"id":"user-456","is_anonymous":False}), FakeResponse([{"account_status":"suspended"}])]
+        with self.assertRaises(RuntimeAuthError) as ctx:
+            verify_supabase_user("valid-access-token")
+        self.assertEqual(ctx.exception.code, "active_user_profile_required")
+        self.assertEqual(ctx.exception.status, 403)
+
+    @patch.dict("os.environ", {"SUPABASE_URL":"https://example.supabase.co","SUPABASE_ANON_KEY":"public-key"})
+    @patch("quolab_runtime_auth.urlopen")
+    def test_missing_profile_is_rejected(self, open_url):
+        open_url.side_effect = [FakeResponse({"id":"user-789","is_anonymous":False}), FakeResponse([])]
+        with self.assertRaises(RuntimeAuthError) as ctx:
+            verify_supabase_user("valid-access-token")
+        self.assertEqual(ctx.exception.code, "active_user_profile_required")
 
     def test_rate_limit_is_per_user_and_windowed(self):
         uid = "runtime-auth-test-user"
