@@ -23,6 +23,16 @@ assert.match(edge,/resultType:"complete"/);
 assert.ok(edge.includes("quolab.operator.execute"));
 assert.ok(edge.includes("quolab.runtime.execute_python"));
 assert.ok(edge.includes("quolab.runtime.status"));
+for (const name of [
+  "quolab.quantum.circuit.create","quolab.quantum.circuit.get","quolab.quantum.circuit.update","quolab.quantum.circuit.run",
+  "quolab.quantum.notebook.create","quolab.quantum.notebook.get","quolab.quantum.notebook.update","quolab.quantum.notebook.execute_cell"
+]) assert.ok(edge.includes(name), "missing remote domain tool: "+name);
+assert.match(edge,/normalizeNotebookCells/);
+assert.match(edge,/quantum_artifact_update_conflict_or_denied/);
+assert.match(edge,/notebook_cell_is_not_executable/);
+assert.match(edge,/version_before_execution/);
+assert.match(edge,/persisted/);
+assert.match(edge,/authenticated_workspace_artifacts_and_remote_runtime/);
 assert.ok(edge.includes("quolab.connectors.test_ai"));
 assert.match(edge,/nexus_get_connector_secret/);
 assert.match(edge,/credential_exposed:false/);
