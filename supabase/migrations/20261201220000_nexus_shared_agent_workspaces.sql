@@ -113,3 +113,8 @@ end;
 $$;
 revoke all on function public.nexus_approve_agent_share(uuid) from public, anon;
 grant execute on function public.nexus_approve_agent_share(uuid) to authenticated;
+
+drop policy if exists "Owners create agent artifacts" on public.nexus_agent_artifacts;
+create policy "Owners create agent artifacts" on public.nexus_agent_artifacts for insert to authenticated with check ((select auth.uid())=owner_id and exists(select 1 from public.nexus_agent_workspaces w where w.id=workspace_id and w.owner_id=(select auth.uid())));
+drop policy if exists "Owners delete agent artifacts" on public.nexus_agent_artifacts;
+create policy "Owners delete agent artifacts" on public.nexus_agent_artifacts for delete to authenticated using ((select auth.uid())=owner_id);
