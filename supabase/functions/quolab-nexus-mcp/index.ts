@@ -348,7 +348,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
   resultType:"complete",supportedVersions:SUPPORTED_PROTOCOLS,
   capabilities:{tools:{},resources:{}},
   _meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}},
-  instructions:"QuOLab Nexus exposes private app drafts, shared workspaces, connector inventory, Puzzle discovery and resource search. The external large model remains responsible for deep reasoning. A small operational model is optional; if unavailable, call the same tools directly.",
+  instructions:"QuOLab Nexus exposes private app drafts, shared workspaces, connector inventory/proposals, Puzzle discovery and Projects resource search. Native QNexusAi has a browser-only domain adapter for Notebook, Open Lab and guarded UI workflows; this hosted MCP endpoint does not tunnel into a user browser tab, so consult resources/list for exact remote MCP coverage. The external large model remains responsible for deep reasoning. A small operational model is optional; if unavailable, call the same remote tools directly.",
   ttlMs:3600000,cacheScope:"public"
  }),origin);
  if(msg.method==="initialize"&&!modernProtocol)return reply(200,result(msg.id,{protocolVersion:protocolVersion,capabilities:{tools:{listChanged:false},resources:{listChanged:false}},serverInfo:{name:"QuOLab Nexus MCP",version:"0.2.0"}}),origin);
