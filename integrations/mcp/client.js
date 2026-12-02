@@ -43,6 +43,8 @@
       ecosystem:()=>rest("GET","ecosystem"),
       resources:()=>rest("GET","resources"),
       resourceStatus:()=>rest("GET","resources/status"),
+      runtimeStatus:()=>rest("GET","runtime/status"),
+      executePython:(code,requestId)=>rest("POST","runtime/execute",{code,request_id:requestId}),
       connectors:kind=>rest("GET","connectors"+(kind?"?service_kind="+encodeURIComponent(kind):"")),
       proposeConnectorAssignment:proposal=>rest("POST","connectors/assignment-proposals",proposal),
       connectorProposals:status=>rest("GET","connectors/assignment-proposals"+(status?"?status="+encodeURIComponent(status):"")),
