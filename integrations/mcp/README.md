@@ -40,7 +40,7 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 - Public Puzzle app/resource discovery operations.
 - Optional small-operator delegation with tool allowlisting, bounded sequential execution and direct-mode fallback.
 - OpenAPI contract, operator adapter contract, security/identity migration plan, tests and CI checks.
-- Eleven additive migrations covering workspaces, artifacts, activity, connector proposals, scoped draft links, RLS hardening, Vault-backed connector secrets and secure Supabase user profiles have been applied to QCOL2 on 2026-12-02; the active migration history and resulting schema were queried after application.
+- Twelve additive migrations covering workspaces, artifacts, activity, connector proposals, scoped draft links, RLS hardening, Vault-backed connector secrets and secure Supabase user profiles have been applied to QCOL2 on 2026-12-02; the active migration history and resulting schema were queried after application.
 
 ## Not production complete
 
