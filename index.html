@@ -3159,9 +3159,33 @@ CONTEXT (staged and size-limited): ${c}`;
     const AI_SUPABASE_URL = 'https://rtkcfbnoqbivylejhspv.supabase.co';
   const AI_SUPABASE_ANON_KEY = 'sb_publishable_xo_Fyb_LQT3T5i3LQ1JNTw_NtLm2Zjd';
   const AI_AUTH_STORAGE_KEY = 'quolab_nexus_ai_auth_v1';
+  const SERVER_AUTH_STORAGE_KEY = 'quolab_nexus_server_auth_v1';
 
   async function getAIUserAccessToken() {
     const now = Math.floor(Date.now() / 1000);
+    let serverSession = null;
+    try { serverSession = JSON.parse(sessionStorage.getItem(SERVER_AUTH_STORAGE_KEY) || 'null'); } catch (_) {}
+    if (serverSession?.user?.is_anonymous === false && serverSession.access_token && Number(serverSession.expires_at || 0) > now + 60) {
+      return serverSession.access_token;
+    }
+    if (serverSession?.user?.is_anonymous === false && serverSession.refresh_token) {
+      try {
+        const refreshed = await fetch(AI_SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          headers: { apikey: AI_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: serverSession.refresh_token }),
+          signal: AbortSignal.timeout(12000)
+        });
+        const data = await refreshed.json();
+        if (refreshed.ok && data.access_token && data.refresh_token && data.user?.is_anonymous === false) {
+          serverSession = Object.assign({}, serverSession, data, { expires_at: now + Number(data.expires_in || 3600) });
+          sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(serverSession));
+          return serverSession.access_token;
+        }
+      } catch (_) {}
+      sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY);
+    }
+
     let session = null;
     try { session = JSON.parse(sessionStorage.getItem(AI_AUTH_STORAGE_KEY) || 'null'); } catch (_) {}
     if (session?.access_token && Number(session.expires_at || 0) > now + 60) return session.access_token;
