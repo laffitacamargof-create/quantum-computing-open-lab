@@ -42,7 +42,7 @@ create table if not exists public.nexus_agent_share_proposals (
  owner_id uuid not null references auth.users(id) on delete cascade,
  artifact_id uuid not null references public.nexus_agent_artifacts(id) on delete cascade,
  grantee_user_id uuid not null references auth.users(id) on delete cascade,
- permissions text[] not null default array['read']::text[],
+ permissions text[] not null default array['read']::text[] check (permissions <@ array['read','write']::text[]),
  reason text not null default '' check (char_length(reason)<=2000),
  status text not null default 'proposed' check (status in ('proposed','approved','rejected','cancelled')),
  created_at timestamptz not null default now(),
