@@ -48,6 +48,25 @@ paths:
       summary: Summarize configured connector resources; does not imply live health
       responses:
         '200': { description: Resource configuration summary }
+  /circuit-researcher/import-code:
+    post:
+      operationId: importCircuitResearcherCode
+      summary: Prepare a local Founder CPU Circuit Researcher session from framework source code
+      description: Supports a restricted straight-line parser for Qiskit, Cirq, PennyLane and Amazon Braket. Source is never evaluated or sent to a remote runtime.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_code]
+              properties:
+                source_code: { type: string, minLength: 1, maxLength: 50000 }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Researcher URL and Founder CPU/no-routing execution contract }
+        '400': { description: Invalid or unsupported source snippet }
+        '401': { description: Missing or invalid signed-in user token }
   /circuit-researcher/prepare:
     post:
       operationId: prepareCircuitResearcher
