@@ -358,12 +358,9 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  const isRest=requestUrl.pathname.includes("/api/v1/");
  const metadataSuffix="/.well-known/oauth-protected-resource";
  const metadataRequest=requestUrl.pathname.endsWith(metadataSuffix);
- const functionPath=metadataRequest
-  ?(requestUrl.pathname.slice(0,-metadataSuffix.length)||"/functions/v1/quolab-nexus-mcp")
-  :(isRest?requestUrl.pathname.split("/api/v1/")[0]:requestUrl.pathname);
- const resourceUrl=requestUrl.origin+functionPath;
- const metadataPath=functionPath+metadataSuffix;
- const metadataUrl=requestUrl.origin+metadataPath;
+ const supabaseUrl=env("SUPABASE_URL");
+ const resourceUrl=trimTrailingSlashes(supabaseUrl)+"/functions/v1/quolab-nexus-mcp";
+ const metadataUrl=resourceUrl+metadataSuffix;
  const supabaseUrl=env("SUPABASE_URL");
  if(req.method==="GET"&&metadataRequest){
   if(!supabaseUrl)return reply(503,{error:"oauth_issuer_not_configured"},origin);
