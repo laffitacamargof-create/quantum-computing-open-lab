@@ -92,9 +92,9 @@ resource "oci_core_subnet" "runtime" {
 
 locals {
   runtime_env = join("\n", [
-    "SUPABASE_URL=\${var.supabase_url}",
-    "SUPABASE_ANON_KEY=\${var.supabase_anon_key}",
-    "QUOLAB_ALLOWED_ORIGINS=\${var.allowed_origins}",
+    "SUPABASE_URL=${var.supabase_url}",
+    "SUPABASE_ANON_KEY=${var.supabase_anon_key}",
+    "QUOLAB_ALLOWED_ORIGINS=${var.allowed_origins}",
     "PORT=7860",
     "HOME=/tmp"
   ]) + "\n"
@@ -125,7 +125,7 @@ resource "oci_core_instance" "runtime" {
 
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
-    user_data = base64encode(templatefile("\${path.module}/cloud-init.sh.tftpl", {
+    user_data = base64encode(templatefile("${path.module}/cloud-init.sh.tftpl", {
       repo_branch     = var.repo_branch
       runtime_env_b64 = base64encode(local.runtime_env)
     }))
