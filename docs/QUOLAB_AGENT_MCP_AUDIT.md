@@ -6,7 +6,7 @@
 
 - Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 12**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
 - Live unauthenticated checks: protected-resource metadata returned HTTP 200; `/api/v1/resources` and `/api/v1/operator/status` returned HTTP 401.
-- Thirteen additive migrations are recorded in the active QCOL2 migration history. The workspace, artifact, artifact-share, explicit read/write/execute permission, activity, connector assignment, Vault-secret and private draft tables are present.
+- Fourteen additive migrations are recorded in the active QCOL2 migration history. The workspace, artifact, artifact-share, explicit read/write/execute permission, activity, connector assignment, Vault-secret and private draft tables are present.
 - No new migration or live database mutation was part of the latest code update.
 - PR #172 remains open and draft; it is not merged to `main`. The Vercel check currently fails because of a build-rate-limit response. GitHub Actions checks were not visible for the latest commits.
 - An authenticated MCP end-to-end test has not been run because no real signed-in test-user JWT was available. Do not paste a JWT or provider secret into chat.
