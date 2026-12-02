@@ -167,6 +167,118 @@ paths:
       summary: Read the authenticated user's recent agent activity
       responses:
         '200': { description: Agent activity records }
+  /workspaces:
+    get:
+      operationId: listAgentWorkspaces
+      summary: List private workspaces
+      responses:
+        '200': { description: Workspace list }
+    post:
+      operationId: createAgentWorkspace
+      summary: Create a private workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 160 }
+                description: { type: string, maxLength: 4000 }
+      responses:
+        '200': { description: Created workspace }
+  /workspaces/{workspace_id}/artifacts:
+    get:
+      operationId: listWorkspaceArtifacts
+      summary: List artifacts the user may read
+      parameters:
+        - in: path
+          name: workspace_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Artifact list }
+    post:
+      operationId: createWorkspaceArtifact
+      summary: Save a versioned project artifact
+      parameters:
+        - in: path
+          name: workspace_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [artifact_type, module_id, title]
+              properties:
+                artifact_type: { type: string, enum: [quantum_app, quantum_notebook, quantum_circuit, algorithm, project, file, execution_report] }
+                module_id: { type: string }
+                title: { type: string, maxLength: 200 }
+                payload: { type: object }
+                storage_path: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Saved artifact }
+  /artifacts/{artifact_id}:
+    get:
+      operationId: getWorkspaceArtifact
+      summary: Read an owned or explicitly shared artifact
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Artifact }
+    patch:
+      operationId: updateWorkspaceArtifact
+      summary: Update an artifact with owner or write permission
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Updated artifact }
+  /artifacts/{artifact_id}/share-proposals:
+    post:
+      operationId: proposeArtifactShare
+      summary: Propose cross-user sharing; recipient approval required
+      parameters:
+        - in: path
+          name: artifact_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grantee_user_id]
+              properties:
+                grantee_user_id: { type: string, format: uuid }
+                permissions: { type: array, items: { type: string, enum: [read, write] } }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Proposal staged; access not granted until recipient approval }
+  /share-proposals:
+    get:
+      operationId: listArtifactShareProposals
+      summary: List share proposals involving the current user
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [proposed, approved, rejected, cancelled] }
+      responses:
+        '200': { description: Share proposals }
 components:
   securitySchemes:
     bearerAuth:
