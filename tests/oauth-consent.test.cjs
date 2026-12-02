@@ -8,7 +8,7 @@ const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
   .filter(Boolean);
 
 assert.ok(scripts.length > 0, "OAuth consent page must contain an inline controller");
-for (const script of scripts) new vm.Script(script.replace(/^import\s+.*?;\s*/m, ""), { filename: "oauth/consent.html" });
+for (const script of scripts) new vm.Script(script.replace(/^import\s+.*?;\s*/gm, ""), { filename: "oauth/consent.html" });
 
 assert.match(html, /nexus_set_oauth_client_permissions/);
 assert.match(html, /quolab-permission/);
