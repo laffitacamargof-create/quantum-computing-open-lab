@@ -117,3 +117,8 @@ assert.match(sql, /set search_path = ''/);
 assert.match(sql, /enable row level security/i);
 assert.doesNotMatch(workflow, /quolab-nexus-library\.html/);
 console.log('QuOLab Nexus connectors checks passed.');
+
+assert.match(core, /ServerVault/);
+assert.match(core, /nexus_store_connector_secret/);
+assert.match(core, /nexus_delete_connector_secret/);
+assert.match(core, /nexus_user_api_connections/);
