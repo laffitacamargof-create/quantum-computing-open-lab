@@ -72,7 +72,7 @@ async function createEditorLink(ownerId:string,draftId:string){
  const base=env("QUOLAB_STUDIO_URL")||"https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-app-studio.html";
  return base+"#nexusDraft="+encodeURIComponent(draftId)+"&nexusAccess="+encodeURIComponent(token);
 }
-async function handleDraftLink(req:Request,origin:string|null){
+async function handleDraftLink(req:Request,origin:string|null):Promise<Response>{
  if(req.method!=="POST")return reply(405,{error:"method_not_allowed"},origin);
  let payload:any;try{payload=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
  const token=typeof payload.token==="string"?payload.token:"";if(token.length<32||token.length>256)return reply(401,{error:"invalid_link_token"},origin);
@@ -115,7 +115,7 @@ async function audit(db:any,userId:string,artifactId:string|null,agent:string,ac
  const {error:e}=await db.from("nexus_agent_activity").insert({owner_id:userId,artifact_id:artifactId,actor_type:actor,actor_id:agent.slice(0,120),action,status:"completed",details:safe});
  if(e)console.warn("activity_audit_failed",e.code);
 }
-async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string){
+async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string):Promise<any>{
  if(name==="quolab.operator.execute"){
   const goal=str(a.goal,"goal",12000,true)!;const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
   if(!allowed.length||allowed.length>24||allowed.some((x:unknown)=>typeof x!=="string"||!toolDefs.some(t=>t.name===x)||x==="quolab.operator.execute"))throw new Error("invalid_allowed_tools");
@@ -270,7 +270,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  throw new Error("unknown_tool");
 }
-async function routeRest(req:Request,url:URL,db:any,userId:string){
+async function routeRest(req:Request,url:URL,db:any,userId:string):Promise<Response>{
  const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
  const q=url.searchParams;
  if(method==="GET"&&path==="ecosystem"){name="quolab.ecosystem.describe";}
@@ -298,7 +298,7 @@ async function routeRest(req:Request,url:URL,db:any,userId:string){
  try{const result=await callTool(name,args,db,userId);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
  catch(e){return reply(400,{error:"operation_failed",detail:e instanceof Error?e.message:"unknown_error"},req.headers.get("origin"));}
 }
-Deno.serve(async(req:Request)=>{
+Deno.serve(async(req:Request):Promise<Response>=>{
  const origin=req.headers.get("origin");
  if(req.method==="OPTIONS")return origin&&!ALLOWED_ORIGINS.has(origin)?new Response(null,{status:403}):reply(204,null,origin);
  if(origin&&!ALLOWED_ORIGINS.has(origin))return reply(403,{error:"origin_not_allowed"},origin);
