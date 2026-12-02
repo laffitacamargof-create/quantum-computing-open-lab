@@ -10,7 +10,7 @@ import os
 import threading
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 class RuntimeAuthError(Exception):
@@ -55,6 +55,31 @@ def verify_supabase_user(access_token: str, timeout: float = 5.0) -> dict:
         raise RuntimeAuthError("invalid_identity_response", 503)
     if payload.get("is_anonymous") is not False:
         raise RuntimeAuthError("signed_in_user_required", 401)
+
+    profile_url = (
+        base + "/rest/v1/nexus_user_profiles?user_id=eq."
+        + quote(payload["id"], safe="") + "&select=account_status"
+    )
+    profile_request = Request(
+        profile_url,
+        headers={
+            "Authorization": "Bearer " + access_token.strip(),
+            "apikey": api_key,
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urlopen(profile_request, timeout=timeout) as response:
+            profiles = json.loads(response.read(65536).decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            raise RuntimeAuthError("secure_user_profile_required", 403) from exc
+        raise RuntimeAuthError("identity_provider_unavailable", 503) from exc
+    except (URLError, TimeoutError, OSError, ValueError, UnicodeDecodeError) as exc:
+        raise RuntimeAuthError("identity_provider_unavailable", 503) from exc
+    if not isinstance(profiles, list) or not profiles or profiles[0].get("account_status") != "active":
+        raise RuntimeAuthError("active_user_profile_required", 403)
     return payload
 
 def allow_execution(user_id: str, now: float | None = None) -> bool:
