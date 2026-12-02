@@ -53,8 +53,28 @@ const toolDefs = [
  {name:"quolab.app.get_draft",description:"Read a private app draft owned by the authenticated user.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.app.update_draft",description:"Update an owned private app draft. Does not publish or execute it.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},name:{type:"string",maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},nexus_slot:{type:"string",enum:["cpu","qpu","storage"]},nexus_connector_id:{type:"string",maxLength:160},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.app.get_open_url",description:"Get the direct Quantum App Studio URL for an owned private draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}},
- {name:"quolab.app.test_draft",description:"Execute the Python source of an owned private App Studio draft in the isolated runtime. Does not publish or modify the draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},request_id:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}}
+ {name:"quolab.app.test_draft",description:"Execute the Python source of an owned private App Studio draft in the isolated runtime. Does not publish or modify the draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},request_id:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
+ {name:"quolab.oauth.clients.list",description:"List external OAuth clients authorized for this QuOLab account and their active capability grants. First-party session only.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+ {name:"quolab.oauth.clients.set_permissions",description:"Change an external OAuth client's QuOLab capabilities. This operation is available only from the first-party QuOLab session, never from an external OAuth client token.",inputSchema:{type:"object",properties:{client_id:{type:"string",minLength:1,maxLength:128},client_name:{type:"string",maxLength:160},redirect_uri:{type:"string",maxLength:500},permissions:{type:"array",items:{type:"string",enum:["read","write","execute","connectors","share","operator"]},minItems:1,maxItems:6}},required:["client_id","permissions"],additionalProperties:false}},
+ {name:"quolab.oauth.clients.revoke",description:"Revoke all QuOLab MCP capabilities for an external OAuth client. First-party session only.",inputSchema:{type:"object",properties:{client_id:{type:"string",minLength:1,maxLength:128}},required:["client_id"],additionalProperties:false}}
 ];
+const FULL_CLIENT_PERMISSIONS = new Set(["read","write","execute","connectors","share","operator","oauth_admin"]);
+function permissionForTool(name:string):string{
+ if(name.startsWith("quolab.oauth.clients."))return "oauth_admin";
+ if(name.startsWith("quolab.operator."))return "operator";
+ if(name.startsWith("quolab.connectors.")||name==="quolab.resources.status")return "connectors";
+ if(name.startsWith("quolab.workspace.share."))return "share";
+ if(name==="quolab.runtime.execute_python"||name.endsWith(".run")||name.endsWith(".execute_cell")||name.endsWith(".test_draft"))return "execute";
+ if(name.startsWith("quolab.quantum."))return name.endsWith(".get")?"read":name.endsWith(".create")||name.endsWith(".update")?"write":"execute";
+ if(name.startsWith("quolab.puzzle."))return name.includes("run_")?"execute":"read";
+ if(name.startsWith("quolab.app."))return name.includes("test_draft")?"execute":name.includes("get_")?"read":"write";
+ if(name==="quolab.workspace.create"||name==="quolab.workspace.artifact.create"||name==="quolab.workspace.artifact.update")return "write";
+ return "read";
+}
+function canUseTool(name:string,permissions:Set<string>,clientId:string|null):boolean{
+ if(name.startsWith("quolab.oauth.clients."))return clientId===null;
+ return permissions.has(permissionForTool(name));
+}
 function env(k:string){return Deno.env.get(k)?.trim()||"";}
 function trimTrailingSlashes(value:string){let result=value;while(result.endsWith("/"))result=result.slice(0,-1);return result;}
 function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
