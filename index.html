@@ -2420,6 +2420,9 @@ class QuOLabNexusConfigSyncReader {
   }
 
   function doLogout() {
+    const secureSession = (() => { try { return JSON.parse(sessionStorage.getItem(SERVER_AUTH_STORAGE_KEY) || 'null'); } catch (_) { return null; } })();
+    if (secureSession && secureSession.access_token) fetch(AI_SUPABASE_URL + '/auth/v1/logout', { method:'POST', headers:{ apikey:AI_SUPABASE_ANON_KEY, Authorization:'Bearer '+secureSession.access_token }, keepalive:true }).catch(() => {});
+    sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY);
     const founderSession = sessionStorage.getItem('qnexus_founder_session');
     if (founderSession && window.configSync) {
       fetch(window.configSync.SUPABASE_URL + '/functions/v1/quolab-nexus-admin', {
