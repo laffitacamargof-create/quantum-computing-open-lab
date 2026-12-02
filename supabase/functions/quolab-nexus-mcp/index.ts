@@ -39,7 +39,7 @@ const toolDefs = [
  {name:"quolab.app.get_open_url",description:"Get the direct Quantum App Studio URL for an owned private draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}}
 ];
 function env(k:string){return Deno.env.get(k)?.trim()||"";}
-function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password)return "";return u.origin+u.pathname;}catch(_){return "";}}
+function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
 
 function reply(status:number,body:unknown,origin:string|null,extra:Record<string,string>={}) {
  const allowed=origin&&ALLOWED_ORIGINS.has(origin)?origin:"https://laffitacamargof-create.github.io";
@@ -119,7 +119,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.operator.execute"){
   const goal=str(a.goal,"goal",12000,true)!;const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
   if(!allowed.length||allowed.length>24||allowed.some((x:unknown)=>typeof x!=="string"||!toolDefs.some(t=>t.name===x)||x==="quolab.operator.execute"))throw new Error("invalid_allowed_tools");
-  const endpoint=env("QUOLAB_OPERATOR_URL").replace(/\\/+$/,"");const apiKey=env("QUOLAB_OPERATOR_API_KEY");
+  const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\\/+$/,"");const apiKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!apiKey||!safeEndpoint(endpoint))return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
   const context=obj(a.context);const serializedContext=JSON.stringify(context,(key,value)=>/secret|token|password|api.?key|credential/i.test(key)?"[REDACTED]":value);const safeContext=serializedContext.length>24000?{truncated:true,serialized_preview:serializedContext.slice(0,23000)}:JSON.parse(serializedContext);
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
