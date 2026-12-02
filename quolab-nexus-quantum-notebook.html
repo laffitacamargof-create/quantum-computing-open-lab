@@ -2846,5 +2846,13 @@ function tgNbRender(g,left,ROW){
 }
 function tgNbOpen(){ if(!TGNUI){notify('Theoretical gates are not available');return;} TGNUI.init({notify:m=>notify(m,3500),useGate:g=>{ const lbl=g.label; const ar=TGN.arityOf(lbl,TGN.catalog()); const sample='qc.'+lbl+'('+Array(ar.np).fill('0').concat(Array.from({length:ar.nq},(_,i)=>String(i))).join(', ')+')'; try{navigator.clipboard.writeText(sample);}catch(e){} notify('Copied '+sample+' — paste it in a circuit cell (parameters first, then qubits)',5000); }}); TGNUI.openInventory(); }
 </script>
+
+<script>
+window.addEventListener('message',function(event){
+  if(event.origin!==location.origin||!event.data||event.data.type!=='OPENQ_CIRCUIT_RESEARCH_RETURN')return;
+  window.__QUOLAB_LAST_CIRCUIT_RESEARCH=event.data.result||null;
+  if(typeof window.notify==='function')window.notify('Circuit research snapshot returned and saved in this browser session.');
+});
+</script>
 </body>
 </html>
