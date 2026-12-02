@@ -52,7 +52,7 @@ assert.match(workspaceSql,/nexus_approve_agent_share/);
 assert.match(workspaceSql,/enable row level security/i);
 assert.match(workspaceSql,/revoke insert on public\.nexus_agent_artifact_shares/);
 assert.match(workspaceSql,/nexus_approve_agent_share/);
-assert.match(connectorSql,/revoke update on public\.nexus_connector_assignment_proposals/);
+assert.match(proposalSql,/revoke update on public\.nexus_connector_assignment_proposals/);
 assert.match(links,/private\.quantum_app_draft_link_tokens/);
 assert.match(links,/revoke all on table/i);
 assert.match(links,/service_role/i);
