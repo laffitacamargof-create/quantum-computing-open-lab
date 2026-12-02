@@ -200,7 +200,7 @@ No existing user account or connector secret was converted. Secure per-user conn
 - Artifact-backed server-side Open Lab/Notebook operations, App Studio Python draft tests and Puzzle published-Python execution are implemented in the feature branch. They depend on the OCI runtime host, which is not yet provisioned. Full HTML app preview, Puzzle review/submission, secure external API execution broker and live QPU dispatch remain pending. Browser adapters are not substitutes for remote services.
 
 ### Phase C — identity and persistence
-- Twelve additive database migrations applied and verified in QCOL2.
+- Thirteen additive database migrations applied and verified in QCOL2.
 - RLS and share-decision ownership/recipient checks implemented.
 - Supabase user identity is verified in MCP and remote Python runtime.
 - Secure per-user connector-secret storage and the AI models health test are implemented. Broader provider-specific health/execution adapters remain pending.
