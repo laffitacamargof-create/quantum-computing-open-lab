@@ -50,3 +50,8 @@ node tests/circuit-researcher.integration.test.cjs
 ```
 
 The core suite checks state vectors, Bell/GHZ entanglement, gate ordering, multi-qubit gates, rotations, layer scheduling, operator/state agreement and invalid inputs. The integration suite checks shell routing, iframe origin/source validation, both editor entry points, theoretical-gate expansion, build handshake and inline-script syntax.
+
+
+## Return & Save
+
+The researcher toolbar includes **Return & Save**. It pauses playback, captures the analyzed circuit, current step, total steps, playback speed and save timestamp, then returns to the exact calling tool. Notebook sessions are attached to the originating circuit cell and saved with the notebook; Open Lab sessions are stored in local session history. The shell also keeps a capped local history of the last 50 sessions. The return bridge accepts messages only from the registered researcher iframe and sends the result only to the originating editor iframe.
