@@ -11,7 +11,6 @@ from fastapi.responses import JSONResponse
 import uvicorn
 
 from quolab_execution_sandbox import execute_isolated, is_safe, sandbox_runtime_status
-from quolab_universal_api import router as universal_api_router
 
 LIBS = {}
 try:
@@ -52,8 +51,7 @@ def health_response():
         }
     }
 
-app = FastAPI(title="QuOLab Nexus Universal Quantum API", version="3.0.0")
-app.include_router(universal_api_router)
+app = FastAPI(title="QuOLab Nexus Motor", version="2.1.0")
 ALLOWED_ORIGINS = [
     origin.strip() for origin in os.environ.get(
         "QUOLAB_ALLOWED_ORIGINS",
@@ -66,7 +64,7 @@ app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
 
 @app.middleware("http")
 async def limit_request_size(request: Request, call_next):
-    if request.url.path in {"/run", "/run/predict", "/v1/execute", "/mcp"}:
+    if request.url.path in {"/run", "/run/predict"}:
         raw_length = request.headers.get("content-length")
         if raw_length:
             try:
