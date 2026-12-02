@@ -3505,7 +3505,20 @@ function returnToNotebook(){
             q2:  g.q2,
             q3:  g.q3,
             uid: g.uid,
-            qs:  g.qs, block: g.block || null, tg: g.tg || null,
+            qs:  g.qs,
+            // Preserve gate semantics across the Notebook ↔ Open Lab round trip.
+            // Omitting params/p here turns RX/RY/RZ/P/U into parameterless invalid gates.
+            params: g.params ?? g.p ?? g.theta ?? g.angle,
+            p: g.p,
+            theta: g.theta,
+            angle: g.angle,
+            matrix: g.matrix || g.unitary || g.operator || null,
+            unitary: g.unitary || null,
+            t: g.t || g.targets || null,
+            c: g.c || g.controls || null,
+            parameterResolved: g.parameterResolved,
+            parameterExpression: g.parameterExpression,
+            block: g.block || null, tg: g.tg || null,
             def: {
                 bg:   g.def?.bg   || '#1a4a8a',
                 sym:  g.def?.sym  || g.id || '?',
