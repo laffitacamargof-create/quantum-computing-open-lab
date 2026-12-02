@@ -17,6 +17,7 @@ const secureIdentitySql = read("supabase/migrations/20261202055818_nexus_secure_
 const activeGuardSql = read("supabase/migrations/20261202060121_nexus_active_user_access_guard.sql");
 const vaultPrivateSql = read("supabase/migrations/20261202061005_nexus_vault_private_rpc_wrappers.sql");
 const sharePrivateSql = read("supabase/migrations/20261202061039_nexus_share_private_rpc_wrappers.sql");
+const fkIndexSql = read("supabase/migrations/20261202061309_nexus_foreign_key_indexes.sql");
 const oauthConsent = read("oauth/consent.html");
 const config = read("quolab-nexus-supabase-config.js");
 const requirements = read("requirements.txt");
@@ -87,6 +88,9 @@ assert.ok(vaultPrivateSql.includes("connector_private.nexus_store_connector_secr
 assert.match(vaultPrivateSql, /security invoker/);
 assert.ok(sharePrivateSql.includes("connector_private.nexus_approve_agent_share"));
 assert.match(sharePrivateSql, /security invoker/);
+assert.match(fkIndexSql, /nexus_agent_artifact_shares_grantee_user_id_idx/);
+assert.match(fkIndexSql, /nexus_connector_assignment_proposals_connector_id_idx/);
+
 assert.match(secureIdentitySql, /username_ci/);
 assert.match(oauthConsent, /quolab_nexus_server_auth_v1/);
 assert.ok(oauthConsent.includes("quolab-nexus-connectors.html?server-auth=1"));
