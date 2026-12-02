@@ -441,8 +441,8 @@ function parseFrameworkCode(source) {
   const canonical = name => ({CNOT:'CX',TOFFOLI:'CCX',CCNOT:'CCX',PAULIX:'X',PAULIY:'Y',PAULIZ:'Z',HADAMARD:'H',IDENTITY:'I',PHASESHIFT:'P',ADJOINTS:'SDG'}[name.toUpperCase()]||name.toUpperCase());
   const qiskitMap={h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
   const pennMap={Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
-  const cirqMap={H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ',ISWAP:'SWAP'};
-  const braketMap={h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',vi:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
+  const cirqMap={H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
+  const braketMap={h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
   for(const line of lines){const cm=line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(cm&&(/^(?:[-+]?(?:\d|\.\d))/.test(cm[2])||/^(?:(?:math|np|numpy)\.)?pi\b/i.test(cm[2]))){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
   for(const line of lines){
     let m;
@@ -752,7 +752,7 @@ window.addEventListener('message', e => {
   try { load(e.data.circuit, { source: e.data.source || 'host', returnTo: e.data.returnTo || null, cellId: e.data.cellId || null }); if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: true }, e.origin); }
   catch (err) { if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: false, error: String(err.message) }, e.origin); }
 });
-window.QuOLabCircuitResearcher = { version: '1.1.0', load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
+window.QuOLabCircuitResearcher = { version: '1.2.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
   const m = /[#&]circuit=([^&]+)/.exec(location.hash);
