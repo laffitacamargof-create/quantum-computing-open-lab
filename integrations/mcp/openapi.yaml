@@ -1,0 +1,175 @@
+openapi: 3.1.0
+info:
+  title: QuOLab Nexus Ecosystem API
+  version: 0.1.0
+  description: >
+    Authenticated REST facade over the same domain operations exposed by QuOLab Nexus MCP.
+    The initial implementation is additive and does not expose app publication or destructive
+    connector administration.
+servers:
+  - url: https://rtkcfbnoqbivylejhspv.supabase.co/functions/v1/quolab-nexus-mcp/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /ecosystem:
+    get:
+      operationId: describeEcosystem
+      summary: Describe QuOLab modules and the two-model operating contract
+      responses:
+        '200': { description: Ecosystem catalog }
+  /resources:
+    get:
+      operationId: listResources
+      summary: List module capabilities
+      responses:
+        '200': { description: Module catalog }
+  /resources/status:
+    get:
+      operationId: getResourceStatus
+      summary: Summarize configured connector resources; does not imply live health
+      responses:
+        '200': { description: Resource configuration summary }
+  /connectors:
+    get:
+      operationId: listConnectors
+      summary: List the authenticated user's connectors without secrets
+      parameters:
+        - in: query
+          name: service_kind
+          schema: { type: string, enum: [ai, cpu, qpu, storage, external] }
+      responses:
+        '200': { description: Connector metadata }
+  /connectors/assignment-proposals:
+    get:
+      operationId: listConnectorAssignmentProposals
+      summary: List staged connector assignment proposals
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [proposed, approved, rejected, cancelled] }
+      responses:
+        '200': { description: Proposal list }
+    post:
+      operationId: proposeConnectorAssignment
+      summary: Stage a connector assignment proposal; does not change active routing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [connector_id, module_id, resource_kind]
+              properties:
+                connector_id: { type: string, format: uuid }
+                module_id: { type: string }
+                resource_kind: { type: string, enum: [ai, cpu, qpu, storage, external] }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Staged proposal; user approval required }
+  /puzzle/apps:
+    get:
+      operationId: listPublishedApps
+      summary: Search published Quantum Puzzle applications
+      parameters:
+        - in: query
+          name: query
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '200': { description: Published app metadata }
+  /puzzle/apps/{app_id}:
+    get:
+      operationId: getPublishedApp
+      summary: Read a published app and its source
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Published app source }
+  /projects/resources:
+    get:
+      operationId: searchProjectResources
+      summary: Search public Projects resources
+      parameters:
+        - in: query
+          name: query
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: kind
+          schema: { type: string, enum: [nb, pdf, video] }
+      responses:
+        '200': { description: Matching resources }
+  /apps/drafts:
+    post:
+      operationId: createPrivateAppDraft
+      summary: Create an unpublished private Quantum App Studio draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 160 }
+                description: { type: string, maxLength: 4000 }
+                python_code: { type: string, maxLength: 500000 }
+                html_code: { type: string, maxLength: 500000 }
+                server_url: { type: string, maxLength: 2000 }
+                nexus_slot: { type: string, enum: [cpu, qpu, storage] }
+                nexus_connector_id: { type: string, maxLength: 160 }
+                manifest: { type: object }
+      responses:
+        '200': { description: Private draft and expiring editor link }
+  /apps/drafts/{app_id}:
+    get:
+      operationId: getPrivateAppDraft
+      summary: Read an owned private draft
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Private draft }
+    patch:
+      operationId: updatePrivateAppDraft
+      summary: Update an owned private draft; never publishes
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Updated draft }
+  /apps/drafts/{app_id}/open-url:
+    post:
+      operationId: getPrivateAppDraftEditorLink
+      summary: Create a short-lived, draft-scoped Studio capability link
+      parameters:
+        - in: path
+          name: app_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Expiring editor URL; application remains private }
+  /activity:
+    get:
+      operationId: listAgentActivity
+      summary: Read the authenticated user's recent agent activity
+      responses:
+        '200': { description: Agent activity records }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Supabase JWT
