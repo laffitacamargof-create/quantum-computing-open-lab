@@ -72,5 +72,5 @@ assert.match(studio,/nexusAccess/);
 assert.match(openapi,/openapi: 3\.1\.0/);
 assert.match(openapi,/createPrivateAppDraft/);
 assert.match(openapi,/createWorkspaceArtifact/);
-assert.match(openapi,/share-proposals\\/\\{proposal_id\\}\\/decision/);
+assert.match(openapi,/share-proposals\/\{proposal_id\}\/decision/);
 console.log("QuOLab MCP, REST, private draft, scoped-link, workspace sharing and RLS invariants passed.");
