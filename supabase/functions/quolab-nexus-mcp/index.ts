@@ -150,7 +150,9 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
   const id=str(cell.id,"cell_id",80,true)!;const kind=str(cell.kind,"cell_kind",16,true)!;const source=str(cell.source,"cell_source",20000,true)!;
   if(kind!=="code"&&kind!=="markdown")throw new Error("invalid_notebook_cell_kind");
   if(ids.has(id))throw new Error("duplicate_notebook_cell_id");ids.add(id);
-  const normalized:any={id,kind:kind as "code"|"markdown",source};\n  if(preserveResults){if(typeof cell.output==="string")normalized.output=cell.output.slice(0,16000);if(cell.execution_status==="completed"||cell.execution_status==="failed")normalized.execution_status=cell.execution_status;if(typeof cell.executed_at==="string")normalized.executed_at=cell.executed_at;}\n  return normalized;
+  const normalized:any={id,kind:kind as "code"|"markdown",source};
+  if(preserveResults){if(typeof cell.output==="string")normalized.output=cell.output.slice(0,16000);if(cell.execution_status==="completed"||cell.execution_status==="failed")normalized.execution_status=cell.execution_status;if(typeof cell.executed_at==="string")normalized.executed_at=cell.executed_at;}
+  return normalized;
  });
 }
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string=""):Promise<any>{
