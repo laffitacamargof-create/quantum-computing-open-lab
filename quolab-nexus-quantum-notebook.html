@@ -671,6 +671,24 @@ function visualCircuitCode(data){
 function syncCircuitCellFromCode(cell,source){
  const parsed=parseQiskitCircuitCode(source);cell.hiddenCode=String(source||'');cell.code='';cell.circuitData=parsed.circuitData;cell.visualWarnings=parsed.warnings;return parsed;
 }
+function expandResearchTheoretical(g){
+ const TGN=window.QuOLabTheoreticalGates;if(!TGN||!g.tg)throw new Error('Theoretical-gate engine is unavailable.');
+ const cat=TGN.catalog(),gt=cat&&cat.get(g.tg.id),ver=gt&&cat.version(gt,g.tg.v);
+ if(!ver||ver.status==='invalid')throw new Error('Theoretical gate '+g.tg.id+' has no valid selected version.');
+ const values=Array.isArray(g.tg.params)?g.tg.params:ver.params.map(p=>p.def);
+ const flat=TGN.flatten(ver,values.map(v=>({t:'num',v:Number(v)})),cat);
+ return flat.map(op=>{
+  const id=String(op.g).toUpperCase(),qs=op.q.map(i=>Number(g.qs[i])),out={g:id,c:[],t:[]};
+  if(id==='SWAP')out.t=qs;
+  else if(id==='CSWAP'){out.c=[qs[0]];out.t=qs.slice(1);}
+  else if(id==='CCX'||id==='CCZ'){out.c=qs.slice(0,-1);out.t=[qs[qs.length-1]];}
+  else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ','CU1'].includes(id)){out.c=[qs[0]];out.t=[qs[1]];}
+  else if(qs.length===1)out.t=qs;
+  else throw new Error('Unsupported theoretical primitive '+id+' ('+qs.length+' qubits).');
+  const p=(op.p||[]).map(ast=>TGN.evalAst(ast,{}));if(p.length)out.p=p;
+  return out;
+ });
+}
 function openCircuitResearch(cellId){
  const cell=cells.find(c=>c.id===cellId);if(!cell||cell.type!=='circuit')return;
  try{
@@ -678,8 +696,9 @@ function openCircuitResearch(cellId){
   if((cell.hiddenCode||'').trim()){const parsed=parseQiskitCircuitCode(cell.hiddenCode);if(parsed.circuitData.gates.length||!data)data=parsed.circuitData;warnings=parsed.warnings;}
   if(warnings.length)throw new Error('Unsupported source operations: '+warnings.join(' · '));
   if(!data||!Array.isArray(data.gates))throw new Error('This cell does not contain a readable visual circuit.');
-  const gates=data.gates.map(g=>{
-   if(g.tg||g.block)throw new Error('Composite and theoretical-gate blocks must be decomposed into supported primitive gates first.');
+  const gates=data.gates.flatMap(g=>{
+   if(g.tg)return expandResearchTheoretical(g);
+   if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
    const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
    if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
@@ -690,7 +709,7 @@ function openCircuitResearch(cellId){
    else out.t=[q];
    const p=g.params||g.p||g.theta||g.angle;if(p!==undefined)out.p=Array.isArray(p)?p:[p];
    if(['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
-   return out;
+   return [out];
   });
   const n=Number(data.qubits||data.n||1);
   postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',circuit:{n,init:Array(n).fill('0'),gates}});
