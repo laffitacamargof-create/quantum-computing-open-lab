@@ -32,6 +32,8 @@ assert.doesNotMatch(admin, /Access-Control-Allow-Origin["']\s*:\s*["']\*["']/);
 
 assert.match(ai, /supabase\.auth\.getUser\(token\)/);
 assert.match(ai, /user\.is_anonymous !== true/);
+assert.match(ai, /secure_user_profile_required/);
+assert.match(ai, /account_not_active/);
 assert.match(ai, /withinRateLimit\(user\.id\)/);
 assert.match(ai, /async function readLimitedText/);
 assert.match(ai, /payload_too_large/);
