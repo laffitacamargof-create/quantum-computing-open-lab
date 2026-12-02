@@ -2096,7 +2096,7 @@ document.addEventListener('keydown',e=>{
 });
 
 // ── NOTEBOOK MANAGEMENT ─────────────────────────────────────────
-function newNotebook(){if(!confirm('Create new notebook?'))return;cells=[];execCounter=0;curCellId=null;document.getElementById('nb-name-inp').value='New Notebook';addCellAt(-1,'markdown');notify('✅ New notebook');}
+function newNotebook(){if(!confirm('Create new notebook?'))return;window.__QNEXUS_CLOUD_NOTEBOOK_ID=null;cells=[];execCounter=0;curCellId=null;document.getElementById('nb-name-inp').value='New Notebook';addCellAt(-1,'markdown');notify('✅ New notebook');}
 function importNb(){document.getElementById('import-file').click();}
 function handleImport(e){
   const file=e.target.files[0];if(!file)return;
@@ -2106,6 +2106,7 @@ function handleImport(e){
       const nb=JSON.parse(ev.target.result);
       cells=[];execCounter=0;
       const name=nb.metadata?.name||file.name.replace('.ipynb','');
+      window.__QNEXUS_CLOUD_NOTEBOOK_ID=null;
       document.getElementById('nb-name-inp').value=name;
       (nb.cells||[]).forEach(c=>{
         const src=Array.isArray(c.source)?c.source.join(''):c.source||'';
@@ -2124,7 +2125,7 @@ function handleImport(e){
   reader.readAsText(file);e.target.value='';
 }
 function getSavedNbs(){if(!curUser)return[];const key='qcol_nbs_'+(curUser.username||'dev');return JSON.parse(localStorage.getItem(key)||'[]');}
-function loadNb(name){const nbs=getSavedNbs();const nb=nbs.find(n=>n.name===name);if(!nb)return;cells=nb.cells.map(c=>{const x={...c,mdEdit:false};if(x.type==='code'||x.type==='qiskit'){syncCircuitCellFromCode(x,x.code||'');x.type='circuit';x.code='';}x.circuitData=x.circuitData||{qubits:2,gates:[]};if(x.type==='circuit')x.editorOpen=true;return x;});document.getElementById('nb-name-inp').value=nb.name;renderCells();if(cells[0])focusCell(cells[0].id);setView('notebook');notify('📂 '+nb.name);}
+function loadNb(name){const nbs=getSavedNbs();const nb=nbs.find(n=>n.name===name);if(!nb)return;window.__QNEXUS_CLOUD_NOTEBOOK_ID=window.RepoSync?RepoSync.getLinked(name):null;cells=nb.cells.map(c=>{const x={...c,mdEdit:false};if(x.type==='code'||x.type==='qiskit'){syncCircuitCellFromCode(x,x.code||'');x.type='circuit';x.code='';}x.circuitData=x.circuitData||{qubits:2,gates:[]};if(x.type==='circuit')x.editorOpen=true;return x;});document.getElementById('nb-name-inp').value=nb.name;renderCells();if(cells[0])focusCell(cells[0].id);setView('notebook');notify('📂 '+nb.name);}
 function deleteNb(name){if(!confirm('Delete "'+name+'"?'))return;const key='qcol_nbs_'+(curUser?.username||'dev');localStorage.setItem(key,JSON.stringify(getSavedNbs().filter(n=>n.name!==name)));refreshNbs();notify('🗑 Deleted');}
 function refreshNbs(){
   const grid=document.getElementById('nb-grid');if(!grid)return;
