@@ -11,6 +11,25 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /operator/execute:
+    post:
+      operationId: delegateToSmallOperator
+      summary: Delegate bounded tool orchestration to the optional small operator
+      description: If the operator is unavailable, returns direct mode and the large model/client continues using the same tools itself.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal, allowed_tools]
+              properties:
+                goal: { type: string, maxLength: 12000 }
+                allowed_tools: { type: array, items: { type: string }, minItems: 1, maxItems: 24 }
+                context: { type: object }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Operator result or direct-mode fallback }
   /ecosystem:
     get:
       operationId: describeEcosystem
