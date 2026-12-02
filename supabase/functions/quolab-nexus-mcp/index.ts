@@ -732,7 +732,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const elevated=adminDb();
   const {data:existing,error:existingError}=await elevated.from("quantum_pending_apps").select("id,submitted_by,status").eq("id",id).maybeSingle();
   if(existingError)throw new Error("submission_lookup_failed");
-  if(existing&&existing.submitted_by&&existing.submitted_by!==userId)throw new Error("submission_id_conflict");
+  if(existing&&existing.submitted_by!==userId)throw new Error("submission_id_conflict");
   const manifest=obj(draft.manifest||{});
   const tags=Array.isArray(manifest.tags)?manifest.tags.map(x=>String(x).slice(0,40)).slice(0,20).join(", "):String(manifest.tags||"").slice(0,1000);
   const duration=Number(manifest.duration||8);
