@@ -87,6 +87,13 @@ check('Researcher imports parameterized Qiskit functions, arbitrary matrices and
   if(!matrix.gates[0].matrix||matrix.gates[0].matrix.length!==2)throw new Error('Qiskit arbitrary matrix import failed');
   const qft=parse('from qiskit import QuantumCircuit\\nfrom qiskit.circuit.library import QFT\\nqc = QuantumCircuit(2)\\nqc.append(QFT(2), range(2))');
   if(qft.gates[0].g!=='QFT'||qft.gates[0].t.length!==2)throw new Error('QFT import failed');
+  const matrixCases=[
+    ['Cirq','import cirq\\nq0=cirq.LineQubit(0)\\ncircuit=cirq.Circuit(cirq.MatrixGate([[0,1],[1,0]]).on(q0))'],
+    ['PennyLane','import pennylane as qml\\ndev=qml.device("default.qubit",wires=1)\\n@qml.qnode(dev)\\ndef circuit():\\n qml.QubitUnitary([[0,1],[1,0]],wires=[0])\\n return qml.state()'],
+    ['Amazon Braket','from braket.circuits import Circuit\\ncircuit=Circuit()\\ncircuit.unitary([[0,1],[1,0]],[0])']
+  ];
+  for(const [framework,code] of matrixCases){const imported=parse(code);if(imported.framework!==framework||!imported.gates[0].matrix)throw new Error(framework+' arbitrary matrix import failed');}
+
 });
 check('All inline scripts parse without syntax errors', () => {
   for (const [name, html] of Object.entries(files)) {
