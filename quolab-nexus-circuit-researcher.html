@@ -467,7 +467,7 @@ function parseFrameworkCode(source) {
   let n = 0, circuitVar = 'qc', qreg = 'q';
   const evalAngle = expr => {
     let x=String(expr).trim().replace(/Math\.PI|math\.pi|np\.pi|numpy\.pi|\bpi\b/gi,'PI').replace(/(?:np|numpy|math|Math)\.(hypot|arctan2|atan2|sin|cos|sqrt|exp|abs)/gi,'$1');
-    const tokens=x.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+\-]?\d+)?|[A-Za-z_]\w*|\*\*|[()+\-*/ ,]/gi)||[];
+    const tokens=x.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+\-]?\d+)?|[A-Za-z_]\w*|\*\*|[()+\-*/,]/gi)||[];
     if(tokens.join('').replace(/\s/g,'')!==x.replace(/\s/g,''))throw new Error('Invalid angle expression: '+expr);
     let i=0;const funcs={hypot:(...v)=>Math.hypot(...v),arctan2:(y,x)=>Math.atan2(y,x),atan2:(y,x)=>Math.atan2(y,x),sin:v=>Math.sin(v),cos:v=>Math.cos(v),sqrt:v=>Math.sqrt(v),exp:v=>Math.exp(v),abs:v=>Math.abs(v)};
     function atom(){const t=tokens[i++];if(t==='+')return atom();if(t==='-')return -atom();if(t==='('){const v=sum();if(tokens[i++]!==')')throw Error('Unclosed expression');return v;}
