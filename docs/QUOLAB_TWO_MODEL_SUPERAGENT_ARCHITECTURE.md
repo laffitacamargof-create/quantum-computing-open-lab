@@ -214,3 +214,8 @@ No existing user account or connector secret was converted. Secure per-user conn
 ### Release rule
 
 A GitHub branch or pull request is a published source-code proposal, not a production deployment. Do not merge or describe the integration as production-ready until the relevant phases and end-to-end tests pass.
+
+
+## External OAuth client permissions
+
+External MCP clients are authorized per OAuth `client_id`, not by trusting a generic bearer token. The consent page stores the user's selected QuOLab capabilities in `nexus_oauth_client_permissions`; the Edge Function verifies the client context, filters tool discovery, and checks each tool call and nested operator action. The six capabilities are read, write, execute, connectors, share, and operator. First-party sessions retain full access and can list, update, or revoke external-client grants; external clients cannot alter their own grants.
