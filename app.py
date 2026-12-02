@@ -45,11 +45,20 @@ def execute_code(code: str):
 
 def health_response():
     runtime = sandbox_runtime_status()
+    identity_ready = bool(
+        os.environ.get("SUPABASE_URL", "").strip()
+        and (os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY", "")).strip()
+    )
     return {
-        "status": "ok" if runtime["ready"] else "degraded",
+        "status": "ok" if runtime["ready"] and identity_ready else "degraded",
         "engine": "QuOLab Nexus",
         "libs": list(LIBS.keys()),
         "versions": LIBS,
+        "identity": {
+            "provider": "supabase-auth",
+            "configured": identity_ready,
+            "requires_signed_in_active_user": True
+        },
         "sandbox": {
             **runtime,
             "policy": "fail-closed; no unsandboxed fallback",
@@ -198,7 +207,7 @@ async def root():
 @app.get("/health")
 async def health_get():
     status = health_response()
-    return JSONResponse(status, status_code=200 if status["sandbox"]["ready"] else 503)
+    return JSONResponse(status, status_code=200 if status["status"] == "ok" else 503)
 
 @app.post("/health")
 async def health_post():
