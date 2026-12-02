@@ -209,8 +209,10 @@ function normalizeGate(raw, n, warnings) {
   if (!def) throw new Error('Unsupported gate: ' + (nameRaw || '(empty)'));
   if (def.skip) { if (def.warn && warnings) warnings.push(nameRaw + ' ignored: the researcher shows ideal unitary evolution.'); return null; }
   let c = toArr(raw.c ?? raw.controls ?? raw.control).map(Number);
-  let t = toArr(raw.t ?? raw.targets ?? raw.target ?? raw.q ?? raw.qubits ?? raw.wires).map(Number);
+  let t = toArr(raw.t ?? raw.targets ?? raw.target).map(Number);
+  const qs = toArr(raw.q ?? raw.qubits ?? raw.qubit ?? raw.wires).map(Number);
   if (def.b === 'MATRIX') {
+    if (!t.length && qs.length) t = qs;
     if (!t.length) throw new Error(nameRaw + ' needs an ordered target-qubit list.');
     const matrix = suppliedMatrix ? validateUnitary(suppliedMatrix, t.length) : fourierMatrix(t.length);
     const all = c.concat(t);
@@ -218,7 +220,6 @@ function normalizeGate(raw, n, warnings) {
     if (new Set(all).size !== all.length) throw new Error(nameRaw + ': a qubit is used twice');
     return { name: nameRaw, base: 'MATRIX', c, t, params: [], matrix, layer: raw.layer };
   }
-  const qs = toArr(raw.q ?? raw.qubits ?? raw.qubit ?? raw.wires).map(Number);
   if (!t.length && qs.length) { if (!c.length) { c = qs.slice(0, def.k); t = qs.slice(def.k); } else t = qs; }
   const need = def.b === 'SWAP' ? 2 : 1;
   if (t.length !== need) throw new Error(nameRaw + ' needs ' + need + ' target qubit(s)');
