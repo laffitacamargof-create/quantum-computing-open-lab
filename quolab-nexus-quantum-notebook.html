@@ -635,8 +635,9 @@ function parseQiskitCircuitCode(source){
   if((m=line.match(/\bqc\.(ccx|cswap)\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add(m[1].toLowerCase()==='cswap'?'CSWAP':'CCX',+m[2],+m[3],+m[4]);continue;}
   if((m=line.match(/\bqc\.measure\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add('M',+m[1]);continue;}
   if((m=line.match(/\bqc\.measure\s*\(\s*\[([^\]]+)\]\s*,\s*\[([^\]]+)\]\s*\)/i))){[...m[1].matchAll(/\d+/g)].forEach(x=>add('M',+x[0]));continue;}
+  if((m=line.match(/\bqc\.measure\s*\(\s*range\(\s*(\d+)\s*\)\s*,\s*range\(\s*\d+\s*\)\s*\)/i))){for(let q=0;q<Number(m[1]);q++)add('M',q);continue;}
   if(/\bqc\.(?:barrier|measure_all)\s*\(/.test(line)){if(/measure_all/.test(line))for(let q=0;q<qubits;q++)add('M',q);continue;}
-  if(/\bqc\.(?:reset|initialize|unitary|append|compose|toffoli|mcp|mcx)\s*\(/.test(line))warnings.push(line.trim().slice(0,100));
+  if(/^\s*qc\.[A-Za-z_]\w*\s*\(/.test(line))warnings.push('Unsupported operation: '+line.trim().slice(0,100));
  }
  return {circuitData:{qubits:Math.max(1,Math.min(20,qubits)),gates},warnings};
 }
@@ -674,7 +675,7 @@ function openCircuitResearch(cellId){
  const cell=cells.find(c=>c.id===cellId);if(!cell||cell.type!=='circuit')return;
  try{
   let data=cell.circuitData,warnings=cell.visualWarnings||[];
-  if((!data||!Array.isArray(data.gates))&&(cell.hiddenCode||'').trim()){const parsed=parseQiskitCircuitCode(cell.hiddenCode);data=parsed.circuitData;warnings=parsed.warnings;}
+  if((cell.hiddenCode||'').trim()){const parsed=parseQiskitCircuitCode(cell.hiddenCode);if(parsed.circuitData.gates.length||!data)data=parsed.circuitData;warnings=parsed.warnings;}
   if(warnings.length)throw new Error('Unsupported source operations: '+warnings.join(' · '));
   if(!data||!Array.isArray(data.gates))throw new Error('This cell does not contain a readable visual circuit.');
   const gates=data.gates.map(g=>{
