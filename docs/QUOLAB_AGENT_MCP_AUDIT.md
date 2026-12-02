@@ -34,6 +34,14 @@
 
 **Boundary:** remote circuit/notebook operations persist workspace artifacts. They do not mirror or control an already-open browser tab. The OCI runtime host is not provisioned, so runtime-dependent calls cannot execute yet.
 
+## External-agent and browser-session boundary
+
+- External MCP clients can use the server-side REST/MCP tools for saved circuits, notebooks, private drafts, tested-draft submission, public Puzzle execution, connector proposals and operator plans.
+- Circuit Researcher MCP tools currently prepare validated deep links for normalized circuits or supported source code. They do **not** remotely drive an already-open Circuit Researcher iframe or stream its live simulation state back to the external MCP request.
+- Native QNexusAi can operate the Researcher through the same-origin browser domain adapter and acknowledged iframe protocol.
+- The legacy browser username/password profile is separate from the Supabase Server Vault identity used by MCP/OAuth. A secure per-user browser-session bridge (and consistent sign-in context) is still required before external agents can remotely operate arbitrary UI-only tools.
+- Do not bridge browser control by disabling RLS, exposing service-role keys to the page, or trusting a client-supplied user ID. The remaining design must bind the browser channel to the verified Supabase user and enforce per-tool permissions.
+
 ## Two-model operator architecture
 
 - A separate FastAPI service in `operator_service/app.py` is implemented. It accepts only bounded tool catalogs and redacted context, authenticates with a dedicated service key, validates every proposed step against supplied JSON schemas and returns a plan. It has no Supabase credentials and cannot execute tools.
