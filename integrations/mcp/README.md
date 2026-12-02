@@ -50,6 +50,7 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 - Fourteen additive migrations are recorded in the active QCOL2 migration history; the older baseline history was left untouched.
 - The deployed endpoint has not yet been proven with a real signed-in external client token. CI now includes an unauthenticated live smoke test and can run authenticated discovery/resource checks when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
 - The remote Open Lab/Notebook artifact operations are implemented but depend on the not-yet-deployed Python/Qiskit runtime. Real QPU jobs and provider-specific execution adapters beyond the current AI connector health checks remain pending. The hosted MCP server does not tunnel into a browser tab.
+- External MCP clients can prepare Circuit Researcher links but cannot yet drive an active browser iframe. A verified per-user browser-session bridge is still required for UI-only operations; the legacy browser profile and Server Vault identity remain separate.
 - The OAuth consent UI and protected-resource metadata handler are implemented; the MCP Edge Function advertises RFC 9728 metadata and a Bearer challenge. The hosted Supabase OAuth 2.1 server still needs to be enabled in the QCOL2 Dashboard, and client registration, PKCE exchange, refresh/revocation and target-client tests are not complete.
 
 ## JavaScript client SDK
