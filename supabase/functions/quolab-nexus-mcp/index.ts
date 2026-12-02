@@ -174,7 +174,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.app.update_draft"){
   const id=str(a.app_id,"app_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
   const patch:Record<string,unknown>={updated_by_agent:agent,updated_at:new Date().toISOString()};
-  for(const [k,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000]] as const){const v=str(a[k],k,max);if(v!==undefined)patch[k]=v;}
+  for(const [k,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000],["nexus_connector_id",160]] as const){const v=str(a[k],k,max);if(v!==undefined)patch[k]=v;}
   if(patch.server_url&&!/^https:\/\//i.test(String(patch.server_url)))throw new Error("server_url_must_be_https");
   if(a.manifest!==undefined)patch.manifest=obj(a.manifest);if(a.nexus_slot!==undefined){const slot=str(a.nexus_slot,"nexus_slot",20,true)!;if(!["cpu","qpu","storage"].includes(slot))throw new Error("invalid_nexus_slot");patch.nexus_slot=slot;}
   const {data,error:e}=await db.from("quantum_app_drafts").update(patch).eq("id",id).select("id,name,description,version,status,updated_at").maybeSingle();
