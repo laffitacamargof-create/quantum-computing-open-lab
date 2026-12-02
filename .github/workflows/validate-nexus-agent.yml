@@ -27,6 +27,9 @@ on:
       - "quolab_execution_sandbox.py"
       - "supabase/functions/quolab-nexus-admin/index.ts"
       - "supabase/functions/quolab-nexus-ai/index.ts"
+      - "supabase/functions/quolab-nexus-mcp/index.ts"
+      - "integrations/mcp/**"
+      - "tests/quolab-nexus-mcp.test.cjs"
       - "supabase/migrations/*.sql"
       - "requirements.txt"
       - "Dockerfile"
@@ -50,6 +53,8 @@ jobs:
         run: python -m unittest discover -s nexus-bridge/tests -p 'test_*.py' -v
       - name: Verify Nexus connectors integration checks
         run: node tests/quolab-nexus-connectors.test.cjs
+      - name: Verify QuOLab MCP operation and RLS contracts
+        run: node tests/quolab-nexus-mcp.test.cjs
       - name: Check Nexus connectors core syntax
         run: node --check quolab-nexus-connectors-core.js
       - name: Verify Python sandbox escape attempts are rejected
