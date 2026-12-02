@@ -115,7 +115,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
 <header>
   <div class="logo">NEXUS</div><div class="mod">CONNECTORS</div>
   <div class="sp"></div>
-  <button class="btn" id="bBridge">BRIDGE · OFFLINE</button><div class="tag">USER CONNECTOR REPOSITORY</div>
+  <button class="btn" id="bServerAuth">SERVER VAULT · SIGN IN</button><button class="btn" id="bBridge">BRIDGE · OFFLINE</button><div class="tag">USER CONNECTOR REPOSITORY</div>
   <div class="mem" id="memBadge">● 0 CONNECTIONS REMEMBERED</div>
 </header>
 <main>
@@ -142,6 +142,18 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
   </div>
 </main>
 
+<div class="ov" id="serverAuthOv">
+ <div class="win" role="dialog" aria-label="Secure server account">
+  <div class="wh"><h3>SECURE SERVER ACCOUNT</h3><div style="flex:1"></div><button class="x" id="bServerAuthClose">×</button></div>
+  <p class="note">This is a real Supabase Auth account, separate from the local QuOLab profile and anonymous AI session. It enables encrypted server-side connector storage and external-agent OAuth. Use an email address you can verify.</p>
+  <div class="pane show">
+   <div><label for="svEmail">EMAIL</label><input id="svEmail" type="email" autocomplete="username" placeholder="you@example.com"></div>
+   <div><label for="svPassword">PASSWORD</label><input id="svPassword" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters"></div>
+   <div class="wf"><button class="btn p" id="bServerSignIn" type="button">SIGN IN</button><button class="btn g" id="bServerSignUp" type="button">CREATE ACCOUNT</button><button class="btn" id="bServerSignOut" type="button" hidden>SIGN OUT</button></div>
+   <p class="vmsg" id="svStatus" aria-live="polite">Not connected to a secure server account.</p>
+  </div>
+ </div>
+</div>
 <div class="ov" id="ov">
  <div class="win" role="dialog" aria-label="Create connector">
   <div class="wh"><h3>NEW CONNECTOR</h3><div style="flex:1"></div><button class="x" id="bX">×</button></div>
@@ -275,6 +287,28 @@ else if(k==='ext'){const url=normalizeExternalBaseUrl($('ext-url').value),auth=$
  else{const a=NC.Analyze.python($('pyCode').value);if(!a.ok)throw Error(a.errors.join(' · '));if(!$('loc-name').value.trim())throw Error('Enter connector name');r=NC.Make.loc({id:editing&&editing.id,name:$('loc-name').value.trim(),version:$('loc-version').value.trim()||'0.1.0',description:$('loc-desc').value.trim(),ui:$('loc-ui').value,web:$('loc-web').value,py:$('pyCode').value,loc:editing&&editing.loc});}
 const previousAssignments=NC.Assignments.all();const previousRecord=k==='ext'&&editing?S.get(editing.id):null;if(k==='ext'&&editing)NC.Assignments.remove(r.id);if(k==='ai'&&r.usage!=='off')S.all().filter(x=>x.kind==='ai'&&x.id!==r.id&&x.usage!=='off').forEach(x=>S.patch(x.id,z=>{z.usage='off';}));S.upsert(r);if(k==='ext'&&editing){try{ts.forEach(tool=>NC.Assignments.bind(r.id,tool,({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext.category]));}catch(err){if(previousRecord){S.upsert(previousRecord);NC.Assignments.remove(r.id);Object.entries(previousAssignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>NC.Assignments.set(mod,kind,value)));}else S.remove(r.id);throw err;}}let serverSync=null;if(k==='ai'||k==='ext'){try{serverSync=await NC.ServerVault.sync(r,serverSecret);if(serverSync&&serverSync.ok)S.patch(r.id,x=>{x.serverSynced=true;});}catch(syncError){serverSync={ok:false,error:String(syncError&&syncError.message||syncError)};S.patch(r.id,x=>{x.serverSynced=false;});}}closeDialog();render();toast(serverSync&&serverSync.ok?'Connector saved locally and in the encrypted server Vault.':serverSync&&serverSync.error?'Saved locally only; server Vault sync failed: '+serverSync.error:'Connector saved in encrypted local Vault.');
 }
+function openServerAuth(){ $('serverAuthOv').classList.add('show'); refreshServerAuthStatus(); }
+async function refreshServerAuthStatus(){
+ const status=await NC.ServerVault.status();
+ $('bServerAuth').textContent=status.connected?'SERVER VAULT · CONNECTED':'SERVER VAULT · SIGN IN';
+ $('svStatus').textContent=status.connected?'Connected as '+(status.email||'QuOLab user')+' · non-anonymous Supabase session':status.error||'Not connected to a secure server account.';
+ $('bServerSignOut').hidden=!status.connected;
+ $('svPassword').value='';
+}
+async function serverAuthAction(register){
+ const email=$('svEmail').value.trim(),password=$('svPassword').value;
+ if(!email||!password)return fail(new Error('Enter email and password.'));
+ if(password.length<8)return fail(new Error('Use a password with at least 8 characters.'));
+ $('bServerSignIn').disabled=true;$('bServerSignUp').disabled=true;
+ try{
+  const result=register?await NC.ServerVault.signUp(email,password):await NC.ServerVault.signIn(email,password);
+  if(result.needsVerification){$('svStatus').textContent='Account created. Check your email to verify the address, then return here and sign in.';$('svPassword').value='';return;}
+  $('svStatus').textContent='Secure server account connected as '+(result.email||email)+'.';
+  $('svPassword').value='';await refreshServerAuthStatus();toast('Secure server account connected.');
+ }catch(error){$('svStatus').textContent=String(error&&error.message||error);fail(error);}
+ finally{$('bServerSignIn').disabled=false;$('bServerSignUp').disabled=false;}
+}
+async function serverAuthLogout(){try{await NC.ServerVault.signOut();await refreshServerAuthStatus();toast('Server account signed out.');}catch(error){fail(error);}}
 async function loadCommunity(){try{published=await NC.Community.listPublished();dbState='ok';}catch(e){published=[];dbState=e.code==='db-missing'?'missing':'offline';}renderCommunity();await pendingCount();}
 async function pendingCount(){const b=$('bPending');b.style.display=user&&['founder','admin'].includes(user.role)?'':'none';if(b.style.display==='none'||!founderKey()||dbState!=='ok')return;try{pending=await NC.Community.listPending(founderKey());b.textContent='PENDING APPROVAL ('+pending.length+')';}catch(_){pending=[];}}
 async function showPending(){if(!user||!['founder','admin'].includes(user.role)||!founderKey())throw Error('Founder authorization required');if((await NC.Bridge.status()).state!=='ok')throw Error('Pair the local Nexus Bridge to run the authoritative Python AST validator. Regex preview is not sufficient for approval.');$('pendingOv').classList.add('show');pending=await NC.Community.listPending(founderKey());const checked=await Promise.all(pending.map(async x=>({x,a:await NC.Bridge.post('/analyze',{code:x.py,mode:'community'})})));$('pendList').innerHTML=checked.map(({x,a})=>'<div class="card" data-pending="'+esc(x.id)+'"><div class="nm">'+esc(x.name)+'</div>'+perm(a.tools)+'<div class="vmsg '+(a.errors&&a.errors.length?'bad':'ok')+'">'+esc((a.errors||[]).join(' · ')||'Bridge Python AST validation passed')+'</div><div class="row"><button class="btn g" data-review="approve" '+(a.errors&&a.errors.length?'disabled':'')+'>APPROVE & PUBLISH</button><button class="btn" data-review="reject">REJECT</button></div></div>').join('')||'<div class="note">No pending connectors.</div>';}
@@ -344,7 +378,7 @@ function startCreate(kind){editing=null;resetForm();openDialog(kind);}
 $('bAddAI').onclick=()=>startCreate('ai');$('bAddExt').onclick=()=>startCreate('ext');$('bAddLoc').onclick=()=>startCreate('loc');$('bS').onclick=async()=>{const b=$('bS');if(b.disabled)return;const label=b.textContent;b.disabled=true;b.textContent='SAVING...';try{await save();}catch(e){fail(e);}finally{if($('ov').classList.contains('show')){b.textContent=label;updateSaveState();}}};$('ext-auth').addEventListener('change',syncExternalAuth);syncExternalAuth();$('bX').onclick=$('bC').onclick=closeDialog;
 $('ov').onclick=e=>{if(e.target===$('ov'))closeDialog();};document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>openDialog(t.dataset.t));
 document.querySelectorAll('.stab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.stab').forEach(x=>x.classList.toggle('on',x===t));document.querySelectorAll('.spane').forEach(x=>x.classList.toggle('show',x.id==='s-'+t.dataset.s));});
-$('pyCode').addEventListener('input',analyze);$('bBridge').onclick=openBridge;$('bPending').onclick=async()=>{try{await showPending();}catch(e){fail(e);}};
+$('pyCode').addEventListener('input',analyze);$('bServerAuth').onclick=openServerAuth;$('bServerAuthClose').onclick=()=>$('serverAuthOv').classList.remove('show');$('bServerSignIn').onclick=()=>serverAuthAction(false);$('bServerSignUp').onclick=()=>serverAuthAction(true);$('bServerSignOut').onclick=serverAuthLogout;$('bBridge').onclick=openBridge;$('bPending').onclick=async()=>{try{await showPending();}catch(e){fail(e);}};
 $('pendingX').onclick=()=>$('pendingOv').classList.remove('show');$('pendingOv').onclick=e=>{if(e.target===$('pendingOv'))$('pendingOv').classList.remove('show');};
 $('bridgeX').onclick=$('brClose').onclick=()=>$('bridgeOv').classList.remove('show');$('bridgeOv').onclick=e=>{if(e.target===$('bridgeOv'))$('bridgeOv').classList.remove('show');};$('brGo').onclick=async()=>{NC.Bridge.setCfg({url:$('brUrl').value.trim()||'http://127.0.0.1:8765',token:$('brTok').value.trim()});await refreshBridge();toast('Bridge state: '+bridge.state,bridge.state!=='ok');};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDialog();$('pendingOv').classList.remove('show');$('bridgeOv').classList.remove('show');}});
