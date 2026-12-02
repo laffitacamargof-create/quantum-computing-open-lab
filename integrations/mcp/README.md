@@ -40,7 +40,7 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 - Public Puzzle app/resource discovery operations.
 - Optional small-operator delegation with tool allowlisting, bounded sequential execution and direct-mode fallback.
 - OpenAPI contract, operator adapter contract, security/identity migration plan, tests and CI checks.
-- Eight additive migrations covering workspaces, artifacts, activity, connector proposals, scoped draft links, RLS hardening, Vault-backed connector secrets and secure Supabase user profiles have been applied to QCOL2 on 2026-12-02; the active migration history and resulting schema were queried after application.
+- Nine additive migrations covering workspaces, artifacts, activity, connector proposals, scoped draft links, RLS hardening, Vault-backed connector secrets and secure Supabase user profiles have been applied to QCOL2 on 2026-12-02; the active migration history and resulting schema were queried after application.
 
 ## Not production complete
 
@@ -90,6 +90,6 @@ Do not put a service-role key or provider API key in this client. The token must
 
 QCOL2 is the active Supabase project. Five additive migrations were applied on 2026-12-02: private app drafts and activity, connector assignment proposals, scoped draft-link tokens, shared workspaces/artifacts and share workflows, then anonymous-session RLS hardening and the shared-artifact correlation fix. Migration history, table existence, RLS state and RPC grants were queried after application. No existing user data or accounts were rewritten.
 
-The MCP Edge Function is ACTIVE on QCOL2 at version 9 with `verify_jwt=false` so public protected-resource metadata can be discovered. The function itself validates every protected request with `auth.getUser(token)` and rejects anonymous sessions; the draft-link route requires a hashed, expiring capability. CI checks unauthenticated REST/MCP rejection, OAuth metadata and Bearer challenges. Authenticated discovery/resource checks run when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
+The MCP Edge Function is ACTIVE on QCOL2 at version 10 with `verify_jwt=false` so public protected-resource metadata can be discovered. The function itself validates every protected request with `auth.getUser(token)` and rejects anonymous sessions; the draft-link route requires a hashed, expiring capability. CI checks unauthenticated REST/MCP rejection, OAuth metadata and Bearer challenges. Authenticated discovery/resource checks run when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
 
 The PR remains a draft and is not merged to `main`. The whole ecosystem is not production-complete until the runtime host is deployed, module-specific remote adapters and provider-specific dispatch are implemented, Supabase OAuth 2.1 is enabled and tested with target clients, the operator service is deployed if desired, and authenticated end-to-end tests pass.
