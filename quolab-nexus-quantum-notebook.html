@@ -630,12 +630,12 @@ function parseResearchAngle(value,env={}){
  try{const v=sum();return i===tokens.length&&Number.isFinite(v)?v:null;}catch(_){return null;}
 }
 function parseQiskitCircuitCode(source){
- const code=String(source||''),decl=code.match(/QuantumCircuit\s*\(\s*(\d+)/),circuitVar=(code.match(/^\s*([A-Za-z_]\w*)\s*=\s*QuantumCircuit\s*\(/m)||[])[1]||'qc',gates=[],warnings=[];
+ const code=String(source||''),decl=code.match(/QuantumCircuit\s*\(\s*(\d+)/),circuitVar=(code.match(/^\s*([A-Za-z_]\w*)\s*=\s*QuantumCircuit\s*\(/m)||[])[1]||'qc',normalizedCode=code.replace(new RegExp('\\\\b'+circuitVar+'\\\\.','g'),'qc.'),gates=[],warnings=[];
  let qubits=decl?Math.max(1,Math.min(20,Number(decl[1]))):1;
  const add=(id,q,q2,q3,params)=>{const def=NB_GATE_DEFS[id];if(!def)return;gates.push({id,q,q2,q3,params,uid:gates.length+1,def:{bg:def.bg,sym:def.sym,code:def.code}});qubits=Math.max(qubits,q+1,(q2??-1)+1,(q3??-1)+1);};
  const angleEnv={PI:Math.PI,pi:Math.PI};
- for(let pass=0;pass<4;pass++)for(const line of code.split(/\r?\n/)){const a=line.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.+?)\s*(?:#.*)?$/);if(!a)continue;const v=parseResearchAngle(a[2],angleEnv);if(v!==null)angleEnv[a[1]]=v;}
- for(const line of code.split(/\r?\n/)){let m;
+ for(let pass=0;pass<4;pass++)for(const line of normalizedCode.split(/\r?\n/)){const a=line.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.+?)\s*(?:#.*)?$/);if(!a)continue;const v=parseResearchAngle(a[2],angleEnv);if(v!==null)angleEnv[a[1]]=v;}
+ for(const line of normalizedCode.split(/\r?\n/)){let m;
   if((m=line.match(/\bqc\.([A-Za-z][A-Za-z0-9_]*)\s*\((.*)\)\s*(?:#.*)?$/))){const builtin=m[1].toUpperCase();if(!NB_GATE_DEFS[builtin]){const tgg=tgNbGate(m[1],m[2]);if(tgg){gates.push({...tgg,uid:gates.length+1});qubits=Math.max(qubits,...tgg.qs.map(x=>x+1));continue;}}}
   if((m=line.match(/\bqc\.(h|x|y|z|s|t|sx)\s*\(\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[2]);continue;}
   if((m=line.match(new RegExp('\\b'+circuitVar+'\\.(rx|ry|rz)\\s*\\(\\s*([^,]+),\\s*(?:[A-Za-z_]\\w*\\s*\\[\\s*(\\d+)\\s*\\]|(\\d+))\\s*\\)','i')))){const angle=parseResearchAngle(m[2],angleEnv),target=Number(m[3]??m[4]);add(m[1].toUpperCase(),target,undefined,undefined,[angle===null?0:angle]);if(angle===null){const gate=gates[gates.length-1];gate.parameterResolved=false;gate.parameterExpression=m[2].trim();warnings.push(m[1].toUpperCase()+' parameter "'+m[2].trim()+'" is symbolic/unresolved; imported with a temporary 0 rad placeholder. Resolve it before interpreting.');}continue;}
