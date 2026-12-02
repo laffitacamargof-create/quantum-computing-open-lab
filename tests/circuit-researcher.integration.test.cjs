@@ -42,7 +42,7 @@ check('All inline scripts parse without syntax errors', () => {
   for (const [name, html] of Object.entries(files)) {
     const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
     for (let i=0;i<scripts.length;i++) {
-      if (/\\btype=[\"']importmap[\"']/i.test(scripts[i][0])) continue;
+      if (/\btype=["']importmap["']/i.test(scripts[i][0])) continue;
       const source=scripts[i][1].trim();
       if (source) new vm.Script(source,{filename:name+' inline script '+(i+1)});
     }
