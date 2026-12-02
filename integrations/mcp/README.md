@@ -19,6 +19,16 @@ This branch is an additive architecture and implementation proposal. It does not
 - If the operator is absent, times out, fails or returns an invalid plan, the large model/client continues directly with the same tools. The selected large-model provider is not silently changed.
 - The same workspace and artifact IDs are designed for collaboration between native and external agents.
 
+## Native browser module adapter
+
+The native QNexusAi shell now loads `integrations/domain-adapters/browser-module-adapter.js` after its existing `QuOLabNexusAgent` connector. It exposes `window.QuOLabNexusDomainOperations` and reuses existing module behavior:
+
+- Notebook and Open Lab commands use their existing acknowledged `OPENQ_AI_*` message protocol.
+- Puzzle, nested App Studio, Projects, Nexus Connectors and Help use the existing guarded UI connector.
+- Calls are schema-limited, sequential, stop on the first failed step and return operation receipts.
+
+This is a browser-native adapter. It does not provide a remote MCP tunnel into an arbitrary user's open browser tab.
+
 ## Implemented in this branch
 
 - Stateless MCP/JSON-RPC endpoint with modern protocol discovery and legacy protocol compatibility.
