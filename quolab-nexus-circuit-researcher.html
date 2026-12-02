@@ -466,7 +466,7 @@ function parseFrameworkCode(source) {
         if(['RX','RY','RZ','P'].includes(g)){const q=framework==='Qiskit'?qid(args[1]):qid(args[0]),a=evalAngle(framework==='Qiskit'?args[0]:args[1]);add(g,[],[q],[a]);}
         else if(g==='U'){const q=qid(args[3]||args[0]);add('U',[],[q],args.slice(0,3).map(evalAngle));}
         else if(['CX','CY','CZ','CH','CP','CRX','CRY','CRZ','SWAP','CCX','CCZ','CSWAP'].includes(g)){
-          const qs=['CP','CRX','CRY','CRZ'].includes(g)?args.slice(0,2).map(qid):args.map(qid);const k=({CX:1,CY:1,CZ:1,CH:1,CP:1,CRX:1,CRY:1,CRZ:1,SWAP:0,CCX:2,CCZ:2,CSWAP:2})[g];const tar=g==='SWAP'?qs:qs.slice(k+0);if(['CP','CRX','CRY','CRZ'].includes(g)){add(g,[qs[0]],[qs[1]],[evalAngle(args[2])]);}else add(g,qs.slice(0,k),tar,g==='SWAP'?[]:[]);
+          const qs=['CP','CRX','CRY','CRZ'].includes(g)?args.slice(1,3).map(qid):args.map(qid);const k=({CX:1,CY:1,CZ:1,CH:1,CP:1,CRX:1,CRY:1,CRZ:1,SWAP:0,CCX:2,CCZ:2,CSWAP:2})[g];const tar=g==='SWAP'?qs:qs.slice(k+0);if(['CP','CRX','CRY','CRZ'].includes(g)){add(g,[qs[0]],[qs[1]],[evalAngle(args[0])]);}else add(g,qs.slice(0,k),tar,g==='SWAP'?[]:[]);
         } else add(g,[],[qid(args[0])]);
         continue;
       }
