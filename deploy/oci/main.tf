@@ -125,7 +125,7 @@ resource "oci_core_instance" "runtime" {
 
   metadata = {
     ssh_authorized_keys = var.ssh_public_key
-    user_data = base64encode(templatefile("${path.module}/cloud-init.sh.tftpl", {
+    user_data           = base64encode(templatefile("${path.module}/cloud-init.sh.tftpl", {
       repo_branch     = var.repo_branch
       runtime_env_b64 = base64encode(local.runtime_env)
     }))
