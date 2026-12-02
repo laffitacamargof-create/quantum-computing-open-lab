@@ -42,6 +42,23 @@ check('Notebook preserves numeric RX/RY/RZ parameters', () => {
   has(files.notebook, /function parseResearchAngle\(value\)/, 'Missing safe angle parser');
   has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),\+m\[3\],undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
 });
+check('Notebook receives Researcher snapshots and saves them on the originating cell', () => {
+  has(files.notebook, /d\.type === 'OPENQ_RESEARCH_RETURN'[\s\S]{0,900}cell\.researchSnapshot\s*=\s*JSON\.parse\(JSON\.stringify\(d\.snapshot\)\)/, 'Missing research-return receiver or cell snapshot persistence');
+  has(files.notebook, /cell\.researchSnapshot[\s\S]{0,180}saveCurrentNb\(false\)/, 'Research result is not saved with the notebook');
+});
+check('Notebook sends both original source and structured circuit fallback to Researcher', () => {
+  has(files.notebook, /const gates=data\.gates\.flatMap\(g=>/, 'Structured gates are discarded when source code is present');
+  has(files.notebook, /sourceCode:sourceCode\|\|null,circuit:\{n,init:Array\(n\)\.fill\('0'\),gates\}/, 'Research handoff lacks source and structured circuit');
+});
+check('Researcher falls back to structured gates when safe source parsing rejects a construct', () => {
+  has(files.researcher, /sourceError\s*=\s*String\(err[\s\S]{0,900}e\.data\.circuit\.gates\.length/, 'Missing structured circuit fallback');
+  has(files.researcher, /sourceFallback:\!\!sourceError/, 'Load acknowledgement does not report source fallback');
+});
+check('Return & Save is available only for a host-launched session and preserves the origin cell ID', () => {
+  has(files.researcher, /RESEARCH_SESSION\s*=\s*\{ source: opts\.source[\s\S]{0,250}opts\.cellId/, 'Research session origin is not retained');
+  has(files.researcher, /btn-return-save'\)\.style\.display\s*=\s*RESEARCH_SESSION\.returnTo\s*\?\s*''\s*:\s*'none'/, 'Return button visibility is not bound to caller context');
+  has(files.researcher, /type: 'QUOLAB_RESEARCH_RETURN_SAVE'[\s\S]{0,250}cellId: RESEARCH_SESSION\.cellId/, 'Return payload omits originating cell ID');
+});
 check('Both editors expand theoretical gates into primitive researcher operations', () => {
   has(files.notebook, /function expandResearchTheoretical\(g\)/, 'Notebook theoretical-gate adapter missing');
   has(files.openLab, /function expandResearchTheoretical\(g\)/, 'Open Lab theoretical-gate adapter missing');
