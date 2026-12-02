@@ -56,7 +56,7 @@ function reply(status:number,body:unknown,origin:string|null,extra:Record<string
 }
 function result(id:unknown,value:unknown){return {jsonrpc:"2.0",id,result:value};}
 function error(id:unknown,code:number,message:string,data?:unknown){return {jsonrpc:"2.0",id,error:{code,message,...(data===undefined?{}:{data})}};}
-function toolResult(data:unknown){return {resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.1.0"}},content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
+function toolResult(data:unknown){return {resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}},content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
 function toolError(message:string){return {resultType:"complete",content:[{type:"text",text:JSON.stringify({ok:false,message})}],isError:true};}
 async function body(req:Request){
  const declared=Number(req.headers.get("content-length")||0);if(declared>MAX_BODY)throw new Error("payload_too_large");
