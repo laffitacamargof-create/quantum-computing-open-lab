@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.NEXUS_MODULE_BUILD='20261202-notebook-research-import-5';
+window.NEXUS_MODULE_BUILD='20261202-notebook-research-import-6';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -1895,6 +1895,11 @@ const QCOL_PROBE_PY = [
   '            elif isinstance(__v, (list, tuple)) and __v and all(isinstance(__x, __QC) for __x in __v):',
   '                __qc = __v[-1]',
   '    if __qc is not None:',
+  '        try:',
+  "            from qiskit import transpile as __qtranspile",
+  "            __qc = __qtranspile(__qc, basis_gates=['id','x','y','z','h','s','sdg','t','tdg','sx','rx','ry','rz','p','u','cx','cy','cz','ch','crx','cry','crz','cp','swap','ccx','cswap'], optimization_level=0)",
+  '        except Exception:',
+  '            pass',
   '        __ops = []',
   '        for __ci in __qc.data:',
   '            __op = __ci.operation',
