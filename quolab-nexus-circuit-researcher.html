@@ -80,7 +80,7 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
   <span class="badge" title="No gate errors, decoherence or measurement noise">IDEAL · NOISE OFF</span>
   <span class="sub" id="meta">no circuit</span>
   <span class="sp"></span>
-  <button id="btn-load">Load circuit</button>
+  <button id="btn-return-save" type="button" title="Save this research session and return to the calling tool">↩ Return &amp; Save</button><button id="btn-load">Load circuit</button>
 </header>
 <main>
   <section class="panel">
@@ -391,7 +391,7 @@ function explainGate(g) {
 
 /* ---------------- app state ---------------- */
 const $ = id => document.getElementById(id);
-const APP = { sim: null, step: 0, playing: false, timer: null, speed: 1, anim: null, view: { yaw: -0.6, pitch: 0.35, zoom: 1 }, mq: 0, trail: true, mview: { yaw: -0.6, pitch: 0.35, zoom: 1 } };
+let RESEARCH_SESSION = { source: 'standalone', returnTo: null, cellId: null };\nconst APP = { sim: null, step: 0, playing: false, timer: null, speed: 1, anim: null, view: { yaw: -0.6, pitch: 0.35, zoom: 1 }, mq: 0, trail: true, mview: { yaw: -0.6, pitch: 0.35, zoom: 1 } };
 const ROWH = 96, COLW = 72, PADL = 56;
 const vecOf = (k, q) => { const b = APP.sim.an[k].qubits[q]; return [b.x, b.y, b.z]; };
 function curVecs() {
@@ -592,6 +592,13 @@ $('m-close').onclick = () => $('modal').classList.remove('open');
 $('m-reset').onclick = () => { APP.mview = { yaw: -0.6, pitch: 0.35, zoom: 1 }; drawAll(); };
 $('m-trail').onclick = e => { APP.trail = !APP.trail; e.target.classList.toggle('on', APP.trail); drawAll(); };
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('modal').classList.remove('open'); });
+$('btn-return-save').onclick = () => {
+  pause();
+  const payload = { type: 'QUOLAB_RESEARCH_RETURN_SAVE', source: RESEARCH_SESSION.source, returnTo: RESEARCH_SESSION.returnTo,
+    cellId: RESEARCH_SESSION.cellId, snapshot: { version: 1, savedAt: new Date().toISOString(), circuit: APP.sim ? { n: APP.sim.n, init: APP.sim.init || Array(APP.sim.n).fill('0'), gates: APP.sim.layers.flat().map(g => ({ g: g.name, c: g.c.slice(), t: g.t.slice(), p: g.params.slice() })) } : null,
+      step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0, speed: APP.speed, state: APP.sim ? 'paused' : 'empty' } };
+  try { window.parent.postMessage(payload, location.origin); } catch (_) {}
+};
 $('btn-load').onclick = () => { $('dtxt').value = JSON.stringify(PRESETS['Bell state'], null, 1); $('derr').textContent = ''; $('dlg').classList.add('open'); };
 $('d-cancel').onclick = () => $('dlg').classList.remove('open');
 $('d-fill').onclick = () => { $('dtxt').value = JSON.stringify(PRESETS[$('preset').value], null, 1); };
@@ -623,7 +630,7 @@ window.addEventListener('message', e => {
   try { load(e.data.circuit, { source: e.data.source || 'host' }); if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: true }, e.origin); }
   catch (err) { if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: false, error: String(err.message) }, e.origin); }
 });
-window.QuOLabCircuitResearcher = { version: '1.0.0', load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
+window.QuOLabCircuitResearcher = { version: '1.1.0', load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
   const m = /[#&]circuit=([^&]+)/.exec(location.hash);
