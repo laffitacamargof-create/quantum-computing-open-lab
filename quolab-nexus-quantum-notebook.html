@@ -715,8 +715,9 @@ function openCircuitResearch(cellId){
    if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
    const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
-   if(g.matrix){out.g='UNITARY';out.t=Array.isArray(g.t)?g.t.map(Number):(Number.isInteger(q)?[q]:[]);if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);out.matrix=JSON.parse(JSON.stringify(g.matrix));}
-   else if(Array.isArray(g.controls)&&Array.isArray(g.targets)){out.c=g.controls.map(Number);out.t=g.targets.map(Number);}
+   const controls=g.controls||g.c,targets=g.targets||g.t;
+   if(g.matrix){out.g='UNITARY';out.t=Array.isArray(targets)?targets.map(Number):(Number.isInteger(q)?[q]:[]);if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);out.matrix=JSON.parse(JSON.stringify(g.matrix));}
+   else if(Array.isArray(controls)&&Array.isArray(targets)){out.c=controls.map(Number);out.t=targets.map(Number);}
    else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ'].includes(id)){out.c=[q];out.t=[q2];}
    else if(['CCX','TOFFOLI','CCZ'].includes(id)){out.c=[q,q2];out.t=[q3];}
    else if(id==='CSW'||id==='CSWAP'||id==='FREDKIN'){out.c=[q];out.t=[q2,q3];}
