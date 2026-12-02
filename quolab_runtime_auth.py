@@ -53,7 +53,7 @@ def verify_supabase_user(access_token: str, timeout: float = 5.0) -> dict:
         raise RuntimeAuthError("identity_provider_unavailable", 503) from exc
     if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
         raise RuntimeAuthError("invalid_identity_response", 503)
-    if payload.get("is_anonymous") is True:
+    if payload.get("is_anonymous") is not False:
         raise RuntimeAuthError("signed_in_user_required", 401)
     return payload
 
