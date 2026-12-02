@@ -1,0 +1,1 @@
+create policy "Public can read active quantum apps" on public.quantum_published_apps for select to anon, authenticated using (is_active = true);
