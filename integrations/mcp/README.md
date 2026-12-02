@@ -44,4 +44,4 @@ This branch introduces an additive foundation. It does not replace QNexusAi, Nex
 3. Implement and test Studio deep-link loading/saving for nexusDraft.
 4. Implement OAuth 2.1 + PKCE and protected-resource metadata for hosted MCP clients.
 5. Expand operation adapters, then connect QNexusAi and optional operator service.
-6. Run browser, MCP protocol, RLS, ownership, fallback and regression tests before production rollout.
+6. Complete the server-backed identity migration, then run browser, MCP protocol, OAuth, RLS, ownership, fallback and regression tests before production rollout.
