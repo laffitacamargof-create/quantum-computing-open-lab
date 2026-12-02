@@ -46,7 +46,7 @@
 ## Remaining production gates
 
 1. **Database security migration:** reconcile the migration history, then apply `20261202070000_lock_nexus_user_profile_privileged_fields.sql`; configure `QUOLAB_FOUNDER_USER_ID` in Supabase Edge Function secrets before enabling moderation.\n2. **OCI deployment:** provision the Oracle Linux runtime/operator host using `deploy/oci/README.md`; then set `QUOLAB_RUNTIME_URL`, `QUOLAB_OPERATOR_URL` and `QUOLAB_OPERATOR_API_KEY` in Supabase Edge Function secrets.
-3. **OAuth 2.1:** enable Supabase's publish the consent page from the default branch; register clients in the Supabase Dashboard; enforce S256 PKCE in client configuration; test authorization-code exchange, refresh, denial and revocation with ChatGPT/Claude or other target clients. Metadata is live, but hosted OAuth enablement and token exchange are not verified.
+3. **OAuth client onboarding:** Supabase OIDC discovery and the OAuth authorization/token endpoints are live. Discovery advertises authorization-code and refresh-token grants plus PKCE (S256 and plain); clients must use S256. Publish the consent page from the default branch, register clients in the Supabase Dashboard, then test code exchange, refresh, denial and revocation with ChatGPT/Claude or other target clients.
 4. **Authenticated E2E:** run MCP discovery, tools/list, workspace/artifact permissions, runtime execution and operator status with a dedicated test user. Use a GitHub Actions secret for the token; never commit it or paste it into chat.
 5. **Quantum hardware:** implement and verify real provider adapters/QPU job dispatch. Local Qiskit/Aer runtime execution is not QPU execution.
 6. **Circuit source interoperability:** Circuit Researcher accepts normalized circuit payloads and a restricted straight-line source subset for Qiskit, Cirq, PennyLane and Amazon Braket. Arbitrary Python, loops, dynamic control flow, custom gates and unsupported framework features are rejected rather than evaluated or approximated.
@@ -63,4 +63,4 @@
 
 ## Release rule
 
-The architecture is materially implemented but **not production-complete**. Keep PR #172 in draft until the OCI runtime/operator host, hosted OAuth flow, authenticated end-to-end tests and the remaining provider/app lifecycle gates are verified. Do not merge or claim that only the small model remains while those gates are still open.
+The architecture is materially implemented but **not production-complete**. Keep PR #172 in draft until the OCI runtime/operator host, OAuth client/token flow, authenticated end-to-end tests and the remaining provider/app lifecycle gates are verified. Do not merge or claim that only the small model remains while those gates are still open.
