@@ -29,6 +29,7 @@ on:
       - "supabase/functions/quolab-nexus-ai/index.ts"
       - "supabase/functions/quolab-nexus-mcp/index.ts"
       - "integrations/mcp/**"
+      - "supabase/functions/quolab-nexus-mcp/**"
       - "tests/quolab-nexus-mcp.test.cjs"
       - "integrations/operator/**"
       - "tests/operator-adapter.test.cjs"
@@ -57,6 +58,10 @@ jobs:
         run: node tests/quolab-nexus-connectors.test.cjs
       - name: Verify QuOLab MCP operation and RLS contracts
         run: node tests/quolab-nexus-mcp.test.cjs
+      - name: Set up Deno for Edge Function type checking
+        uses: denoland/setup-deno@v2
+      - name: Type-check QuOLab MCP Edge Function
+        run: deno check supabase/functions/quolab-nexus-mcp/index.ts
       - name: Verify optional small-operator direct fallback
         run: node tests/operator-adapter.test.cjs
       - name: Check Nexus connectors core syntax
