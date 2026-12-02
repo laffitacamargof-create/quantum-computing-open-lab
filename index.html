@@ -3058,6 +3058,15 @@ CONTEXT (staged and size-limited): ${c}`;
         const adapter = ensureDomainAdapter();
         if (!adapter || typeof adapter.execute !== 'function') return {ok:false,message:'The typed browser domain adapter is not loaded. Use the inherited module action bridge instead.'};
         try {
+          const moduleFrame = () => a.module === 'quantum-app-studio'
+            ? iframes['quantum-puzzle']?.contentDocument?.getElementById('studioIframe')
+            : iframes[a.module];
+          let frame = moduleFrame();
+          for (let attempt=0; attempt<40 && (!frame || !frame.contentWindow || !frame.contentDocument); attempt++) {
+            await waitFor(150);
+            frame = moduleFrame();
+          }
+          if (!frame || !frame.contentWindow || !frame.contentDocument) return {ok:false,message:'The requested module did not finish loading; no operation was dispatched.'};
           const receipt = await adapter.execute({module:a.module,operation:a.operation,arguments:a.arguments});
           let output = ''; try { output = JSON.stringify(receipt); } catch (_) { output = String(receipt); }
           return {ok:receipt && receipt.ok === true,message:String(receipt && receipt.message || (receipt && receipt.ok ? 'Module operation acknowledged.' : 'Module operation failed.')),output:String(output).slice(0,3000),received:receipt && receipt.received === true,acknowledged:receipt && receipt.acknowledged === true};
@@ -3157,7 +3166,7 @@ CONTEXT (staged and size-limited): ${c}`;
       });
       last.appendChild(box);
     }
-    return { ok: results.length === executionActions.length && results.every(item => item.ok), results, operatorMode:operatorPlan ? 'operator' : 'direct', operatorPlanId:operatorPlan?.planId || '' };
+    return { ok: results.length === executionActions.length && results.every(item => item.ok), results, operatorMode:operatorPlan ? 'operator' : 'direct', operatorPlanId:operatorPlan?.planId || '', plannedActionCount:executionActions.length, sourceActionCount:actions.length };
   }
 
   function taskStatus(report){const t=String(report||'');return{status:((t.match(/TASK_STATUS\s*:\s*(COMPLETED|CONTINUE|BLOCKED)/i)||[])[1]||'').toUpperCase(),evidence:((t.match(/TASK_EVIDENCE\s*:\s*([^\r\n]+)/i)||[])[1]||'').trim()};}
@@ -3202,7 +3211,7 @@ CONTEXT (staged and size-limited): ${c}`;
             lastExecution=await executeAIActionSequence(parsed.actions,ctx,msg);
             if(parsed.rejected?.length) lastExecution.results.push(...parsed.rejected.map(x=>({action:'rejected model action',ok:false,message:x.reason,output:x.raw})));
             ctx=await gatherAIContext();
-            const changed=before!==JSON.stringify(ctx||{}),ack=lastExecution.ok&&lastExecution.results.length===parsed.actions.length;
+            const changed=before!==JSON.stringify(ctx||{}),ack=lastExecution.ok&&lastExecution.results.length===(lastExecution.plannedActionCount??parsed.actions.length);
             const needsOutput=/\b(run|execute|simulate|simulation|ejecutar|ejecuta|simular|simula|simulaci[oó]n)\b/i.test(msg),outputOK=!needsOutput||hasFreshOutput(ctx,lastExecution);
             if(ack&&changed)evidence.push(...lastExecution.results.filter(x=>x.ok).map(x=>x.message));
             previous=finalText+'\nState changed: '+changed+'; actions acknowledged: '+ack+'; output verified: '+outputOK+'\nFresh tool context was reloaded; inspect the current system CONTEXT before the next action.';
