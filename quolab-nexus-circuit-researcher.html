@@ -769,6 +769,7 @@ window.addEventListener('message', e => {
   }
   if(d.type==='QUOLAB_RESEARCH_AGENT_ACTION'){
     const id=String(d.requestId||'').slice(0,100);
+    if(e.source)e.source.postMessage({type:'OPENQ_AI_ACTION_RECEIVED',requestId:id},e.origin);
     try {
       let result={};
       if(d.operation==='load_circuit'){
