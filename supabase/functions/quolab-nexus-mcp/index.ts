@@ -42,7 +42,6 @@ function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="http
 
 function reply(status:number,body:unknown,origin:string|null,extra:Record<string,string>={}) {
  const allowed=origin&&ALLOWED_ORIGINS.has(origin)?origin:"https://laffitacamargof-create.github.io";
- return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version, mcp-method, mcp-name, mcp-param-*","Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
 }
 function result(id:unknown,value:unknown){return {jsonrpc:"2.0",id,result:value};}
 function error(id:unknown,code:number,message:string,data?:unknown){return {jsonrpc:"2.0",id,error:{code,message,...(data===undefined?{}:{data})}};}
