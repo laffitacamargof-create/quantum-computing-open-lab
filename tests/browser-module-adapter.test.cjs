@@ -14,7 +14,7 @@ const shellSource=fs.readFileSync("index.html","utf8");
  assert.match(shellSource,/browser-module-adapter\.js/);
  assert.match(shellSource,/QuOLabNexusDomainAdapter\.create/);
  assert.match(shellSource,/requestNativeOperatorPlan/);
- assert.match(shellSource,/operator\\/plan/);
+ assert.ok(shellSource.includes('/operator/plan'));
  assert.match(shellSource,/case 'domain_operation'/);
  assert.match(shellSource,/domain_operation/);
  assert.match(shellSource,/adapter\.execute/);
