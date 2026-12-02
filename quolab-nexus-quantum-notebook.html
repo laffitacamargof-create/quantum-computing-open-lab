@@ -2692,6 +2692,8 @@ window.addEventListener('message',e=>{
   if(isOpenExpo || isLoadNb){
     const nb     = d.nb;
     const isExpo = isOpenExpo || !!d.expositionMode;
+    // Keep the originating database ID so later saves update the same row, never create duplicates.
+    if(!isExpo)window.__QNEXUS_CLOUD_NOTEBOOK_ID=nb.id||nb.repo_id||nb.nbId||null;
 
     if(!nb){ notify('❌ Notebook without data'); return; }
     if(!isExpo && !requireAuth()) return;
