@@ -16,6 +16,8 @@ const catalog = [
 ];
 const toolDefs = [
  {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
+ {name:"quolab.runtime.status",description:"Check whether the authenticated QuOLab remote Python/Qiskit runtime is configured and healthy. Reports sandbox readiness and installed libraries.",inputSchema:{type:"object",properties:{}}},
+ {name:"quolab.runtime.execute_python",description:"Execute Python/Qiskit code in QuOLab's isolated remote runtime as the authenticated Supabase user. Code is size-limited and sandboxed; requires the runtime service to be deployed and QUOLAB_RUNTIME_URL configured.",inputSchema:{type:"object",properties:{code:{type:"string",minLength:1,maxLength:20000},request_id:{type:"string",maxLength:80}},required:["code"],additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
  {name:"quolab.resources.list",description:"List QuOLab modules and their documented capabilities. Read-only.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.connectors.list",description:"List the authenticated user’s AI, CPU, QPU, storage and external API connectors without exposing credentials or secret references.",inputSchema:{type:"object",properties:{service_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]}},additionalProperties:false}},
@@ -128,7 +130,7 @@ async function audit(db:any,userId:string,artifactId:string|null,agent:string,ac
  const {error:e}=await db.from("nexus_agent_activity").insert({owner_id:userId,artifact_id:artifactId,actor_type:actor,actor_id:agent.slice(0,120),action,status:"completed",details:safe});
  if(e)console.warn("activity_audit_failed",e.code);
 }
-async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string):Promise<any>{
+async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string=""):Promise<any>{
  if(name==="quolab.operator.execute"){
   const goal=str(a.goal,"goal",12000,true)!;const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
   if(!allowed.length||allowed.length>24||allowed.some((x:unknown)=>typeof x!=="string"||!toolDefs.some(t=>t.name===x)||x==="quolab.operator.execute"))throw new Error("invalid_allowed_tools");
@@ -146,7 +148,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   for(let i=0;i<plan.steps.length;i++){
    const step=plan.steps[i];if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments)){results.push({index:i,status:"rejected",error:"operator_step_invalid_or_not_allowed"});break;}
    if(JSON.stringify(step.arguments).length>64000){results.push({index:i,status:"rejected",error:"operator_arguments_too_large"});break;}
-   try{const outcome=await callTool(step.tool,step.arguments,db,userId);results.push({index:i,tool:step.tool,purpose:String(step.purpose||"").slice(0,300),verification:String(step.verification||"").slice(0,300),status:outcome.isError?"failed":"completed",result:outcome.structuredContent||outcome.content});if(outcome.isError)break;}
+   try{const outcome=await callTool(step.tool,step.arguments,db,userId,accessToken);results.push({index:i,tool:step.tool,purpose:String(step.purpose||"").slice(0,300),verification:String(step.verification||"").slice(0,300),status:outcome.isError?"failed":"completed",result:outcome.structuredContent||outcome.content});if(outcome.isError)break;}
    catch(e){results.push({index:i,tool:step.tool,status:"failed",error:e instanceof Error?e.message:"operation_failed"});break;}
   }
   const completed=results.length===plan.steps.length&&results.every(x=>x.status==="completed");
@@ -154,6 +156,29 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   return toolResult({available:true,mode:"operator",plan_id:String(plan.plan_id||""),completed,partial:!completed,steps:results,next_action:completed?"Return the verified operation results to the large model for domain-level correctness review.":"The plan stopped at the first failed step. The large model must inspect the partial results and continue directly; do not replay completed steps."});
  }
  if(name==="quolab.ecosystem.describe")return toolResult({name:"QuOLab Nexus",roles:{small_operator:"Optional operational specialist; interprets requests, knows tools and performs deterministic operations. It is not the physics/programming reasoner.",large_reasoner:"Selected by native agent through Nexus Connectors, or supplied by external AI; performs deep reasoning, mathematics, physics and programming."},fallback:"If the small operator is unavailable, the large model/client calls the same operation tools directly. Native large-model selection remains independent.",modules:catalog});
+ if(name==="quolab.runtime.status"||name==="quolab.runtime.execute_python"){
+  const runtime=safeEndpoint(env("QUOLAB_RUNTIME_URL"));
+  if(!runtime)throw new Error("runtime_not_configured");
+  if(name==="quolab.runtime.status"){
+   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
+   try{const response=await fetch(runtime+"/health",{headers:{"Accept":"application/json"},signal:controller.signal});const data=await response.json();return toolResult({available:response.ok,health:data});}
+   catch(e){throw new Error(e instanceof Error?e.message:"runtime_health_check_failed");}
+   finally{clearTimeout(timeout);}
+  }
+  if(!accessToken)throw new Error("runtime_user_access_token_required");
+  const code=str(a.code,"code",20000,true)!;
+  if(!code.trim())throw new Error("code_required");
+  const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),120000);
+  try{
+   const response=await fetch(runtime+"/run",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json","Accept":"application/json","X-QuOLab-Request-Id":requestId},signal:controller.signal,body:JSON.stringify({code})});
+   let data:any;try{data=await response.json();}catch(_){data={error:"runtime_invalid_response"};}
+   if(!response.ok)throw new Error("runtime_http_"+response.status+":"+(String(data.error||data.output||"execution_failed").slice(0,240)));
+   await audit(db,userId,null,String(a.agent||"external_ai").slice(0,80),"runtime.execute_python",{request_id:requestId,code_bytes:new TextEncoder().encode(code).length,success:data.success===true});
+   return toolResult({request_id:requestId,execution:data});
+  }catch(e){throw new Error(e instanceof Error?e.message:"runtime_execution_failed");}
+  finally{clearTimeout(timeout);}
+ }
  if(name==="quolab.resources.list")return toolResult(catalog);
  if(name==="quolab.connectors.list"){
   const kind=str(a.service_kind,"service_kind",20);
@@ -292,11 +317,13 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  throw new Error("unknown_tool");
 }
-async function routeRest(req:Request,url:URL,db:any,userId:string):Promise<Response>{
+async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string):Promise<Response>{
  const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
  const q=url.searchParams;
  if(method==="GET"&&path==="ecosystem"){name="quolab.ecosystem.describe";}
  else if(method==="GET"&&path==="resources"){name="quolab.resources.list";}
+ else if(method==="GET"&&path==="runtime/status"){name="quolab.runtime.status";}
+ else if(method==="POST"&&path==="runtime/execute"){name="quolab.runtime.execute_python";}
  else if(method==="GET"&&path==="resources/status"){name="quolab.resources.status";}
  else if(method==="GET"&&path==="connectors"){name="quolab.connectors.list";if(q.get("service_kind"))args.service_kind=q.get("service_kind");}
  else if(method==="GET"&&path==="connectors/assignment-proposals"){name="quolab.connectors.proposals.list";if(q.get("status"))args.status=q.get("status");}
@@ -318,7 +345,7 @@ async function routeRest(req:Request,url:URL,db:any,userId:string):Promise<Respo
  else if(method==="POST"&&/^apps\/drafts\/[0-9a-f-]{36}\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
  else return reply(404,{error:"route_not_found"},req.headers.get("origin"));
  if(method==="POST"||method==="PATCH"){try{const raw=await body(req);const parsed=raw?JSON.parse(raw):{};if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return reply(400,{error:"invalid_json_object"},req.headers.get("origin"));args={...parsed,...args};}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},req.headers.get("origin"));}}
- try{const result=await callTool(name,args,db,userId);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
+ try{const result=await callTool(name,args,db,userId,accessToken);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
  catch(e){return reply(400,{error:"operation_failed",detail:e instanceof Error?e.message:"unknown_error"},req.headers.get("origin"));}
 }
 Deno.serve(async(req:Request):Promise<Response>=>{
@@ -357,7 +384,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  const {data:userData,error:userError}=await db.auth.getUser(token);const user=userData?.user;
  if(userError||!user||user.is_anonymous===true)return reply(401,{error:"signed_in_user_required"},origin,{"WWW-Authenticate":challenge+', error="invalid_token"'});
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
- if(isRest)return await routeRest(req,requestUrl,db,user.id);
+ if(isRest)return await routeRest(req,requestUrl,db,user.id,token);
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
  if(msg?.jsonrpc!=="2.0"||typeof msg.method!=="string")return reply(400,error(msg?.id,-32600,"Invalid JSON-RPC request"),origin);
  const headerVersion=req.headers.get("MCP-Protocol-Version");
@@ -388,6 +415,6 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  if(msg.method==="tools/list")return reply(200,result(msg.id,{resultType:"complete",tools:toolDefs,ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}}}),origin);
  if(msg.method==="resources/list")return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);
  if(msg.method==="resources/read"){const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}],ttlMs:3600000,cacheScope:"public"}),origin);}
- if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
+ if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id,token)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
  return reply(200,error(msg.id,-32601,"Method not found"),origin);
 });
