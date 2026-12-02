@@ -4,7 +4,7 @@
   const SAFE_OPERATIONS = {
     architect: new Set(["set_code","run","noise"]),
     "architect-pro": new Set(["add_cell","set_code","set_markdown","run","noise"]),
-    "circuit-researcher": new Set(["load_circuit","set_step","play","pause","get_state"]),
+    "circuit-researcher": new Set(["load_circuit","import_code","set_step","play","pause","get_state"]),
     "quantum-puzzle": new Set(["ui_action"]),
     "quantum-app-studio": new Set(["ui_action"]),
     projects: new Set(["ui_action"]),
@@ -72,6 +72,11 @@
         if(a.sourceModule!==undefined && !["architect","architect-pro"].includes(a.sourceModule)) throw new Error("invalid_research_source_module");
         if(a.sourceCellId!==undefined && (typeof a.sourceCellId!=="string"||a.sourceCellId.length>80)) throw new Error("invalid_research_source_cell");
       }
+      if(module==="circuit-researcher" && operation==="import_code") {
+        if(typeof a.sourceCode!=="string"||!a.sourceCode.trim()||a.sourceCode.length>50000) throw new Error("invalid_research_source_code");
+        if(a.sourceModule!==undefined && !["architect","architect-pro"].includes(a.sourceModule)) throw new Error("invalid_research_source_module");
+        if(a.sourceCellId!==undefined && (typeof a.sourceCellId!=="string"||a.sourceCellId.length>80)) throw new Error("invalid_research_source_cell");
+      }
       if(module==="circuit-researcher" && operation==="set_step" && (!Number.isInteger(a.step)||a.step<0||a.step>1000)) throw new Error("invalid_research_step");
       if(operation==="ui_action") {
         if(!["click","fill","type","select","scroll","hover","key","drag"].includes(a.operation)) throw new Error("invalid_ui_operation");
@@ -85,7 +90,7 @@
         if(typeof host.executeUIAction!=="function") return {ok:false,message:"UI action host is unavailable."};
         return host.executeUIAction(Object.assign({screen:module},args));
       }
-      if(module==="circuit-researcher") return sendAcknowledged(module,{type:"QUOLAB_RESEARCH_AGENT_ACTION",operation,...(operation==="load_circuit"?{circuit:args.circuit,sourceModule:args.sourceModule,sourceCellId:args.sourceCellId}:{}),...(operation==="set_step"?{step:args.step}:{})},operation==="play"?30000:60000);
+      if(module==="circuit-researcher") return sendAcknowledged(module,{type:"QUOLAB_RESEARCH_AGENT_ACTION",operation,...(operation==="load_circuit"?{circuit:args.circuit,sourceModule:args.sourceModule,sourceCellId:args.sourceCellId}:{}),...(operation==="import_code"?{sourceCode:args.sourceCode,sourceModule:args.sourceModule,sourceCellId:args.sourceCellId}:{}),...(operation==="set_step"?{step:args.step}:{})},operation==="play"?30000:60000);
       const typeMap={set_code:"OPENQ_AI_SET_CODE",set_markdown:"OPENQ_AI_SET_MARKDOWN",add_cell:"OPENQ_AI_ADD_CELL",run:"OPENQ_AI_RUN",noise:"OPENQ_AI_NOISE"};
       const message={type:typeMap[operation]};
       if(operation==="set_code") Object.assign(message,{code:args.code,cellIndex:module==="architect"?undefined:args.cellIndex});
