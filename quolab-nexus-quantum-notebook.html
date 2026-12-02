@@ -712,7 +712,7 @@ function openCircuitResearch(cellId){
    return [out];
   });
   const n=Number(data.qubits||data.n||1);
-  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',circuit:{n,init:Array(n).fill('0'),gates}});
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',sourceCellId:String(cellId),circuit:{n,init:Array(n).fill('0'),gates}});
   notify('Opening Quantum Circuit Researcher...');
  }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
 }
