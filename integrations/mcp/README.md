@@ -77,6 +77,14 @@ const editor = await quolab.appStudioUrl(draft.id);
 
 Do not put a service-role key or provider API key in this client. The token must belong to the signed-in user. Do not automatically retry a timed-out non-idempotent operation.
 
+## Quantum Circuit Researcher
+
+The authenticated MCP tool `quolab.circuit_researcher.prepare` accepts a normalized circuit payload and returns a direct URL to the visual Quantum Circuit Researcher. The REST equivalent is `POST /api/v1/circuit-researcher/prepare`; the JavaScript SDK exposes `prepareCircuitResearcher(circuit)`.
+
+The native QNexusAi browser adapter also supports the `circuit-researcher` module with acknowledged `load_circuit`, `set_step`, `play`, `pause` and `get_state` operations. Open Lab and Notebook can hand off circuits to the researcher; the shell verifies the sending iframe and Return and Save stores a bounded research snapshot locally before returning to the originating tool.
+
+Scientific contract: ideal noiseless unitary evolution, maximum 8 qubits and 150 gates. Measurements are surfaced as warnings; the researcher does not model measurement collapse, noise, classical feed-forward or QPU jobs. It accepts normalized gate payloads; arbitrary Qiskit/Cirq/PennyLane/Braket source parsing is a separate adapter capability and is not claimed by this endpoint.
+
 ## Security and release boundaries
 
 - Never expose provider credentials, secret references, passwords, JWTs or session tokens to models or operator context.
