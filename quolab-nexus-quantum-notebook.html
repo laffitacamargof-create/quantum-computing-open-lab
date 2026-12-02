@@ -701,18 +701,26 @@ function openCircuitResearch(cellId){
    if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
    const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
-   if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
+   // Preserve arbitrary matrix-backed operations and multi-wire targets from the visual circuit model.
+   if(g.matrix){
+     out.g='UNITARY';
+     out.t=Array.isArray(g.t)?g.t.map(Number):(Number.isInteger(q)?[q]:[]);
+     if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);
+     out.matrix=JSON.parse(JSON.stringify(g.matrix));
+   }
+   else if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
    else if(id==='CCX'||id==='TOFFOLI'){out.c=[q,q2];out.t=[q3];}
    else if(id==='CSW'||id==='CSWAP'||id==='FREDKIN'){out.c=[q];out.t=[q2,q3];}
    else if(id==='SWAP'){out.t=[q,q2];}
    else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
    else out.t=[q];
    const p=g.params||g.p||g.theta||g.angle;if(p!==undefined)out.p=Array.isArray(p)?p:[p];
-   if(['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
+   if(!g.matrix&&['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
+   if(!g.matrix&&Array.isArray(g.t)&&g.t.length>1&&!out.c.length)out.t=g.t.map(Number);
    return [out];
   });
   const n=Number(data.qubits||data.n||1);
-  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',cellId,circuit:{n,init:Array(n).fill('0'),gates}});
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Notebook',returnTo:'architect-pro',cellId,circuit:{n,init:Array(n).fill('0'),gates}});
   notify('Opening Quantum Circuit Researcher...');
  }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
 }
@@ -2011,6 +2019,19 @@ function setSbRun(r,msg='',st=''){const dot=document.getElementById('sb-dot');co
 function updateStatus(){const el=document.getElementById('sb-cells-info');if(el)el.textContent=cells.length+' cells';}
 
 // ── SAVE ──────────────────────────────────────────────────
+async function persistNotebookCloud(entry,id){
+  if(!window.RepoSync||!RepoSync.hasOwnKey(id))throw new Error('No edit permission for the linked cloud notebook.');
+  const fields={title:entry.name,cell_count:entry.cells.length,content:entry.cells.map(c=>({
+    type:c.type,code:c.code||'',hiddenCode:c.hiddenCode||'',circuitData:c.circuitData||null,
+    noiseCfg:c.noiseCfg||null,researchSnapshot:c.researchSnapshot||null
+  }))};
+  let lastError;
+  for(let attempt=0;attempt<3;attempt++){
+    try{return await RepoSync.update(id,RepoSync.ownKey(id),fields);}
+    catch(err){lastError=err;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*Math.pow(2,attempt)));}
+  }
+  throw lastError||new Error('Cloud notebook save failed.');
+}
 function saveCurrentNb(showNotify=true){
   if(_expositionMode)return;
   if(!curUser)return;
@@ -2027,6 +2048,18 @@ function saveCurrentNb(showNotify=true){
   const entry={name,cells:JSON.parse(JSON.stringify(cells)),saved:new Date().toISOString()};
   if(existing>=0)nbs[existing]=entry;else nbs.unshift(entry);
   localStorage.setItem(key,JSON.stringify(nbs.slice(0,50)));
+  // Cloud persistence: update an already-owned database notebook without silently publishing private drafts.
+  const cloudId=window.__QNEXUS_CLOUD_NOTEBOOK_ID||(window.RepoSync&&RepoSync.getLinked(name));
+  if(cloudId&&window.RepoSync&&RepoSync.hasOwnKey(cloudId)){
+    const status=document.getElementById('sb-save-status');if(status)status.textContent='☁ Saving…';
+    persistNotebookCloud(entry,cloudId).then(()=>{
+      const s=document.getElementById('sb-save-status');if(s)s.textContent='☁ Saved';
+    }).catch(err=>{
+      const s=document.getElementById('sb-save-status');if(s)s.textContent='⚠ Cloud retry needed';
+      console.warn('Notebook cloud save failed; local copy remains safe:',err);
+      if(showNotify)notify('Local copy saved; cloud save failed: '+(RepoSync.friendlyError?RepoSync.friendlyError(err):err.message),5000);
+    });
+  }
   lastSaveTime=Date.now();
   const ss=document.getElementById('sb-save-status');
   if(ss)ss.textContent='💾 Saved';
@@ -2051,6 +2084,7 @@ function downloadNb(){
       const meta = {tags};
       if(isCircuit){ meta.hidden_code=c.hiddenCode||''; meta.circuit_data=c.circuitData||null; }
       if(c.noiseCfg) meta.noise_cfg=c.noiseCfg;
+      if(c.researchSnapshot) meta.research_snapshot=c.researchSnapshot;
       return {cell_type:c.type==='markdown'?'markdown':'code', source, metadata:meta, outputs:[], execution_count:c.exec_count};
     })};
   const blob=new Blob([JSON.stringify(nb,null,2)],{type:'application/json'});
@@ -2083,7 +2117,7 @@ function handleImport(e){
         const hiddenCode = c.metadata?.hidden_code || (type==='circuit'?src:'');
         const parsed=type==='circuit'?(c.metadata?.circuit_data?{circuitData:c.metadata.circuit_data,warnings:[]}:parseQiskitCircuitCode(hiddenCode)):{circuitData:{qubits:2,gates:[]},warnings:[]};
         cells.push({id:genId(),type,code:type==='markdown'?src:'',output:'',exec_count:null,
-          mdEdit:false,errorLine:null,hiddenCode,circuitData:parsed.circuitData,editorOpen:type==='circuit',visualWarnings:parsed.warnings,noiseCfg:c.metadata?.noise_cfg||null});
+          mdEdit:false,errorLine:null,hiddenCode,circuitData:parsed.circuitData,editorOpen:type==='circuit',visualWarnings:parsed.warnings,noiseCfg:c.metadata?.noise_cfg||null,researchSnapshot:c.metadata?.research_snapshot||null});
       });
       if(cells.length===0)addCellAt(-1,'circuit');
       else{renderCells();focusCell(cells[0].id);}
@@ -2850,9 +2884,17 @@ function tgNbOpen(){ if(!TGNUI){notify('Theoretical gates are not available');re
 // Persist the research result on the originating notebook cell and save the notebook.
 window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin!==location.origin)return;
- const d=e.data||{};if(d.type!=='OPENQ_RESEARCH_RETURN'||!d.snapshot)return;
- const cell=cells.find(c=>c.id===(d.cellId||_editingCellId));
- if(cell&&cell.type==='circuit'){cell.researchSnapshot=d.snapshot;saveCurrentNb(false);renderCells();focusCell(cell.id);notify('Research session saved to this circuit cell.');}
+ const d=e.data||{};
+ if(!['OPENQ_RESEARCH_RETURN','QUOLAB_RESEARCH_RETURN_SAVE'].includes(d.type)||!d.snapshot)return;
+ const cellId=d.cellId||d.snapshot.cellId||_editingCellId;
+ const cell=cells.find(c=>c.id===cellId);
+ if(!cell||cell.type!=='circuit'){notify('Research returned, but its originating circuit cell was not found.',5000);return;}
+ cell.researchSnapshot=d.snapshot;
+ _editingCellId=cell.id;
+ saveCurrentNb(false);
+ renderCells();
+ focusCell(cell.id);
+ notify('Research result saved to its originating circuit cell.');
 });
 </script>
 </body>
