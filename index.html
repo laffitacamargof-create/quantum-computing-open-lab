@@ -1528,6 +1528,27 @@ class QuOLabNexusConfigSyncReader {
       _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',circuit:d.circuit});
       return;
     }
+    if (d.type === 'QUOLAB_RESEARCH_RETURN_SAVE') {
+      const researcherFrame = iframes['circuit-researcher'];
+      if (!researcherFrame || e.source !== researcherFrame.contentWindow) return;
+      const ctx = window.__QUOLAB_RESEARCH_RETURN;
+      if (!ctx || !['architect','architect-pro'].includes(ctx.screen)) { notify('No calling tool is available to return to.'); return; }
+      const snapshot = d.snapshot && typeof d.snapshot === 'object' ? d.snapshot : null;
+      if (!snapshot) return;
+      const record = { ...snapshot, source: ctx.screen, cellId: ctx.cellId, savedAt: snapshot.savedAt || new Date().toISOString() };
+      try {
+        const key = 'quolab_circuit_research_sessions';
+        const list = JSON.parse(localStorage.getItem(key) || '[]');
+        list.unshift(record); localStorage.setItem(key, JSON.stringify(list.slice(0,50)));
+      } catch (_) {}
+      const target = iframes[ctx.screen];
+      if (!target || !target.contentWindow) { notify('Research saved, but the original tool is not available.'); return; }
+      nav(ctx.screen);
+      try { target.contentWindow.postMessage({ type:'OPENQ_RESEARCH_RETURN', snapshot:record, cellId:ctx.cellId }, location.origin); } catch (_) {}
+      notify('Research saved. Returned to ' + (ctx.screen === 'architect-pro' ? 'Quantum Notebook' : 'Quantum Open Lab') + '.');
+      window.__QUOLAB_RESEARCH_RETURN = null;
+      return;
+    }
     if (d.type === 'QUOLAB_RESEARCH_LOADED') {
       if (e.source !== (iframes['circuit-researcher'] && iframes['circuit-researcher'].contentWindow)) return;
       if (!d.ok) notify('Circuit Researcher: '+String(d.error||'Circuit could not be loaded').slice(0,180));
