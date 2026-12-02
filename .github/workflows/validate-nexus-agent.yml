@@ -30,6 +30,8 @@ on:
       - "supabase/functions/quolab-nexus-mcp/index.ts"
       - "integrations/mcp/**"
       - "tests/quolab-nexus-mcp.test.cjs"
+      - "integrations/operator/**"
+      - "tests/operator-adapter.test.cjs"
       - "supabase/migrations/*.sql"
       - "requirements.txt"
       - "Dockerfile"
@@ -55,6 +57,8 @@ jobs:
         run: node tests/quolab-nexus-connectors.test.cjs
       - name: Verify QuOLab MCP operation and RLS contracts
         run: node tests/quolab-nexus-mcp.test.cjs
+      - name: Verify optional small-operator direct fallback
+        run: node tests/operator-adapter.test.cjs
       - name: Check Nexus connectors core syntax
         run: node --check quolab-nexus-connectors-core.js
       - name: Verify Python sandbox escape attempts are rejected
