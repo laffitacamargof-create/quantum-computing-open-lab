@@ -411,7 +411,9 @@ function parseFrameworkCode(source) {
     : low.includes('cirq') || /\bLineQubit\b/.test(text) ? 'Cirq'
     : low.includes('qiskit') || /\bQuantumCircuit\b/.test(text) ? 'Qiskit' : '';
   if (!framework) throw new Error('Could not identify framework. Include a Qiskit, Cirq, PennyLane or Braket circuit declaration.');
-  const lines = text.split(/\n/).map(x=>x.replace(/#.*$/,'').trim()).filter(Boolean);
+  const rawLines=text.split(/\n/).map(x=>x.replace(/#.*$/,'').trim()).filter(Boolean),lines=[];let pending='',depth=0;
+  for(const part of rawLines){pending+=(pending?' ':'')+part;for(const ch of part){if('([{'.includes(ch))depth++;else if(')]}'.includes(ch))depth--;}if(depth<=0){lines.push(pending);pending='';depth=0;}}
+  if(pending)throw new Error('Unclosed multiline expression in pasted code.');
   const constants = { pi:Math.PI, 'math.pi':Math.PI, 'np.pi':Math.PI, 'numpy.pi':Math.PI };
   const qubits = Object.create(null), gates = [], warnings = [];
   let n = 0, circuitVar = 'qc', qreg = 'q';
@@ -475,7 +477,7 @@ function parseFrameworkCode(source) {
     }
     if(framework==='Cirq' && (m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.Circuit\((.*)\)\s*$/))){
       circuitVar=m[1];
-      for(const expr of splitArgs(m[2])){const cm=expr.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?$/);if(!cm)throw new Error('Unsupported Cirq circuit expression: '+expr);const raw=cm[1],g=cirqMap[raw]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const aa=splitArgs(cm[2]),qs=cm[3]?splitArgs(cm[3]).map(qid):aa.map(qid);if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(aa[0])]);else if(g==='CX'||g==='CZ')add(g,[qs[0]],[qs[1]]);else if(g==='CCX')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='CCZ')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='SWAP')add(g,[],qs);else add(g,[],[qs[0]]);}
+      for(const expr0 of splitArgs(m[2])){const expr=expr0.trim().replace(/^\[(.*)\]$/,'$1');for(const operation of splitArgs(expr)){const cm=operation.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?$/);if(!cm)throw new Error('Unsupported Cirq circuit expression: '+operation);const raw=cm[1],g=cirqMap[raw]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const aa=splitArgs(cm[2]),qs=cm[3]?splitArgs(cm[3]).map(qid):aa.map(qid);if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(aa[0])]);else if(g==='CX'||g==='CZ')add(g,[qs[0]],[qs[1]]);else if(g==='CCX')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='CCZ')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='SWAP')add(g,[],qs);else add(g,[],[qs[0]]);}}
       continue;
     }
     if(framework==='Cirq'){
