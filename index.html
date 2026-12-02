@@ -2859,6 +2859,18 @@ CONTEXT (staged and size-limited): ${c}`;
       case 'set_code': return !!AI_TARGET[a.target] && typeof a.code === 'string' && a.code.length > 0 && a.code.length < 20000 && (a.target !== 'notebook' || Number.isInteger(a.cellIndex));
       case 'set_markdown': return a.target === 'notebook' && Number.isInteger(a.cellIndex) && a.cellIndex >= 0 && typeof a.markdown === 'string' && a.markdown.length <= 12000;
       case 'run': return !!AI_TARGET[a.target] && (a.target !== 'notebook' || Number.isInteger(a.cellIndex));
+      case 'domain_operation': {
+        const allowed = {
+          architect:['set_code','run','noise'],
+          'architect-pro':['add_cell','set_code','set_markdown','run','noise'],
+          'quantum-puzzle':['ui_action'],
+          'quantum-app-studio':['ui_action'],
+          projects:['ui_action'],
+          'nexus-connectors':['ui_action'],
+          help:['ui_action']
+        };
+        return !!allowed[a.module]?.includes(a.operation) && !!a.arguments && typeof a.arguments === 'object' && !Array.isArray(a.arguments) && JSON.stringify(a.arguments).length <= 24000 && !/secret|token|password|api.?key|credential|authorization/i.test(JSON.stringify(a.arguments));
+      }
       case 'tool_call': return AI_SCREENS.includes(a.screen) && typeof a.functionName === 'string' && /^[A-Za-z_$][\w$]{0,79}$/.test(a.functionName) && Array.isArray(a.args || []) && (a.args || []).length <= 8 && JSON.stringify(a.args || []).length <= 12000;
       case 'ui_action': return AI_SCREENS.includes(a.screen) && ['click','fill','type','select','scroll','hover','key','drag'].includes(a.operation) && typeof a.selector === 'string' && a.selector.length <= 180 && (/^#[A-Za-z][\w:.-]*$/.test(a.selector) || /^\[name="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.selector) || /^\[data-[a-z0-9_-]+="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.selector) || /^\[(?:aria-label|placeholder|title)="[A-Za-z0-9 _.,:;()\/-]{1,80}"\]$/.test(a.selector)) && ((a.operation === 'click' || a.operation === 'scroll' || a.operation === 'hover') || (a.operation === 'key' && ['Enter','Escape','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown',' '].includes(a.key)) || (a.operation === 'drag' && typeof a.targetSelector === 'string' && a.targetSelector.length <= 180 && (/^#[A-Za-z][\w:.-]*$/.test(a.targetSelector) || /^\[name="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.targetSelector) || /^\[data-[a-z0-9_-]+="[A-Za-z0-9_.:-]{1,80}"\]$/.test(a.targetSelector) || /^\[(?:aria-label|placeholder|title)="[A-Za-z0-9 _.,:;()\/-]{1,80}"\]$/.test(a.targetSelector))) || ((a.operation === 'fill' || a.operation === 'type' || a.operation === 'select') && typeof a.value === 'string' && a.value.length <= 4000));
       case 'domain_operation': return ['projects','architect','architect-pro','quantum-puzzle','quantum-app-studio','nexus-connectors','help'].includes(a.module) && typeof a.operation === 'string' && /^[a-z_]{2,40}$/.test(a.operation) && a.arguments && typeof a.arguments === 'object' && !Array.isArray(a.arguments) && JSON.stringify(a.arguments).length <= 24000;
