@@ -130,7 +130,6 @@ async def _run_code(request: Request):
         result = await run_in_threadpool(execute_code, code)
         if isinstance(result, dict):
             result.setdefault("request_id", request.headers.get("x-quolab-request-id", ""))
-            result.setdefault("runtime_user_id", request.state.user_id)
         return JSONResponse(result)
     finally:
         _execution_slots.release()
