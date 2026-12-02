@@ -1,51 +1,31 @@
-# QuOLab Nexus Universal Quantum API
+# QuOLab Nexus Universal API — implementation map
 
-Base URL: the deployed QuOLab Nexus quantum motor host.
+The authoritative external integration gateway is the Supabase Edge Function `quolab-nexus-mcp` in the QCOL2 project (`rtkcfbnoqbivylejhspv`). Do not create a second MCP endpoint or bypass its user-session and OAuth-client authorization model.
 
-## Authentication
+## Existing interfaces
 
-Configure `QUOLAB_API_KEYS` on the server as a comma-separated list of high-entropy tokens. Never put tokens in Git, browser JavaScript, URLs, or public documentation. Mutating/execution endpoints fail closed with HTTP 503 when no token is configured and HTTP 401 for missing or invalid Bearer credentials.
+- MCP JSON-RPC endpoint: `/functions/v1/quolab-nexus-mcp`
+- REST compatibility routes: `/functions/v1/quolab-nexus-mcp/api/v1/...`
+- OAuth protected-resource metadata: `/.well-known/oauth-protected-resource` below the MCP function URL
+- MCP tools, resources, protocol-version negotiation and OAuth client permission checks are implemented by the Edge Function.
+- Runtime execution is delegated to the separate Python service through `QUOLAB_RUNTIME_URL`; the MCP function forwards the authenticated user access token to that service.
 
-Send credentials as:
+## Existing capability areas
 
-```http
-Authorization: Bearer YOUR_SERVER_SIDE_TOKEN
-```
+The deployed function currently declares 50 tools covering ecosystem discovery, runtime, circuit research, operator, saved circuits and notebooks, connectors, Puzzle apps, projects, activity, workspaces, sharing, App Studio drafts, OAuth client permissions, and guarded browser operations.
 
-## REST v1
+## Deployment topology
 
-- `GET /v1` — service identity and capabilities.
-- `GET /v1/capabilities` — protocol, runtime and execution limits.
-- `GET /v1/providers` — declared framework adapters and runtime status.
-- `POST /v1/execute` — execute Python through the existing Bubblewrap sandbox.
+1. Static browser client: GitHub Pages.
+2. Identity, OAuth authorization and data: Supabase Auth + Postgres/RLS.
+3. External integration gateway: `quolab-nexus-mcp` Edge Function.
+4. AI model gateway: `quolab-nexus-ai` Edge Function.
+5. Isolated scientific execution: Docker/FastAPI service (`app.py`, `quolab_execution_sandbox.py`) deployed separately.
 
-Example:
+## Known verification gap
 
-```http
-POST /v1/execute
-Content-Type: application/json
-Authorization: Bearer YOUR_SERVER_SIDE_TOKEN
+The Edge Function's runtime tools require `QUOLAB_RUNTIME_URL` to point to a deployed host with working Bubblewrap namespaces. The function source explicitly returns `runtime_not_configured` when that setting is absent. A source-level declaration is not evidence of a healthy remote runtime. Verify the runtime endpoint with an authenticated user session before claiming end-to-end quantum execution.
 
-{"code":"from qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\nqc.h(0)\nprint(qc)"}
-```
+## Security model
 
-The response contains `request_id`, `provider`, and the sandbox result. A successful HTTP response does not guarantee that the quantum runtime is available; inspect `result.success` and `GET /health`.
-
-## MCP JSON-RPC subset
-
-`POST /mcp` supports `tools/list` and `tools/call` with the JSON-RPC 2.0 envelope. Tools:
-
-- `quantum.capabilities`
-- `quantum.execute` (requires `arguments.code`)
-
-This initial endpoint is a stateless JSON-RPC subset. It does **not** claim full MCP Streamable HTTP support (session management, SSE, resumability, or notifications). Use a compatible client adapter or the REST API until that transport is implemented.
-
-## OpenAPI
-
-FastAPI publishes the generated OpenAPI document at `/openapi.json` and interactive documentation at `/docs`.
-
-## Current limitations
-
-This release provides a versioned API surface, provider metadata, token authentication, REST execution, and an MCP tools bridge. It does not yet provide durable job queues, user-issued API keys, per-user quotas, provider-specific cloud QPU credentials/adapters, distributed scheduling, billing, or persistent execution history. The provider list describes supported frameworks in the sandbox; it is not a claim that remote QPU hardware is connected.
-
-Execution remains fail-closed: if Bubblewrap or required namespaces are unavailable, code is not executed. Do not disable sandbox checks to make a deployment appear healthy.
+External MCP clients must authenticate with a signed-in QuOLab user session and receive explicit per-client grants. Permissions are separated into read, write, execute, connectors, share and operator. OAuth client administration is first-party-only. Keep service-role and runtime secrets server-side; do not replace this model with a shared public API token.
