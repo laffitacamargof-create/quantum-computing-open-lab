@@ -484,13 +484,17 @@ function parseFrameworkCode(source) {
   const qid = expr => {const z=String(expr).trim();let m=z.match(/(?:\w+\.)?\[(\d+)\]/);if(m)return +m[1];m=z.match(/(?:LineQubit|GridQubit)\((\d+)/);if(m)return +m[1];m=z.match(/^q(\d+)$/i);if(m)return +m[1];if(qubits[z]!==undefined)return qubits[z];if(/^\d+$/.test(z))return +z;throw new Error('Cannot resolve qubit reference: '+z);};
   const wireList = expr => {const z=String(expr).trim();if(/^range\s*\(/.test(z)){const a=ints(z);return Array.from({length:Math.min(64,a[0]||0)},(_,i)=>i);}if(/^\[.*\]$/.test(z))return splitArgs(z.slice(1,-1)).map(qid);return [qid(z)];};
   const parseMatrixLiteral = expr => {
-    let z=String(expr).trim().replace(/^np\.array\s*\(/,'').replace(/,\s*dtype\s*=\s*complex\s*$/,'').replace(/\)$/,'');
-    if(!/^\[\[/.test(z)||!z.endsWith(']]'))throw new Error('Unitary matrix must be a literal nested array.');
+    let z=String(expr).trim();
+    // Accept Python/NumPy literal matrices, including np.array([...], dtype=complex).
+    const wrapped=z.match(/^(?:(?:np|numpy)\\.)?array\\s*\\(([\\s\\S]*)\\)$/);
+    if(wrapped){const args=splitArgs(wrapped[1]);z=(args[0]||'').trim();}
+    if(!/^\\[\\[/.test(z)||!z.endsWith(']]'))throw new Error('Unitary matrix must be a literal nested array (or np.array literal).');
     return splitArgs(z.slice(1,-1)).map(row=>splitArgs(row.trim().slice(1,-1)).map(v=>{
-      const c=v.trim().match(/^complex\((.*?),(.*?)\)$/);if(c)return [evalAngle(c[1]),evalAngle(c[2])];
-      const im=v.trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([+-])\s*((?:\d+(?:\.\d*)?|\.\d+))j$/);
+      const c=v.trim().match(/^complex\\((.*?),(.*?)\\)$/);if(c)return [evalAngle(c[1]),evalAngle(c[2])];
+      const im=v.trim().match(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))\\s*([+-])\\s*((?:\\d+(?:\\.\\d*)?|\\.\\d+))j$/);
       if(im)return [Number(im[1]),(im[2]==='-'?-1:1)*Number(im[3])];
-      if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim()))return Number(v);
+      if(/^([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))j$/i.test(v.trim()))return [0,Number(v.trim().slice(0,-1))];
+      if(/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?$/i.test(v.trim()))return Number(v);
       throw new Error('Unsupported matrix element: '+v);
     }));
   };
