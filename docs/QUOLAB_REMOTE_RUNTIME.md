@@ -41,3 +41,8 @@ The current rate limiter and concurrency semaphore are process-local; they are n
 
 ## Small-model boundary
 No small model is deployed or connected by this runtime. The runtime executes validated code submitted by the authenticated caller; it does not plan tasks or choose model providers.
+
+
+## OCI Always Free deployment package
+
+A repeatable Oracle Linux 9 / Podman / Caddy deployment is provided in [deploy/oci/README.md](../deploy/oci/README.md). It creates a free-tier ARM VM, builds the isolated runtime image, serves HTTPS through Caddy and outputs the runtime URL. The VM has not yet been provisioned; after provisioning, set the resulting URL as the Supabase Edge Function secret `QUOLAB_RUNTIME_URL` and run the authenticated runtime smoke tests.
