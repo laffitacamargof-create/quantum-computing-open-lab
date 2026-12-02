@@ -8,12 +8,12 @@ data "oci_core_vnic" "runtime" {
 }
 
 locals {
-  runtime_domain = "${replace(data.oci_core_vnic.runtime.public_ip, ".", "-")}.nip.io"
+  runtime_domain = "${replace(data.oci_core_vnic.runtime.public_ip_address, ".", "-")}.nip.io"
 }
 
 output "instance_public_ip" {
   description = "Public IPv4 address of the QuOLab runtime VM."
-  value       = data.oci_core_vnic.runtime.public_ip
+  value       = data.oci_core_vnic.runtime.public_ip_address
 }
 
 output "runtime_url" {
@@ -23,5 +23,5 @@ output "runtime_url" {
 
 output "ssh_command" {
   description = "SSH command; available only if ssh_ingress_cidr was configured."
-  value       = "ssh opc@${data.oci_core_vnic.runtime.public_ip}"
+  value       = "ssh opc@${data.oci_core_vnic.runtime.public_ip_address}"
 }
