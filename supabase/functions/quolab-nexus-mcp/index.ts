@@ -39,6 +39,7 @@ const toolDefs = [
  {name:"quolab.connectors.proposals.list",description:"List staged connector assignment proposals. Does not change live routing.",inputSchema:{type:"object",properties:{status:{type:"string",enum:["proposed","approved","rejected","cancelled"]}},additionalProperties:false}},
  {name:"quolab.connectors.propose_assignment",description:"Stage a connector assignment proposal. This does not apply or change active routing.",inputSchema:{type:"object",properties:{connector_id:{type:"string",format:"uuid"},module_id:{type:"string",enum:["architect","architect-pro","quantum-app-studio","quantum-puzzle","projects","nexus-connectors"]},resource_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]},reason:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["connector_id","module_id","resource_kind"],additionalProperties:false}},
  {name:"quolab.puzzle.list_pending_submissions",description:"List pending Quantum App submissions for first-party QuOLab administrators. External OAuth clients cannot review or publish.",inputSchema:{type:"object",properties:{limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false}},
+ {name:"quolab.puzzle.get_pending_submission",description:"Read the full source of one pending Puzzle submission for first-party active QuOLab administrators to review.",inputSchema:{type:"object",properties:{app_id:{type:"string",minLength:1,maxLength:160}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.puzzle.review_submission",description:"Approve or reject a pending app submission. First-party active admin session only. Approval publishes a new version to the public Puzzle catalogue; agents cannot self-approve.",inputSchema:{type:"object",properties:{app_id:{type:"string",minLength:1,maxLength:160},decision:{type:"string",enum:["approve","reject"]},reason:{type:"string",maxLength:2000}},required:["app_id","decision"],additionalProperties:false}},
  {name:"quolab.puzzle.list_published_apps",description:"Search the public Quantum Puzzle catalogue. Returns metadata only.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
  {name:"quolab.puzzle.get_published_app",description:"Read a published public Quantum Puzzle app, including its code for inspection. Does not execute or modify it.",inputSchema:{type:"object",properties:{app_id:{type:"string",maxLength:160}},required:["app_id"],additionalProperties:false}},
@@ -593,6 +594,50 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   await audit(db,userId,null,agent,"connector.propose_assignment",{proposal_id:data.id,module_id:moduleId,resource_kind:kind});
   return toolResult({...data,applied:false,requires_user_approval:true});
  }
+ if(name==="quolab.puzzle.list_pending_submissions"){
+  const elevated=await requireFirstPartyAdmin(clientId,userId);
+  const limit=Math.max(1,Math.min(100,Number(a.limit)||20));
+  const {data,error:e}=await elevated.from("quantum_pending_apps").select("id,name,title,description,tags,status,created_by,submitted_by,submitted_at,updated_at").eq("status","pending").order("submitted_at",{ascending:true}).limit(limit);
+  if(e)throw new Error("pending_submission_list_failed");
+  await audit(db,userId,null,"first_party_admin","puzzle.list_pending_submissions",{count:data?.length||0});
+  return toolResult({submissions:data||[],limit});
+ }
+ if(name==="quolab.puzzle.get_pending_submission"){
+  const elevated=await requireFirstPartyAdmin(clientId,userId);
+  const id=str(a.app_id,"app_id",160,true)!;
+  const {data,error:e}=await elevated.from("quantum_pending_apps").select("*").eq("id",id).eq("status","pending").maybeSingle();
+  if(e||!data)throw new Error("pending_submission_not_found");
+  await audit(db,userId,id,"first_party_admin","puzzle.get_pending_submission");
+  return toolResult({...data,server_url:safeEndpoint(data.server_url||"")});
+ }
+ if(name==="quolab.puzzle.review_submission"){
+  const elevated=await requireFirstPartyAdmin(clientId,userId);
+  const id=str(a.app_id,"app_id",160,true)!;
+  const decision=str(a.decision,"decision",16,true)!;
+  if(!["approve","reject"].includes(decision))throw new Error("invalid_review_decision");
+  const {data:pending,error:pendingError}=await elevated.from("quantum_pending_apps").select("*").eq("id",id).eq("status","pending").maybeSingle();
+  if(pendingError||!pending)throw new Error("pending_submission_not_found");
+  const reason=str(a.reason,"reason",2000)||"";
+  if(decision==="approve"){
+   const {data:existing,error:existingError}=await elevated.from("quantum_published_apps").select("version,created_at,created_by").eq("id",id).maybeSingle();
+   if(existingError)throw new Error("published_version_lookup_failed");
+   const now=new Date().toISOString();
+   const row={id:pending.id,name:pending.name,title:pending.title,description:pending.description||"",tags:pending.tags||"",duration:Number.isInteger(pending.duration)?pending.duration:8,python_code:pending.python_code||"",html_code:pending.html_code||"",server_url:safeEndpoint(pending.server_url||""),created_by:existing?.created_by||pending.created_by||pending.submitted_by,published_by:userId,published_at:now,version:(existing?.version||0)+1,is_active:true,created_at:existing?.created_at||pending.created_at||now,updated_at:now};
+   const {data:published,error:publishError}=await elevated.from("quantum_published_apps").upsert(row,{onConflict:"id"}).select("id,title,version,published_at,is_active").single();
+   if(publishError||!published)throw new Error("puzzle_publish_failed");
+   const {error:statusError}=await elevated.from("quantum_pending_apps").update({status:"approved",updated_at:now}).eq("id",id).eq("status","pending");
+   if(statusError)throw new Error("submission_review_status_update_failed");
+   await elevated.from("quantum_app_drafts").update({status:"ready",updated_at:now}).eq("id",id);
+   await audit(db,userId,id,"first_party_admin","puzzle.approve_submission",{reason,version:row.version});
+   return toolResult({decision:"approved",published,reason});
+  }
+  const now=new Date().toISOString();
+  const {error:rejectError}=await elevated.from("quantum_pending_apps").update({status:"rejected",updated_at:now}).eq("id",id).eq("status","pending");
+  if(rejectError)throw new Error("submission_review_status_update_failed");
+  await elevated.from("quantum_app_drafts").update({status:"draft",updated_at:now}).eq("id",id);
+  await audit(db,userId,id,"first_party_admin","puzzle.reject_submission",{reason});
+  return toolResult({decision:"rejected",app_id:id,reason});
+ }
  if(name==="quolab.puzzle.list_published_apps"){
   const q=str(a.query,"query",120)||"";const limit=Math.min(Math.max(Number(a.limit)||30,1),50);
   let query=db.from("quantum_published_apps").select("id,name,title,description,tags,duration,version,published_at,is_active").eq("is_active",true).order("published_at",{ascending:false}).limit(limit);
@@ -674,6 +719,35 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   }
   await audit(db,userId,id,"quantum_app_studio","app.test_draft",{request_id:requestId,success:execution.success===true,version:draft.version});
   return toolResult({app_id:id,name:draft.name,version:draft.version,request_id:requestId,execution,status:ready?"ready":draft.status,ready_for_submission:ready,published:false});
+ }
+ if(name==="quolab.app.submit_draft"){
+  const id=str(a.app_id,"app_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
+  const {data:draft,error:draftError}=await db.from("quantum_app_drafts").select("id,owner_id,name,description,python_code,html_code,server_url,manifest,status,version,created_at").eq("id",id).eq("owner_id",userId).maybeSingle();
+  if(draftError||!draft)throw new Error("draft_not_found_or_not_owned");
+  if(draft.status!=="ready")throw new Error("draft_must_pass_successful_test_before_submission");
+  const elevated=adminDb();
+  const {data:existing,error:existingError}=await elevated.from("quantum_pending_apps").select("id,submitted_by,status").eq("id",id).maybeSingle();
+  if(existingError)throw new Error("submission_lookup_failed");
+  if(existing&&existing.submitted_by&&existing.submitted_by!==userId)throw new Error("submission_id_conflict");
+  const manifest=obj(draft.manifest||{});
+  const tags=Array.isArray(manifest.tags)?manifest.tags.map(x=>String(x).slice(0,40)).slice(0,20).join(", "):String(manifest.tags||"").slice(0,1000);
+  const duration=Number(manifest.duration||8);
+  if(!Number.isInteger(duration)||duration<1||duration>120)throw new Error("invalid_app_duration");
+  const now=new Date().toISOString();
+  const row={id,name:draft.name,title:draft.name,description:draft.description||"",tags,duration,python_code:draft.python_code||"",html_code:draft.html_code||"",server_url:safeEndpoint(draft.server_url||""),created_by:userId,status:"pending",submitted_by:userId,submitted_at:now,updated_at:now};
+  let result;
+  if(existing){const {data,error:e}=await elevated.from("quantum_pending_apps").update(row).eq("id",id).eq("submitted_by",userId).select("id,name,title,status,submitted_at").single();if(e||!data)throw new Error("submission_update_failed");result=data;}
+  else{const {data,error:e}=await elevated.from("quantum_pending_apps").insert(row).select("id,name,title,status,submitted_at").single();if(e||!data)throw new Error("submission_create_failed");result=data;}
+  await audit(db,userId,id,agent,"app.submit_draft",{version:draft.version});
+  return toolResult({...result,approval_required:true,published:false});
+ }
+ if(name==="quolab.app.get_submission"){
+  const id=str(a.app_id,"app_id",80,true)!;
+  const elevated=adminDb();
+  const {data,error:e}=await elevated.from("quantum_pending_apps").select("id,name,title,description,status,submitted_by,submitted_at,updated_at").eq("id",id).maybeSingle();
+  if(e||!data||data.submitted_by!==userId)throw new Error("submission_not_found_or_not_owned");
+  await audit(db,userId,id,"external_ai","app.get_submission");
+  return toolResult(data);
  }
  if(name==="quolab.app.get_open_url"){
   const id=str(a.app_id,"app_id",80,true)!;const {data,error:e}=await db.from("quantum_app_drafts").select("id,name").eq("id",id).maybeSingle();
