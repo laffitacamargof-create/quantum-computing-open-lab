@@ -266,6 +266,70 @@ paths:
             schema: { type: object }
       responses:
         '200': { description: Updated draft }
+  /apps/drafts/{app_id}/submit:
+    post:
+      operationId: submitAppDraft
+      summary: Submit a successfully tested private draft for Puzzle review
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Submission queued for review; not published }
+        '400': { description: Draft must pass its test before submission }
+        '401': { description: Signed-in user required }
+  /apps/drafts/{app_id}/submission:
+    get:
+      operationId: getAppSubmission
+      summary: Read the caller's app submission status
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Submission status }
+        '404': { description: Submission not found or not owned }
+  /puzzle/submissions:
+    get:
+      operationId: listPendingPuzzleSubmissions
+      summary: List pending submissions for first-party active administrators
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Pending submissions metadata }
+        '403': { description: First-party active administrator required }
+  /puzzle/submissions/{app_id}:
+    get:
+      operationId: getPendingPuzzleSubmission
+      summary: Read a pending app source for first-party administrator review
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Pending app source and metadata }
+        '403': { description: First-party active administrator required }
+  /puzzle/submissions/{app_id}/review:
+    post:
+      operationId: reviewPuzzleSubmission
+      summary: Approve or reject a pending submission; approval publishes a new catalogue version
+      parameters:
+        - { in: path, name: app_id, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Review completed; approval publishes to Puzzle }
+        '403': { description: First-party active administrator required }
   /apps/drafts/{app_id}/open-url:
     post:
       operationId: getPrivateAppDraftEditorLink
