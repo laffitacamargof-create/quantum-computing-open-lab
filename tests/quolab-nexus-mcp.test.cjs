@@ -5,6 +5,7 @@ const sql=fs.readFileSync("supabase/migrations/20261201190000_nexus_agent_worksp
 const links=fs.readFileSync("supabase/migrations/20261201210000_quantum_app_draft_capability_links.sql","utf8");
 const workspaceSql=fs.readFileSync("supabase/migrations/20261201220000_nexus_shared_agent_workspaces.sql","utf8");
 const proposalSql=fs.readFileSync("supabase/migrations/20261201200000_nexus_connector_assignment_proposals.sql","utf8");
+const hardenSql=fs.readFileSync("supabase/migrations/20261202060000_harden_nexus_agent_rls_and_share_lookup.sql","utf8");
 const studio=fs.readFileSync("quolab-nexus-app-studio.html","utf8");
 const openapi=fs.readFileSync("integrations/mcp/openapi.yaml","utf8");
 assert.match(edge,/signed_in_user_required/);
@@ -60,6 +61,9 @@ assert.match(proposalSql,/nexus_connector_assignment_proposals/);
 assert.match(proposalSql,/revoke update on public\.nexus_connector_assignment_proposals/);
 assert.match(workspaceSql,/nexus_reject_agent_share/);
 assert.match(workspaceSql,/nexus_cancel_agent_share/);
+assert.match(hardenSql,/is_anonymous/);
+assert.match(hardenSql,/nexus_agent_artifacts\.id/);
+assert.match(hardenSql,/nexus_approve_agent_share/);
 assert.match(workspaceSql,/revoke update on public\.nexus_agent_share_proposals/);
 assert.match(studio,/openNexusDraftFromLink/);
 assert.match(studio,/saveNexusAgentDraft/);
