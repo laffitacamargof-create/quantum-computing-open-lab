@@ -4,7 +4,7 @@
 
 ## Current deployment state
 
-- Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 12**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
+- Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 13**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
 - Live unauthenticated checks: protected-resource metadata returned HTTP 200; `/api/v1/resources` and `/api/v1/operator/status` returned HTTP 401.
 - Fourteen additive migrations are recorded in the active QCOL2 migration history. The workspace, artifact, artifact-share, explicit read/write/execute permission, activity, connector assignment, Vault-secret and private draft tables are present.
 - No new migration or live database mutation was part of the latest code update.
@@ -49,7 +49,7 @@
 2. **OAuth 2.1:** enable Supabase's hosted OAuth Server in the QCOL2 Dashboard; publish the consent page from the default branch; register a client; test authorization-code/PKCE, refresh, denial and revocation with ChatGPT/Claude or other target clients. Metadata is live, but hosted OAuth enablement and token exchange are not verified.
 3. **Authenticated E2E:** run MCP discovery, tools/list, workspace/artifact permissions, runtime execution and operator status with a dedicated test user. Use a GitHub Actions secret for the token; never commit it or paste it into chat.
 4. **Quantum hardware:** implement and verify real provider adapters/QPU job dispatch. Local Qiskit/Aer runtime execution is not QPU execution.
-5. **Circuit source interoperability:** Circuit Researcher currently accepts normalized circuit payloads. The supported source subset is deliberately restricted: arbitrary Python, loops, dynamic control flow, custom gates and unsupported framework features are rejected rather than evaluated or approximated.
+5. **Circuit source interoperability:** Circuit Researcher accepts normalized circuit payloads and a restricted straight-line source subset for Qiskit, Cirq, PennyLane and Amazon Braket. Arbitrary Python, loops, dynamic control flow, custom gates and unsupported framework features are rejected rather than evaluated or approximated.
 6. **App lifecycle:** full HTML/JS App Studio preview and verification; Puzzle save/duplicate/evolve, review/submission and publication approval workflows.
 7. **Broader connector operations:** live provider execution adapters and quota-aware failover, preserving the selected primary model and avoiding duplicate billing.
 8. **Collaboration:** current sharing is artifact-level with explicit read/write/execute grants and approval. Full workspace-level multi-agent collaboration and conflict resolution remain incomplete.
