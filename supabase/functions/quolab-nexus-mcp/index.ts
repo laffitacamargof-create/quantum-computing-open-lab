@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ALLOWED_ORIGINS = new Set(["https://laffitacamargof-create.github.io","https://quantum-computing-open-lab.vercel.app","http://localhost:4173","http://localhost:5173","http://127.0.0.1:4173","http://127.0.0.1:5173"]);
-const PROTOCOL_VERSION = "2025-03-26";
+const PROTOCOL_VERSION = "2026-07-28";
+const SUPPORTED_PROTOCOLS = ["2026-07-28","2025-11-25","2025-06-18","2025-03-26"];
 const MAX_BODY = 1_100_000;
 const buckets = new Map<string,{start:number;count:number}>();
 const catalog = [
@@ -41,12 +42,12 @@ function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="http
 
 function reply(status:number,body:unknown,origin:string|null,extra:Record<string,string>={}) {
  const allowed=origin&&ALLOWED_ORIGINS.has(origin)?origin:"https://laffitacamargof-create.github.io";
- return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version","Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
+ return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version, mcp-method, mcp-name, mcp-param-*","Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
 }
 function result(id:unknown,value:unknown){return {jsonrpc:"2.0",id,result:value};}
 function error(id:unknown,code:number,message:string){return {jsonrpc:"2.0",id,error:{code,message}};}
-function toolResult(data:unknown){return {content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
-function toolError(message:string){return {content:[{type:"text",text:JSON.stringify({ok:false,message})}],isError:true};}
+function toolResult(data:unknown){return {resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.1.0"}},content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
+function toolError(message:string){return {resultType:"complete",content:[{type:"text",text:JSON.stringify({ok:false,message})}],isError:true};}
 async function body(req:Request){
  const declared=Number(req.headers.get("content-length")||0);if(declared>MAX_BODY)throw new Error("payload_too_large");
  if(!req.body)return "";const reader=req.body.getReader(),parts:Uint8Array[]=[];let size=0;
@@ -293,12 +294,31 @@ Deno.serve(async(req:Request)=>{
  if(isRest)return await routeRest(req,requestUrl,db,user.id);
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
  if(msg?.jsonrpc!=="2.0"||typeof msg.method!=="string")return reply(400,error(msg?.id,-32600,"Invalid JSON-RPC request"),origin);
+ const headerVersion=req.headers.get("MCP-Protocol-Version");
+ const metaVersion=msg.params?._meta?.["io.modelcontextprotocol/protocolVersion"];
+ const legacyVersion=msg.method==="initialize"?msg.params?.protocolVersion:undefined;
+ const protocolVersion=headerVersion||metaVersion||legacyVersion||"2025-03-26";
+ if(!SUPPORTED_PROTOCOLS.includes(protocolVersion))return reply(400,error(msg.id,-32600,"Unsupported MCP protocol version",{supportedVersions:SUPPORTED_PROTOCOLS}),origin);
+ const modernProtocol=protocolVersion==="2026-07-28";
+ if(modernProtocol){
+  if(!headerVersion||headerVersion!==metaVersion)return reply(400,error(msg.id,-32600,"MCP-Protocol-Version header must match request _meta protocolVersion"),origin);
+  if(req.headers.get("Mcp-Method")!==msg.method)return reply(400,error(msg.id,-32600,"Mcp-Method header must match JSON-RPC method"),origin);
+  const expectedName=msg.method==="tools/call"?String(msg.params?.name||""):msg.method==="resources/read"?String(msg.params?.uri||""):"";
+  if(expectedName&&req.headers.get("Mcp-Name")!==expectedName)return reply(400,error(msg.id,-32600,"Mcp-Name header must match request name or URI"),origin);
+ }
  if(msg.method.startsWith("notifications/"))return reply(202,null,origin);
- if(msg.method==="initialize")return reply(200,result(msg.id,{protocolVersion:PROTOCOL_VERSION,capabilities:{tools:{listChanged:false},resources:{listChanged:false}},serverInfo:{name:"QuOLab Nexus MCP",version:"0.1.0"}}),origin);
- if(msg.method==="ping")return reply(200,result(msg.id,{}),origin);
- if(msg.method==="tools/list")return reply(200,result(msg.id,{tools:toolDefs}),origin);
- if(msg.method==="resources/list")return reply(200,result(msg.id,{resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}]}),origin);
- if(msg.method==="resources/read"){const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32002,"Resource not found"),origin);return reply(200,result(msg.id,{contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}]}),origin);}
+ if(msg.method==="server/discover"&&modernProtocol)return reply(200,result(msg.id,{
+  resultType:"complete",supportedVersions:SUPPORTED_PROTOCOLS,
+  capabilities:{tools:{},resources:{}},
+  _meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}},
+  instructions:"QuOLab Nexus exposes private app drafts, shared workspaces, connector inventory, Puzzle discovery and resource search. The external large model remains responsible for deep reasoning. A small operational model is optional; if unavailable, call the same tools directly.",
+  ttlMs:3600000,cacheScope:"public"
+ }),origin);
+ if(msg.method==="initialize"&&!modernProtocol)return reply(200,result(msg.id,{protocolVersion:protocolVersion,capabilities:{tools:{listChanged:false},resources:{listChanged:false}},serverInfo:{name:"QuOLab Nexus MCP",version:"0.2.0"}}),origin);
+ if(msg.method==="ping"&&!modernProtocol)return reply(200,result(msg.id,{}),origin);
+ if(msg.method==="tools/list")return reply(200,result(msg.id,{resultType:"complete",tools:toolDefs,ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}}}),origin);
+ if(msg.method==="resources/list")return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);
+ if(msg.method==="resources/read"){const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32002,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}],ttlMs:3600000,cacheScope:"public"}),origin);}
  if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
  return reply(200,error(msg.id,-32601,"Method not found"),origin);
 });
