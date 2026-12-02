@@ -843,6 +843,7 @@ window.addEventListener('message', e => {
     if(imported){
       load({n:imported.n,init:Array(imported.n).fill('0'),gates:imported.gates,title:imported.title},opts);
       if(imported.warnings.length)APP.sim.warnings.push(...imported.warnings);
+      if(Array.isArray(e.data.importWarnings))APP.sim.warnings.push(...e.data.importWarnings.map(String));
     }else if(e.data.circuit && Array.isArray(e.data.circuit.gates) && e.data.circuit.gates.length){
       // Do not strand the user because one source-code construct is unsupported by the safe parser.
       // The Notebook's structured circuit is an independent import path.
