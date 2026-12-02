@@ -242,7 +242,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    return {g,c,t,...(p.length?{p}:{})};
   });
   const init=Array.isArray(circuit.init)?circuit.init:undefined;
-  if(init&&(init.length!==n||init.some(x=>!["0","1","+","-"].includes(String(x)))))throw new Error("researcher_invalid_initial_state");
+  if(init&&(init.length!==n||init.some(x=>!["0","1","+","-","i","-i"].includes(String(x)))))throw new Error("researcher_invalid_initial_state");
   const payload={title:String(circuit.title||"").slice(0,160),n,...(init?{init}:{}),gates:normalized};
   const encoded=encodeURIComponent(JSON.stringify(payload));
   if(encoded.length>45000)throw new Error("researcher_payload_too_large");
