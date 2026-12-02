@@ -29,6 +29,8 @@ const toolDefs = [
  {name:"quolab.app.get_open_url",description:"Get the direct Quantum App Studio URL for an owned private draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}}
 ];
 function env(k:string){return Deno.env.get(k)?.trim()||"";}
+function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password)return "";return u.origin+u.pathname;}catch(_){return "";}}
+
 function reply(status:number,body:unknown,origin:string|null,extra:Record<string,string>={}) {
  const allowed=origin&&ALLOWED_ORIGINS.has(origin)?origin:"https://laffitacamargof-create.github.io";
  return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version","Access-Control-Allow-Methods":"GET, POST, PATCH, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
@@ -112,7 +114,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   let query=db.from("nexus_user_api_connections").select("id,service_kind,provider,endpoint_url,model,auth_type,display_name,enabled,created_at,updated_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(100);
   if(kind)query=query.eq("service_kind",kind);
   const {data,error:e}=await query;if(e)throw new Error("connector_list_failed");
-  return toolResult((data||[]).map((item:any)=>({...item,secret_available:item.auth_type!=="none",credentials_exposed:false})));
+  return toolResult((data||[]).map((item:any)=>({id:item.id,service_kind:item.service_kind,provider:item.provider,endpoint:safeEndpoint(item.endpoint_url),model:item.model,auth_type:item.auth_type,display_name:item.display_name,enabled:item.enabled,secret_available:item.auth_type!=="none",credentials_exposed:false,created_at:item.created_at,updated_at:item.updated_at})));
  }
  if(name==="quolab.resources.status"){
   const {data,error:e}=await db.from("nexus_user_api_connections").select("service_kind,enabled").eq("user_id",userId);
@@ -161,7 +163,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const nameValue=str(a.name,"name",160,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
   const py=str(a.python_code,"python_code",500000)||"";const html=str(a.html_code,"html_code",500000)||"";
   const description=str(a.description,"description",4000)||"";const server=str(a.server_url,"server_url",2000)||"";
-  if(server&&!/^https:\/\//i.test(server))throw new Error("server_url_must_be_https");
+  if(server&&!safeEndpoint(server))throw new Error("server_url_must_be_https_without_embedded_credentials_or_query");
   const manifest=obj(a.manifest);
   const {data,error:e}=await db.from("quantum_app_drafts").insert({owner_id:userId,name:nameValue,description,python_code:py,html_code:html,server_url:server,nexus_slot:str(a.nexus_slot,"nexus_slot",20)||"cpu",nexus_connector_id:str(a.nexus_connector_id,"nexus_connector_id",160)||"",manifest,created_by_agent:agent,updated_by_agent:agent}).select("id,name,description,version,status,created_at,updated_at").single();
   if(e||!data)throw new Error("draft_create_failed");
@@ -177,7 +179,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const id=str(a.app_id,"app_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
   const patch:Record<string,unknown>={updated_by_agent:agent,updated_at:new Date().toISOString()};
   for(const [k,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000],["nexus_connector_id",160]] as const){const v=str(a[k],k,max);if(v!==undefined)patch[k]=v;}
-  if(patch.server_url&&!/^https:\/\//i.test(String(patch.server_url)))throw new Error("server_url_must_be_https");
+  if(patch.server_url&&!safeEndpoint(String(patch.server_url)))throw new Error("server_url_must_be_https_without_embedded_credentials_or_query");
   if(a.manifest!==undefined)patch.manifest=obj(a.manifest);if(a.nexus_slot!==undefined){const slot=str(a.nexus_slot,"nexus_slot",20,true)!;if(!["cpu","qpu","storage"].includes(slot))throw new Error("invalid_nexus_slot");patch.nexus_slot=slot;}
   const {data,error:e}=await db.from("quantum_app_drafts").update(patch).eq("id",id).select("id,name,description,version,status,updated_at").maybeSingle();
   if(e||!data)throw new Error("draft_update_failed_or_not_owned");await audit(db,userId,id,agent,"app.update_draft",{fields:Object.keys(patch)});return toolResult(data);
