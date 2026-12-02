@@ -169,7 +169,7 @@ The small operator is not part of this large-model provider pool. It is a separa
 
 ## 10. Database and identity dependency boundary
 
-Nine additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, and secure Supabase user profiles were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; connector writes require an active secure profile; share-decision RPCs enforce owner/recipient identity. Existing user accounts and rows were not migrated or rewritten.
+Eleven additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, and secure Supabase user profiles were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; connector writes require an active secure profile; privileged Vault and share-decision implementations live in the non-exposed connector_private schema behind SECURITY INVOKER RPC wrappers. Existing user accounts and rows were not migrated or rewritten.
 
 The hosted MCP Edge Function is deployed on QCOL2. Version 6 uses in-function Supabase Auth `getUser(token)` verification and rejects anonymous users. Gateway JWT verification is disabled so the function can publish public OAuth resource metadata; all protected routes still require a verified user token, while the Studio draft-link route requires a hashed, expiring capability token. This security boundary is covered by the live unauthenticated smoke tests and CI.
 
