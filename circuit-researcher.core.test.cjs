@@ -57,19 +57,20 @@ T('Rejects non-unitary custom matrix',()=>{assert.throws(()=>buildSim({n:1,gates
 const importer=html.slice(html.indexOf('function parseFrameworkCode'),html.indexOf('/*CODE-IMPORT-END*/'));
 const parseFrameworkCode=new Function(importer+';return parseFrameworkCode;')();
 T('Framework importer recognizes Qiskit RZ rotation',()=>{
-  const r=parseFrameworkCode('from qiskit import QuantumCircuit\\nqc=QuantumCircuit(1)\\nqc.rz(1.2,0)');
+  const r=parseFrameworkCode('from qiskit import QuantumCircuit\nqc=QuantumCircuit(1)\nqc.rz(1.2,0)');
   assert.equal(r.gates.length,1);assert.equal(r.gates[0].g,'RZ');assert(near(r.gates[0].p[0],1.2));
 });
 T('Framework importer expands parameterized Qiskit functions containing RZ',()=>{
-  const src='from qiskit import QuantumCircuit\\nimport numpy as np\\nt=1.0\\ndef circuito(eps,t,tau):\\n Om=np.hypot(eps,2*t)\\n theta=np.arctan2(2*t,eps)\\n qc=QuantumCircuit(1)\\n qc.ry(-theta,0)\\n qc.rz(Om*tau,0)\\n qc.ry(theta,0)\\n return qc\\nqc=circuito(0.0,t,np.pi/(2*t))';
+  const src='from qiskit import QuantumCircuit\nimport numpy as np\nt=1.0\ndef circuito(eps,t,tau):\n Om=np.hypot(eps,2*t)\n theta=np.arctan2(2*t,eps)\n qc=QuantumCircuit(1)\n qc.ry(-theta,0)\n qc.rz(Om*tau,0)\n qc.ry(theta,0)\n return qc\nqc=circuito(0.0,t,np.pi/(2*t))';
   const r=parseFrameworkCode(src);assert.equal(r.gates.length,3);assert.equal(r.gates[1].g,'RZ');assert(near(r.gates[1].p[0],Math.PI));
 });
 T('Framework importer accepts NumPy custom unitary matrices',()=>{
-  const src='from qiskit import QuantumCircuit\\nimport numpy as np\\nqc=QuantumCircuit(1)\\nqc.unitary(np.array([[0,1],[1,0]], dtype=complex),[0])';
+  const src='from qiskit import QuantumCircuit\nimport numpy as np\nqc=QuantumCircuit(1)\nqc.unitary(np.array([[0,1],[1,0]], dtype=complex),[0])';
   const r=parseFrameworkCode(src);assert.equal(r.gates[0].g,'UNITARY');assert.deepEqual(r.gates[0].matrix,[[0,1],[1,0]]);
 });
 T('Framework importer recognizes Qiskit QFT append',()=>{
-  const r=parseFrameworkCode('from qiskit import QuantumCircuit\\nfrom qiskit.circuit.library import QFT\\nqc=QuantumCircuit(2)\\nqc.append(QFT(2),[0,1])');
+  const r=parseFrameworkCode('from qiskit import QuantumCircuit\nfrom qiskit.circuit.library import QFT\nqc=QuantumCircuit(2)\nqc.append(QFT(2),[0,1])');
   assert.equal(r.gates[0].g,'QFT');assert.equal(r.gates[0].t.length,2);
 });
-\nconsole.log(pass+' passed');
+
+console.log(pass+' passed');
