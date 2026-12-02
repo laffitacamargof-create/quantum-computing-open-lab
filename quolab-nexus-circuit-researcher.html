@@ -443,6 +443,7 @@ function parseFrameworkCode(source) {
   const pennMap={Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
   const cirqMap={H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ',ISWAP:'SWAP'};
   const braketMap={h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',vi:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
+  for(const line of lines){const cm=line.match(/^([A-Za-z_]\\w*)\\s*=\\s*(.+)$/);if(cm&&(/^(?:[-+]?(?:\\d|\\.\\d))/.test(cm[2])||/^(?:(?:math|np|numpy)\\.)?pi\\b/i.test(cm[2]))){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
   for(const line of lines){
     let m;
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:math\.|np\.|numpy\.)?pi\s*([*/+-])?\s*(\d+(?:\.\d+)?)?$/i))){constants[m[1]]=evalAngle(m[0].slice(m[0].indexOf('=')+1));continue;}
