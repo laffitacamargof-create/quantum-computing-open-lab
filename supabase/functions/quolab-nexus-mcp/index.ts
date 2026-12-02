@@ -328,7 +328,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  if(new URL(req.url).pathname.endsWith("/draft-link"))return await handleDraftLink(req,origin);
  const requestUrl=new URL(req.url);
  const isRest=requestUrl.pathname.includes("/api/v1/");
- const functionPath=requestUrl.pathname.split("/api/v1/")[0].replace(/\\/+$/,"");
+ const functionPath=trimTrailingSlashes(requestUrl.pathname.split("/api/v1/")[0]);
  const resourceUrl=requestUrl.origin+functionPath;
  const metadataPath=functionPath+"/.well-known/oauth-protected-resource";
  const metadataUrl=requestUrl.origin+metadataPath;
@@ -337,7 +337,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
   if(!supabaseUrl)return reply(503,{error:"oauth_issuer_not_configured"},origin);
   return reply(200,{
    resource:resourceUrl,
-   authorization_servers:[supabaseUrl.replace(/\\/+$/,"")+OAUTH_ISSUER_SUFFIX],
+   authorization_servers:[trimTrailingSlashes(supabaseUrl)+OAUTH_ISSUER_SUFFIX],
    bearer_methods_supported:["header"],
    resource_documentation:"https://github.com/laffitacamargof-create/quantum-computing-open-lab"
   },origin,{"Access-Control-Allow-Methods":"GET, OPTIONS"});
