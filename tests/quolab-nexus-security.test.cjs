@@ -12,6 +12,9 @@ const connectorVaultSql = read("supabase/migrations/20261202055046_nexus_connect
 const connectorVaultGrantSql = read("supabase/migrations/20261202055434_nexus_connector_vault_grant_hardening.sql");
 const connectorCore = read("quolab-nexus-connectors-core.js");
 const connectorPage = read("quolab-nexus-connectors.html");
+const shell = read("index.html");
+const secureIdentitySql = read("supabase/migrations/20261202055818_nexus_secure_user_identity.sql");
+const oauthConsent = read("oauth/consent.html");
 const config = read("quolab-nexus-supabase-config.js");
 const requirements = read("requirements.txt");
 const docker = read("Dockerfile");
@@ -67,6 +70,17 @@ assert.match(connectorCore, /quolab_nexus_ai_auth_v1/);
 assert.match(connectorCore, /ServerVault/);
 assert.match(connectorPage, /NC\.ServerVault\.sync/);
 assert.match(connectorPage, /server credential cleanup still needs attention/);
+const secureRegister = shell.slice(shell.indexOf("async function doRegister"), shell.indexOf("function doFounder"));
+assert.match(secureRegister, /auth\\/v1\\/signup/);
+assert.doesNotMatch(secureRegister, /dbSet\\(['"]users['"]/);
+assert.match(shell, /SERVER_AUTH_STORAGE_KEY/);
+assert.match(shell, /secureSession/);
+assert.match(secureIdentitySql, /create or replace function public\\.nexus_handle_new_user/);
+assert.match(secureIdentitySql, /revoke update on public\\.nexus_user_profiles from authenticated/);
+assert.match(secureIdentitySql, /username_ci/);
+assert.match(oauthConsent, /quolab_nexus_server_auth_v1/);
+assert.match(oauthConsent, /quolab-nexus-connectors\\.html\\?server-auth=1/);
+
 
 
 assert.match(config, /sb_publishable_/);
