@@ -466,27 +466,27 @@ function parseFrameworkCode(source) {
   const qubits = Object.create(null), gates = [], warnings = [];
   let n = 0, circuitVar = 'qc', qreg = 'q';
   const evalAngle = expr => {
-    let x=String(expr).trim().replace(/Math\\.PI|math\\.pi|np\\.pi|numpy\\.pi|\\bpi\\b/gi,'PI').replace(/(?:np|numpy|math|Math)\\.(hypot|arctan2|atan2|sin|cos|sqrt|exp|abs)/gi,'$1');
-    const tokens=x.match(/(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+\\-]?\\d+)?|[A-Za-z_]\\w*|\\*\\*|[()+\\-*/ ,]/gi)||[];
-    if(tokens.join('').replace(/\\s/g,'')!==x.replace(/\\s/g,''))throw new Error('Invalid angle expression: '+expr);
+    let x=String(expr).trim().replace(/Math\.PI|math\.pi|np\.pi|numpy\.pi|\bpi\b/gi,'PI').replace(/(?:np|numpy|math|Math)\.(hypot|arctan2|atan2|sin|cos|sqrt|exp|abs)/gi,'$1');
+    const tokens=x.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+\-]?\d+)?|[A-Za-z_]\w*|\*\*|[()+\-*/ ,]/gi)||[];
+    if(tokens.join('').replace(/\s/g,'')!==x.replace(/\s/g,''))throw new Error('Invalid angle expression: '+expr);
     let i=0;const funcs={hypot:(...v)=>Math.hypot(...v),arctan2:(y,x)=>Math.atan2(y,x),atan2:(y,x)=>Math.atan2(y,x),sin:v=>Math.sin(v),cos:v=>Math.cos(v),sqrt:v=>Math.sqrt(v),exp:v=>Math.exp(v),abs:v=>Math.abs(v)};
     function atom(){const t=tokens[i++];if(t==='+')return atom();if(t==='-')return -atom();if(t==='('){const v=sum();if(tokens[i++]!==')')throw Error('Unclosed expression');return v;}
-      if(t&&/^[A-Za-z_]\\w*$/.test(t)){if(tokens[i]==='('){i++;const args=[];if(tokens[i]!==')'){do{args.push(sum());if(tokens[i]!==',')break;i++;}while(i<tokens.length);}if(tokens[i++]!==')')throw Error('Unclosed function call');if(!funcs[t.toLowerCase()])throw Error('Unsupported math function: '+t);return funcs[t.toLowerCase()](...args);}if(t==='PI')return Math.PI;if(Number.isFinite(constants[t]))return constants[t];throw Error('Unknown numeric variable: '+t);}
+      if(t&&/^[A-Za-z_]\w*$/.test(t)){if(tokens[i]==='('){i++;const args=[];if(tokens[i]!==')'){do{args.push(sum());if(tokens[i]!==',')break;i++;}while(i<tokens.length);}if(tokens[i++]!==')')throw Error('Unclosed function call');if(!funcs[t.toLowerCase()])throw Error('Unsupported math function: '+t);return funcs[t.toLowerCase()](...args);}if(t==='PI')return Math.PI;if(Number.isFinite(constants[t]))return constants[t];throw Error('Unknown numeric variable: '+t);}
       const v=Number(t);if(!Number.isFinite(v))throw Error('Invalid angle');return v;}
     function power(){let v=atom();if(tokens[i]==='**'){i++;v=Math.pow(v,atom());}return v;}
     function product(){let v=power();while(tokens[i]==='*'||tokens[i]==='/'){const op=tokens[i++],z=power();v=op==='*'?v*z:v/z;}return v;}
     function sum(){let v=product();while(tokens[i]==='+'||tokens[i]==='-'){const op=tokens[i++],z=product();v=op==='+'?v+z:v-z;}return v;}
     const v=sum();if(i!==tokens.length||!Number.isFinite(v))throw Error('Invalid angle expression: '+expr);return v;
   };
-  const splitArgs = str => {const out=[];let cur='',depth=0,quote='';for(let i=0;i<str.length;i++){const c=str[i];if(quote){cur+=c;if(c===quote&&str[i-1]!=='\\')quote='';continue;}if(c==='"'||c==="'"){quote=c;cur+=c;continue;}if('([{'.includes(c))depth++;if(')]}'.includes(c))depth--;if(c===','&&depth===0){out.push(cur.trim());cur='';}else cur+=c;}if(cur.trim())out.push(cur.trim());return out;};
+  const splitArgs = str => {const out=[];let cur='',depth=0,quote='';for(let i=0;i<str.length;i++){const c=str[i];if(quote){cur+=c;if(c===quote&&str[i-1]!=='\')quote='';continue;}if(c==='"'||c==="'"){quote=c;cur+=c;continue;}if('([{'.includes(c))depth++;if(')]}'.includes(c))depth--;if(c===','&&depth===0){out.push(cur.trim());cur='';}else cur+=c;}if(cur.trim())out.push(cur.trim());return out;};
   const ints = expr => {const a=expr.match(/-?\d+/g);return a?a.map(Number):[];};
   const qid = expr => {const z=String(expr).trim();let m=z.match(/(?:\w+\.)?\[(\d+)\]/);if(m)return +m[1];m=z.match(/(?:LineQubit|GridQubit)\((\d+)/);if(m)return +m[1];m=z.match(/^q(\d+)$/i);if(m)return +m[1];if(qubits[z]!==undefined)return qubits[z];if(/^\d+$/.test(z))return +z;throw new Error('Cannot resolve qubit reference: '+z);};
   const wireList = expr => {const z=String(expr).trim();if(/^range\s*\(/.test(z)){const a=ints(z);return Array.from({length:Math.min(64,a[0]||0)},(_,i)=>i);}if(/^\[.*\]$/.test(z))return splitArgs(z.slice(1,-1)).map(qid);return [qid(z)];};
-  const functionDefs=Object.create(null), functionBodyLines=new Set(), sourceLines=text.split('\\n');
+  const functionDefs=Object.create(null), functionBodyLines=new Set(), sourceLines=text.split('\n');
   for(let i=0;i<sourceLines.length;i++){
-    const dm=sourceLines[i].match(/^(\\s*)def\\s+([A-Za-z_]\\w*)\\s*\\((.*?)\\)\\s*:/);if(!dm)continue;
+    const dm=sourceLines[i].match(/^(\s*)def\s+([A-Za-z_]\w*)\s*\((.*?)\)\s*:/);if(!dm)continue;
     const body=[],baseIndent=dm[1].length;
-    for(let j=i+1;j<sourceLines.length;j++){const raw=sourceLines[j];if(!raw.trim())continue;const indent=(raw.match(/^\\s*/)||[''])[0].length;if(indent<=baseIndent)break;const clean=raw.trim();body.push(clean);functionBodyLines.add(clean);}
+    for(let j=i+1;j<sourceLines.length;j++){const raw=sourceLines[j];if(!raw.trim())continue;const indent=(raw.match(/^\s*/)||[''])[0].length;if(indent<=baseIndent)break;const clean=raw.trim();body.push(clean);functionBodyLines.add(clean);}
     functionDefs[dm[2]]={args:splitArgs(dm[3]),body};
   }
   const add = (name, controls, targets, params=[]) => {const all=[...controls,...targets];if(!all.length||all.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid qubit index in '+name);n=Math.max(n,...all.map(q=>q+1));gates.push({g:name,c:controls,t:targets,p:params});};
@@ -495,19 +495,19 @@ function parseFrameworkCode(source) {
   const pennMap={Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
   const cirqMap={H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
   const braketMap={h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
-  for(const line of lines){if(functionBodyLines.has(line)||/^def\\s+/.test(line))continue;const cm=line.match(/^([A-Za-z_]\\w*)\\s*=\\s*(.+)$/);if(cm){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
+  for(const line of lines){if(functionBodyLines.has(line)||/^def\s+/.test(line))continue;const cm=line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(cm){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
   const parseLines=[];
   for(const line of lines){
-    if(/^def\\s+/.test(line)||functionBodyLines.has(line))continue;
-    const call=line.match(/^([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\((.*)\\)\\s*$/);
+    if(/^def\s+/.test(line)||functionBodyLines.has(line))continue;
+    const call=line.match(/^([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\((.*)\)\s*$/);
     if(call&&functionDefs[call[2]]){
       const def=functionDefs[call[2]],args=splitArgs(call[3]);if(args.length!==def.args.length)throw new Error('Wrong argument count calling '+call[2]);
       def.args.forEach((name,i)=>{constants[name]=evalAngle(args[i]);});
-      for(const bodyLine of def.body){if(/^return\\b/.test(bodyLine))continue;const assign=bodyLine.match(/^([A-Za-z_]\\w*)\\s*=\\s*(.+)$/);if(assign){try{constants[assign[1]]=evalAngle(assign[2]);continue;}catch(_){}}parseLines.push(bodyLine);}
+      for(const bodyLine of def.body){if(/^return\b/.test(bodyLine))continue;const assign=bodyLine.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(assign){try{constants[assign[1]]=evalAngle(assign[2]);continue;}catch(_){}}parseLines.push(bodyLine);}
       continue;
     }
-    if(/^for\\b|^while\\b/.test(line)||/^print\\s*\\(/.test(line)||/^plt\\./.test(line)||/^(?:taus|P_sim|P_teo|cuentas)\\s*=/.test(line)||/^qc_medido\\s*=\\s*\\w+\\.remove_final_measurements/.test(line))continue;
-    if(/^epss\\s*=/.test(line)||/^eps\\s*=/.test(line)||/^estilo\\s*=/.test(line))continue;
+    if(/^for\b|^while\b/.test(line)||/^print\s*\(/.test(line)||/^plt\./.test(line)||/^(?:taus|P_sim|P_teo|cuentas)\s*=/.test(line)||/^qc_medido\s*=\s*\w+\.remove_final_measurements/.test(line))continue;
+    if(/^epss\s*=/.test(line)||/^eps\s*=/.test(line)||/^estilo\s*=/.test(line))continue;
     parseLines.push(line);
   }
   for(const line of parseLines){
