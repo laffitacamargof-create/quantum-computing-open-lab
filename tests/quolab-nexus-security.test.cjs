@@ -7,6 +7,7 @@ const ai = read("supabase/functions/quolab-nexus-ai/index.ts");
 const sandbox = read("quolab_execution_sandbox.py");
 const app = read("app.py");
 const flask = read("quolab_nexus_server.py");
+const runtimeAuth = read("quolab_runtime_auth.py");
 const config = read("quolab-nexus-supabase-config.js");
 const requirements = read("requirements.txt");
 const docker = read("Dockerfile");
