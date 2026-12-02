@@ -35,14 +35,11 @@ Usar **Docker SDK + CPU Basic** (o hardware CPU compatible). No seleccionar Zero
 
 ## Seguridad y configuración
 
-El servicio requiere estas variables privadas en el entorno del servidor:
-
-- `SUPABASE_URL`: URL del proyecto Supabase QCOL2.
-- `SUPABASE_PUBLISHABLE_KEY` o `SUPABASE_ANON_KEY`: clave pública del proyecto (no es una service-role key).
+El Dockerfile del runtime de este proyecto incluye `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` como valores públicos de configuración para QCOL2. Ambos pueden sobrescribirse desde la configuración del host. La publishable key no es una service-role key; nunca se debe introducir una service-role/secret key en la imagen ni en el cliente.
 
 Los endpoints `/run` y `/run/predict` exigen `Authorization: Bearer <access_token>` de un usuario Supabase autenticado y activo. El runtime valida el token contra Supabase Auth y comprueba `nexus_user_profiles.account_status = active` antes de ejecutar. Las sesiones anónimas se rechazan. El límite local es 30 ejecuciones por usuario/minuto; el gateway MCP mantiene además sus propios límites.
 
-Los endpoints `/health` y `/health/predict` solo informan del estado del sandbox y no ejecutan código.
+Los endpoints `/health` y `/health/predict` solo informan del estado del sandbox y de la configuración de identidad; devuelven estado no saludable si falta cualquiera de los dos.
 
 ## API para el ecosistema QuOLab Nexus
 
