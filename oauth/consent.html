@@ -10,7 +10,7 @@
 main{width:min(100%,640px);background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px}
 h1{font-size:1.5rem;margin:0 0 8px}p{color:var(--muted)}.client{font-size:1.1rem;color:var(--text);font-weight:650}
 dl{display:grid;grid-template-columns:130px 1fr;gap:8px 16px;border-block:1px solid var(--line);padding:16px 0;overflow-wrap:anywhere}dt{color:var(--muted)}dd{margin:0}
-ul{padding-left:22px}.actions{display:flex;gap:12px;margin-top:24px;flex-wrap:wrap}button,a.button{border:1px solid var(--line);border-radius:10px;padding:11px 18px;font:inherit;text-decoration:none;cursor:pointer}
+ul{padding-left:22px}.permissions{border:1px solid var(--line);border-radius:12px;padding:14px;margin:18px 0}.permissions label{display:flex;gap:10px;align-items:flex-start;padding:7px 0;color:var(--text)}.permissions input{margin-top:5px}.permissions small{display:block;color:var(--muted)}.actions{display:flex;gap:12px;margin-top:24px;flex-wrap:wrap}button,a.button{border:1px solid var(--line);border-radius:10px;padding:11px 18px;font:inherit;text-decoration:none;cursor:pointer}
 .approve{background:var(--accent);color:#08111f;border-color:var(--accent);font-weight:700}.deny{background:transparent;color:var(--danger)}
 #status{white-space:pre-wrap}.hidden{display:none}
 </style>
@@ -22,7 +22,15 @@ ul{padding-left:22px}.actions{display:flex;gap:12px;margin-top:24px;flex-wrap:wr
 <section id="loading"><p id="status">Checking your QuOLab session…</p></section>
 <section id="consent" class="hidden">
 <p class="client" id="client-name"></p>
-<dl><dt>Application</dt><dd id="client-description"></dd><dt>Redirect address</dt><dd id="redirect-uri"></dd><dt>Requested access</dt><dd id="scope-summary"></dd></dl>
+<dl><dt>Application</dt><dd id="client-description"></dd><dt>Redirect address</dt><dd id="redirect-uri"></dd><dt>OAuth scopes</dt><dd id="scope-summary"></dd><dt>Client ID</dt><dd id="client-id"></dd></dl>
+<fieldset class="permissions"><legend>QuOLab permissions</legend><p>These controls determine which QuOLab capabilities this application can use. You can change them later from your first-party QuOLab session.</p>
+<label><input type="checkbox" name="quolab-permission" value="read" checked disabled><span><strong>Read ecosystem</strong><small>Browse resources, workspaces, artifacts and published apps</small></span></label>
+<label><input type="checkbox" name="quolab-permission" value="write" checked><span><strong>Create and edit</strong><small>Create or update private drafts, circuits, notebooks and workspace artifacts</small></span></label>
+<label><input type="checkbox" name="quolab-permission" value="execute" checked><span><strong>Execute code</strong><small>Run Python, circuits, notebook cells, Puzzle apps and Studio tests in the isolated runtime</small></span></label>
+<label><input type="checkbox" name="quolab-permission" value="connectors" checked><span><strong>Manage connectors</strong><small>Inspect and test AI connectors and propose assignments</small></span></label>
+<label><input type="checkbox" name="quolab-permission" value="share" checked><span><strong>Manage sharing</strong><small>Propose, review and revoke artifact shares within your account permissions</small></span></label>
+<label><input type="checkbox" name="quolab-permission" value="operator" checked><span><strong>Use the operator</strong><small>Request validated multi-step plans from the optional operator service</small></span></label>
+</fieldset>
 <p>Approving gives this external application access as your QuOLab user, subject to the permissions shown and QuOLab's server-side access controls. Only approve applications you recognize.</p>
 <div class="actions"><button id="approve" class="approve" type="button">Approve access</button><button id="deny" class="deny" type="button">Deny</button></div>
 </section>
@@ -35,6 +43,9 @@ const supabase=createClient(QUOLAB_NEXUS_SUPABASE_CONFIG.supabaseUrl,QUOLAB_NEXU
 const params=new URLSearchParams(location.search);
 const authorizationId=params.get("authorization_id");
 const status=document.getElementById("status");
+let oauthClientId="";
+let oauthClientName="External AI application";
+let oauthRedirectUri="";
 const loading=document.getElementById("loading");
 const consent=document.getElementById("consent");
 const signin=document.getElementById("signin");
@@ -45,6 +56,18 @@ async function decide(approve){
  buttons.forEach(button=>button.disabled=true);
  setStatus(approve?"Approving access…":"Denying access…");
  try{
+  if(approve){
+   if(!oauthClientId)throw new Error("OAuth client ID is missing; access was not approved.");
+   const permissions=Array.from(document.querySelectorAll('input[name="quolab-permission"]:checked')).map(input=>input.value);
+   if(!permissions.includes("read"))permissions.unshift("read");
+   const {data:grant,error:grantError}=await supabase.rpc("nexus_set_oauth_client_permissions",{
+    p_client_id:oauthClientId,
+    p_client_name:oauthClientName,
+    p_redirect_uri:oauthRedirectUri,
+    p_permissions:permissions
+   });
+   if(grantError||!grant?.ok)throw grantError||new Error("Could not save QuOLab permissions.");
+  }
   const result=approve
    ?await supabase.auth.oauth.approveAuthorization(authorizationId)
    :await supabase.auth.oauth.denyAuthorization(authorizationId);
@@ -67,7 +90,12 @@ try{
   const {data,error}=await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
   if(error||!data)throw error||new Error("Invalid authorization request.");
   if(!("authorization_id" in data)&&data.redirect_url){setStatus("Returning to the application…");location.replace(data.redirect_url);show(loading);}else{
-  document.getElementById("client-name").textContent=data.client?.name||"External AI application";
+  oauthClientId=String(data.client?.client_id||data.client?.id||"").trim();
+  oauthClientName=String(data.client?.name||"External AI application").slice(0,160);
+  oauthRedirectUri=String(data.redirect_uri||"").slice(0,500);
+  document.getElementById("client-name").textContent=oauthClientName;
+  document.getElementById("client-id").textContent=oauthClientId||"Unavailable";
+  if(!oauthClientId)document.getElementById("approve").disabled=true;
   document.getElementById("client-description").textContent=data.client?.description||"No description provided";
   document.getElementById("redirect-uri").textContent=data.redirect_uri||"Not provided";
   const scopes=String(data.scope||"").split(/\s+/).filter(Boolean);
