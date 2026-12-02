@@ -21,7 +21,7 @@ This branch is an additive architecture and implementation proposal. It does not
 
 ## Native browser module adapter
 
-The native QNexusAi shell now loads `integrations/domain-adapters/browser-module-adapter.js` after its existing `QuOLabNexusAgent` connector. It exposes `window.QuOLabNexusDomainOperations` and reuses existing module behavior:
+The native QNexusAi shell loads `integrations/domain-adapters/browser-module-adapter.js` and lazily creates `window.QuOLabNexusDomainOperations` when an action is dispatched. It reuses existing module behavior:
 
 - Notebook and Open Lab commands use their existing acknowledged `OPENQ_AI_*` message protocol.
 - Puzzle, nested App Studio, Projects, Nexus Connectors and Help use the existing guarded UI connector.
@@ -37,7 +37,7 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 - Workspace/artifact operations and explicit cross-user share proposals.
 - Agent activity records.
 - Connector/resource metadata listing and staged assignment proposals; proposals do not alter live routing.
-- Public Puzzle app/resource discovery operations.
+- Public Puzzle app/resource discovery and sandboxed Python execution operations.\n- Artifact-backed remote Open Lab circuit and Quantum Notebook CRUD, version checks, Qiskit cell/circuit execution and saved execution receipts.\n- Private App Studio draft testing through the same isolated runtime.\n- Native QNexusAi optional operator planning routed through the authenticated Server Vault session; the operator service key never enters the browser.
 - Optional small-operator delegation with tool allowlisting, bounded sequential execution and direct-mode fallback.
 - OpenAPI contract, operator adapter contract, security/identity migration plan, tests and CI checks.
 - Twelve additive migrations covering workspaces, artifacts, activity, connector proposals, scoped draft links, RLS hardening, Vault-backed connector secrets and secure Supabase user profiles have been applied to QCOL2 on 2026-12-02; the active migration history and resulting schema were queried after application.
@@ -45,11 +45,11 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 ## Not production complete
 
 - The current QuOLab browser account flow is local-browser identity; it is not a secure server identity for external OAuth. Hosted ChatGPT/Claude integration still requires server-backed identity and OAuth 2.1 authorization code + PKCE, scopes, client consent, token rotation and revocation.
-- MCP/REST now exposes `quolab.runtime.status` and `quolab.runtime.execute_python`, forwarding the authenticated user token to the isolated Python runtime. The remote runtime host is not yet deployed and `QUOLAB_RUNTIME_URL` is not configured. The module-specific Notebook/Open Lab server adapters, Studio runtime lifecycle, Puzzle execution/submission lifecycle and QPU dispatch are not complete. A catalog entry or static tool schema is not proof that a module operation is implemented.
-- The optional operator service is not deployed, and the adapter is not yet wired into the live native QNexusAi action loop.
-- The four new migrations are now recorded in the active QCOL2 migration history; the older baseline history was left untouched.
+- MCP/REST exposes artifact-backed remote circuit and Notebook operations, Studio draft testing, Puzzle Python execution and `quolab.runtime.status` / `quolab.runtime.execute_python`. These operations persist in shared workspace artifacts and execute through the isolated runtime; they do not mirror or control a currently open browser tab. The remote runtime host is not yet deployed and `QUOLAB_RUNTIME_URL` is not configured. Real QPU dispatch, Puzzle review/submission/publication workflow and full HTML app preview lifecycle remain incomplete.
+- The optional operator planner service and OCI bootstrap are implemented, and the native QNexusAi action loop now requests plans through its authenticated Server Vault session. The OCI host is not provisioned, the service API secrets are not configured, and no small model is connected.
+- Twelve additive migrations are recorded in the active QCOL2 migration history; the older baseline history was left untouched.
 - The deployed endpoint has not yet been proven with a real signed-in external client token. CI now includes an unauthenticated live smoke test and can run authenticated discovery/resource checks when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
-- Hosted remote execution for Open Lab/Notebook, Python/Qiskit runtime dispatch, real QPU jobs and provider-specific connector health tests are not yet implemented. The current hosted MCP server does not tunnel into a browser tab.
+- The remote Open Lab/Notebook artifact operations are implemented but depend on the not-yet-deployed Python/Qiskit runtime. Real QPU jobs and provider-specific execution adapters beyond the current AI connector health checks remain pending. The hosted MCP server does not tunnel into a browser tab.
 - The OAuth consent UI and protected-resource metadata handler are implemented; the MCP Edge Function advertises RFC 9728 metadata and a Bearer challenge. The hosted Supabase OAuth 2.1 server still needs to be enabled in the QCOL2 Dashboard, and client registration, PKCE exchange, refresh/revocation and target-client tests are not complete.
 
 ## JavaScript client SDK
@@ -88,8 +88,8 @@ Do not put a service-role key or provider API key in this client. The token must
 
 ## Database and deployment status
 
-QCOL2 is the active Supabase project. Five additive migrations were applied on 2026-12-02: private app drafts and activity, connector assignment proposals, scoped draft-link tokens, shared workspaces/artifacts and share workflows, then anonymous-session RLS hardening and the shared-artifact correlation fix. Migration history, table existence, RLS state and RPC grants were queried after application. No existing user data or accounts were rewritten.
+QCOL2 is the active Supabase project. Twelve additive migrations were applied on 2026-12-02: private app drafts and activity, connector assignment proposals, scoped draft-link tokens, shared workspaces/artifacts and share workflows, Vault-backed connector secrets, secure user identity, RLS hardening and private RPC wrappers. Migration history, table existence, RLS state and RPC grants were queried after application. No existing user data or accounts were rewritten.
 
 The MCP Edge Function is ACTIVE on QCOL2 at version 10 with `verify_jwt=false` so public protected-resource metadata can be discovered. The function itself validates every protected request with `auth.getUser(token)` and rejects anonymous sessions; the draft-link route requires a hashed, expiring capability. CI checks unauthenticated REST/MCP rejection, OAuth metadata and Bearer challenges. Authenticated discovery/resource checks run when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
 
-The PR remains a draft and is not merged to `main`. The whole ecosystem is not production-complete until the runtime host is deployed, module-specific remote adapters and provider-specific dispatch are implemented, Supabase OAuth 2.1 is enabled and tested with target clients, the operator service is deployed if desired, and authenticated end-to-end tests pass.
+The implementation branch has not been merged to `main`. The whole ecosystem is not production-complete until the OCI runtime/operator host is provisioned, the MCP Edge Function is updated to the new source, Supabase OAuth 2.1 is enabled and tested with target clients, real authenticated end-to-end tests pass, and QPU/provider-specific dispatch is completed.
