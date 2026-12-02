@@ -62,6 +62,13 @@ check('Researcher accepts only same-origin host circuit messages and replies wit
   has(files.researcher, /QUOLAB_RESEARCH_CIRCUIT/, 'Missing circuit receiver');
   has(files.researcher, /QUOLAB_RESEARCH_LOADED/, 'Missing load acknowledgement');
 });
+check('QNexusAi can navigate to and operate the Researcher through its domain adapter', () => {
+  has(files.shell, /AI_SCREENS\s*=\s*\[[^\]]*'circuit-researcher'/, 'Researcher is missing from AI navigation');
+  has(files.shell, /'circuit-researcher':\['load_circuit','import_code','set_step','play','pause','get_state'\]/, 'Researcher domain operations are not allowlisted');
+  has(files.shell, /QUOLAB_RESEARCH_RETURN_SAVE/, 'Missing AI return-and-save bridge');
+  has(files.researcher, /QUOLAB_RESEARCH_AGENT_ACTION/, 'Missing Researcher AI message receiver');
+});
+
 check('Researcher auto-detects and safely imports Qiskit, Cirq, PennyLane and Braket snippets', () => {
   const start=files.researcher.indexOf('/*CODE-IMPORT-START*/');
   const end=files.researcher.indexOf('/*CODE-IMPORT-END*/')+'/*CODE-IMPORT-END*/'.length;
