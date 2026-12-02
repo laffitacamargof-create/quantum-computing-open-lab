@@ -419,6 +419,9 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  const db=createClient(supabaseUrl,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:userData,error:userError}=await db.auth.getUser(token);const user=userData?.user;
  if(userError||!user||user.is_anonymous===true)return reply(401,{error:"signed_in_user_required"},origin,{"WWW-Authenticate":challenge+', error="invalid_token"'});
+ const {data:profile,error:profileError}=await db.from("nexus_user_profiles").select("account_status").eq("user_id",user.id).maybeSingle();
+ if(profileError||!profile)return reply(403,{error:"secure_user_profile_required"},origin);
+ if(profile.account_status!=="active")return reply(403,{error:"account_not_active"},origin);
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
  if(isRest)return await routeRest(req,requestUrl,db,user.id,token);
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
