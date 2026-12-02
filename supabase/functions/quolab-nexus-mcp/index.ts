@@ -119,9 +119,12 @@ function adminDb(){
 
 async function requireFirstPartyAdmin(clientId:string|null,userId:string){
  if(clientId!==null)throw new Error("first_party_admin_session_required");
+ const founderUserId=env("QUOLAB_FOUNDER_USER_ID");
+ if(!founderUserId)throw new Error("founder_identity_not_configured");
+ if(userId!==founderUserId)throw new Error("founder_user_required");
  const elevated=adminDb();
  const {data:profile,error}=await elevated.from("nexus_user_profiles").select("role,account_status").eq("user_id",userId).maybeSingle();
- if(error||!profile||profile.role!=="admin"||profile.account_status!=="active")throw new Error("active_admin_required");
+ if(error||!profile||profile.role!=="admin"||profile.account_status!=="active")throw new Error("active_founder_admin_required");
  return elevated;
 }
 async function resolveClientAccess(db:any,userId:string):Promise<{clientId:string|null;permissions:Set<string>}>{
@@ -620,6 +623,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const reason=str(a.reason,"reason",2000)||"";
   if(decision==="approve"){
    const {data:existing,error:existingError}=await elevated.from("quantum_published_apps").select("version,created_at,created_by").eq("id",id).maybeSingle();
+   if(pending.server_url&&!safeEndpoint(pending.server_url))throw new Error("unsafe_pending_server_url");
    if(existingError)throw new Error("published_version_lookup_failed");
    const now=new Date().toISOString();
    const row={id:pending.id,name:pending.name,title:pending.title,description:pending.description||"",tags:pending.tags||"",duration:Number.isInteger(pending.duration)?pending.duration:8,python_code:pending.python_code||"",html_code:pending.html_code||"",server_url:safeEndpoint(pending.server_url||""),created_by:existing?.created_by||pending.created_by||pending.submitted_by,published_by:userId,published_at:now,version:(existing?.version||0)+1,is_active:true,created_at:existing?.created_at||pending.created_at||now,updated_at:now};
