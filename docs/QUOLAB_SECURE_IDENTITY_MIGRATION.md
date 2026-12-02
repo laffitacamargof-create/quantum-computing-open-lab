@@ -2,7 +2,7 @@
 
 ## Why this is required
 
-The existing web login stores user records and passwords in browser localStorage. The AI gateway's current Supabase session is anonymous. The active database's user profile and connector policies require a non-anonymous authenticated Supabase user.
+The legacy local account store still contains historical username/password records for backward compatibility. New registration and email login use Supabase Auth. The AI gateway can still fall back to an anonymous session when no secure account is connected. The active database's user profile, connector and Vault policies require a non-anonymous authenticated Supabase user.
 
 A remote ChatGPT/Claude connector cannot safely authenticate from a localStorage username/password or an anonymous session. Never trust a user ID, role or password supplied by the browser or by an AI model.
 
@@ -10,15 +10,15 @@ A remote ChatGPT/Claude connector cannot safely authenticate from a localStorage
 
 Use Supabase Auth as the authoritative account identity, while preserving existing QuOLab local data during a transition period.
 
-1. Add secure email/password registration and login backed by Supabase Auth.
-2. Store username/display name in auth user metadata and synchronize the public profile through a server-controlled trigger.
-3. Keep legacy local accounts temporarily available for local/offline use, but do not grant them remote API access.
-4. Add a migration wizard that imports non-secret profile settings, owned project metadata and supported local artifacts after the user signs into the new account.
-5. Do not upload local passwords. Do not upload local API keys. Ask the user to re-enter provider credentials into a server-side encrypted vault.
-6. Link browser sessions to Supabase Auth access/refresh sessions using secure storage and refresh rotation.
-7. Add OAuth 2.1 authorization code + PKCE for MCP clients, with user login, explicit consent, RFC 9207 issuer binding, per-client grants, scope selection, token rotation and revocation.
-8. Publish protected-resource and authorization-server metadata for the MCP endpoint.
-9. Test the OAuth flow independently with ChatGPT and Claude before enabling production connector instructions.
+1. **Implemented:** secure email/password registration and login backed by Supabase Auth; new registrations no longer write passwords into the legacy `users` config.
+2. **Implemented:** username/display name profile synchronization through the server-controlled `nexus_handle_new_user` trigger. Role and account-status fields are not user-updatable.
+3. **Implemented as transition:** legacy local accounts remain available for offline/local use, but their identity is not accepted by MCP or the server Vault. Existing legacy password records have not been deleted or rewritten.
+4. Pending: a migration wizard to import non-secret profile settings, owned project metadata and supported local artifacts after secure sign-in.
+5. **Implemented for new connector saves:** connector metadata and credentials sync directly from the UI to Supabase Vault. Existing local credentials are not uploaded automatically; users must re-enter them.
+6. **Implemented:** browser sessions use a separate non-anonymous Supabase Auth access/refresh session in sessionStorage; QNexusAi prefers that token and falls back to its anonymous session only for local/legacy operation.
+7. Partial: OAuth consent UI is implemented, but the hosted Supabase OAuth 2.1 server still needs to be enabled and client PKCE, token rotation and revocation tested.
+8. **Implemented:** MCP protected-resource metadata and Bearer challenge are deployed. Authorization-server metadata depends on enabling the hosted OAuth server.
+9. Pending: end-to-end OAuth tests with ChatGPT and Claude.
 
 ## OAuth scopes
 
