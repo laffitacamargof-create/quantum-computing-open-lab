@@ -44,14 +44,23 @@
       resources:()=>rest("GET","resources"),
       resourceStatus:()=>rest("GET","resources/status"),
       runtimeStatus:()=>rest("GET","runtime/status"),
+      operatorStatus:()=>rest("GET","operator/status"),
       executePython:(code,requestId)=>rest("POST","runtime/execute",{code,request_id:requestId}),
+      createCircuit:input=>rest("POST","quantum/circuits",input),
+      circuit:id=>rest("GET","quantum/circuits/"+encodeURIComponent(id)),
+      updateCircuit:(id,patch)=>rest("PATCH","quantum/circuits/"+encodeURIComponent(id),patch),
+      runCircuit:(id,requestId)=>rest("POST","quantum/circuits/"+encodeURIComponent(id)+"/run",{request_id:requestId}),
+      createNotebook:input=>rest("POST","quantum/notebooks",input),
+      notebook:id=>rest("GET","quantum/notebooks/"+encodeURIComponent(id)),
+      updateNotebook:(id,patch)=>rest("PATCH","quantum/notebooks/"+encodeURIComponent(id),patch),
+      executeNotebookCell:(id,cellId,requestId)=>rest("POST","quantum/notebooks/"+encodeURIComponent(id)+"/cells/"+encodeURIComponent(cellId)+"/execute",{request_id:requestId}),
       connectors:kind=>rest("GET","connectors"+(kind?"?service_kind="+encodeURIComponent(kind):"")),
-      testAIConnector:id=>rest("POST","connectors/"+encodeURIComponent(id)+"/test-ai",{}),
       testAIConnector:id=>rest("POST","connectors/"+encodeURIComponent(id)+"/test-ai",{}),
       proposeConnectorAssignment:proposal=>rest("POST","connectors/assignment-proposals",proposal),
       connectorProposals:status=>rest("GET","connectors/assignment-proposals"+(status?"?status="+encodeURIComponent(status):"")),
       puzzleApps:(query,limit)=>rest("GET","puzzle/apps?"+new URLSearchParams({...(query?{query}:{}),...(limit?{limit:String(limit)}:{})}).toString()),
       puzzleApp:id=>rest("GET","puzzle/apps/"+encodeURIComponent(id)),
+      runPuzzleApp:(id,requestId)=>rest("POST","puzzle/apps/"+encodeURIComponent(id)+"/run",{request_id:requestId}),
       projectResources:(query,kind,limit)=>rest("GET","projects/resources?"+new URLSearchParams({...(query?{query}:{}),...(kind?{kind}:{}),...(limit?{limit:String(limit)}:{})}).toString()),
       activity:(artifactId,limit)=>rest("GET","activity?"+new URLSearchParams({...(artifactId?{artifact_id:artifactId}:{}),...(limit?{limit:String(limit)}:{})}).toString()),
       workspaces:()=>rest("GET","workspaces"),
@@ -65,7 +74,8 @@
       createAppDraft:input=>rest("POST","apps/drafts",input),
       appDraft:id=>rest("GET","apps/drafts/"+encodeURIComponent(id)),
       updateAppDraft:(id,patch)=>rest("PATCH","apps/drafts/"+encodeURIComponent(id),patch),
-      appStudioUrl:id=>rest("POST","apps/drafts/"+encodeURIComponent(id)+"/open-url",{})
+      appStudioUrl:id=>rest("POST","apps/drafts/"+encodeURIComponent(id)+"/open-url",{}),
+      testAppDraft:(id,requestId)=>rest("POST","apps/drafts/"+encodeURIComponent(id)+"/test",{request_id:requestId})
     });
   }
   const api=Object.freeze({create,version:"0.2.0",protocolVersion:VERSION});
