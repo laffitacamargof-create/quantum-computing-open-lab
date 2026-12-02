@@ -453,7 +453,8 @@ function explainGate(g) {
 function parseFrameworkCode(source) {
   if (typeof source !== 'string' || !source.trim()) throw new Error('Paste circuit source code first.');
   if (source.length > 50000) throw new Error('Code input is limited to 50 KB.');
-  const text = source.replace(/\r/g,'');
+  // Strip Python docstrings before the safe, non-executing circuit parser scans statements.
+  const text = source.replace(/\r/g,'').replace(/("""|''')[\s\S]*?\1/g,'');
   const low = text.toLowerCase();
   let framework = low.includes('pennylane') || /\bqml\./i.test(text) ? 'PennyLane'
     : low.includes('amazon-braket') || /\bbraket\./i.test(text) ? 'Amazon Braket'
