@@ -54,7 +54,7 @@ This is a browser-native adapter. It does not provide a remote MCP tunnel into a
 
 ## JavaScript client SDK
 
-`integrations/mcp/client.js` provides REST convenience methods and a modern MCP 2026-07-28 transport client. It accepts a signed-in user's access-token provider; it does not store credentials. OAuth client onboarding is provided by Supabase Auth after the hosted OAuth server is enabled.
+`integrations/mcp/client.js` provides REST convenience methods and a modern MCP 2026-07-28 transport client. It accepts a signed-in user's access-token provider; it does not store credentials. OAuth client onboarding uses Supabase Auth's live OIDC/OAuth endpoints; each external client still needs registration and an end-to-end PKCE test.
 
 Example:
 
@@ -100,7 +100,7 @@ QCOL2 is the active Supabase project. Fourteen additive migrations were applied 
 
 The MCP Edge Function is ACTIVE on QCOL2 at version 17 with `verify_jwt=false` so public protected-resource metadata can be discovered. The function itself validates every protected request with `auth.getUser(token)` and rejects anonymous sessions; the draft-link route requires a hashed, expiring capability. CI checks unauthenticated REST/MCP rejection, OAuth metadata and Bearer challenges. Authenticated discovery/resource checks run when `QUOLAB_MCP_TEST_ACCESS_TOKEN` is configured.
 
-The implementation branch has not been merged to `main`, although its MCP Edge Function source is deployed to QCOL2 version 17. App Studio submissions now require a successful test; Puzzle moderation is first-party admin-only and remains disabled until `QUOLAB_FOUNDER_USER_ID` is configured and the profile-privilege hardening migration is applied. The whole ecosystem is not production-complete until the OCI runtime/operator host is provisioned, Supabase OAuth 2.1 is enabled and tested with target clients, real authenticated end-to-end tests pass, and QPU/provider-specific dispatch is completed.
+The implementation branch has not been merged to `main`, although its MCP Edge Function source is deployed to QCOL2 version 17. App Studio submissions now require a successful test; Puzzle moderation is first-party admin-only and remains disabled until `QUOLAB_FOUNDER_USER_ID` is configured and the profile-privilege hardening migration is applied. The whole ecosystem is not production-complete until the OCI runtime/operator host is provisioned, OAuth client registration and PKCE/token exchange are tested with target clients, real authenticated end-to-end tests pass, and QPU/provider-specific dispatch is completed.
 
 
 ## OAuth client capability grants
