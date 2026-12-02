@@ -8,6 +8,7 @@ on:
       - feature/quolab-nexus-real-specialist-dispatch
       - feature/nexus-connectors-remove-library
       - fix/nexus-connectors-release-20261120-b
+      - feat/nexus-superagent-mcp-core
   pull_request:
     paths:
       - "index.html"
@@ -47,6 +48,8 @@ on:
       - ".dockerignore"
       - ".github/workflows/validate-nexus-agent.yml"
       - ".github/workflows/deploy-pages.yml"
+      - "oauth/**"
+      - "docs/QUOLAB_*.md"
 
 concurrency:
   group: validate-quolab-nexus-${{ github.event.pull_request.number || github.ref }}
