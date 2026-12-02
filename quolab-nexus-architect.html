@@ -1841,9 +1841,9 @@ async function initPyodide() {
 function mapOpNameToGateId(opName) {
     const map = {
         'h': 'H', 'x': 'X', 'y': 'Y', 'z': 'Z', 's': 'S', 't': 'T', 'sx': 'SX',
-        'rx': 'RX', 'ry': 'RY', 'rz': 'RZ', 'p': 'RZ',
-        'cx': 'CX', 'cz': 'CZ', 'swap': 'SWAP', 'cp': 'CZ',
-        'ccx': 'CCX', 'cswap': 'CSW', 'mcx': 'CCX',
+        'rx': 'RX', 'ry': 'RY', 'rz': 'RZ', 'p': 'P', 'u': 'U', 'u1': 'P', 'u2': 'U', 'u3': 'U',
+        'cx': 'CX', 'cnot': 'CX', 'cy': 'CY', 'cz': 'CZ', 'ch': 'CH', 'cp': 'CP', 'crx': 'CRX', 'cry': 'CRY', 'crz': 'CRZ',
+        'swap': 'SWAP', 'ccx': 'CCX', 'toffoli': 'CCX', 'ccz': 'CCZ', 'cswap': 'CSW', 'mcx': 'CCX',
         'measure': 'M'
     };
     return map[opName] || 'H';
@@ -1874,12 +1874,21 @@ const QCOL_PROBE_PY = [
   '            elif isinstance(__v, (list, tuple)) and __v and all(isinstance(__x, __QC) for __x in __v):',
   '                __qc = __v[-1]',
   '    if __qc is not None:',
+  '        try:',
+  "            from qiskit import transpile as __qtranspile",
+  "            __qc = __qtranspile(__qc, basis_gates=['id','x','y','z','h','s','sdg','t','tdg','sx','rx','ry','rz','p','u','cx','cy','cz','ch','crx','cry','crz','cp','swap','ccx','cswap'], optimization_level=0)",
+  '        except Exception:',
+  '            pass',
   '        __ops = []',
   '        for __ci in __qc.data:',
   '            __op = __ci.operation',
   "            if __op.name in ('barrier', 'delay'):",
   '                continue',
-  "            __d = {'n': __op.name, 'q': [__qc.find_bit(__q).index for __q in __ci.qubits]}",
+  "            __d = {'n': __op.name, 'q': [__qc.find_bit(__q).index for __q in __ci.qubits], 'p': []}",
+  '            try:',
+  "                __d['p'] = [float(__x) for __x in __op.params]",
+  '            except Exception:',
+  "                __d['p'] = []",
   "            if __op.name.startswith('qtg_'):",
   "                __lb = str(getattr(__op, 'label', '') or '')",
   "                __d['info'] = {'qtg': __op.name[4:], 'v': int(__lb.split('@')[1]) if '@' in __lb else None, 'p': [float(__x) for __x in __op.params]}",
@@ -1924,8 +1933,8 @@ function nexusExtractStruct(output) {
 }
 const _BLOCK_DEF = { id: 'BLK', sym: '▦', bg: '#6a1b9a', glow: '#c06bff', desc: 'Composite block', code: '', block: true };
 function mapOpStrict(opName) {
-  const map = { 'h':'H','x':'X','y':'Y','z':'Z','s':'S','t':'T','sx':'SX','rx':'RX','ry':'RY','rz':'RZ','p':'RZ',
-                'cx':'CX','cz':'CZ','swap':'SWAP','cp':'CZ','ccx':'CCX','cswap':'CSW','mcx':'CCX' };
+  const map = { 'id':'I','i':'I','h':'H','x':'X','y':'Y','z':'Z','s':'S','sdg':'SDG','t':'T','tdg':'TDG','sx':'SX','rx':'RX','ry':'RY','rz':'RZ','p':'P','u':'U','u1':'P','u2':'U','u3':'U',
+                'cx':'CX','cnot':'CX','cy':'CY','cz':'CZ','ch':'CH','cp':'CP','crx':'CRX','cry':'CRY','crz':'CRZ','swap':'SWAP','ccx':'CCX','toffoli':'CCX','ccz':'CCZ','cswap':'CSW','mcx':'CCX' };
   return map[opName] || null;
 }
 function _blockText(o) {
