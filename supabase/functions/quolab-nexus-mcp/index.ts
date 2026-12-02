@@ -22,6 +22,7 @@ const toolDefs = [
  {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
  {name:"quolab.resources.list",description:"List QuOLab modules and their documented capabilities. Read-only.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.connectors.list",description:"List the authenticated user’s AI, CPU, QPU, storage and external API connectors without exposing credentials or secret references.",inputSchema:{type:"object",properties:{service_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]}},additionalProperties:false}},
+ {name:"quolab.connectors.test_ai",description:"Test an owned AI connector against its provider non-billable models endpoint. The credential is retrieved from Supabase Vault on the server and is never returned to the model.",inputSchema:{type:"object",properties:{connector_id:{type:"string",format:"uuid"}},required:["connector_id"],additionalProperties:false}},
  {name:"quolab.resources.status",description:"Summarize configured connector resources. Configured does not mean the remote service passed a live health test.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.connectors.proposals.list",description:"List staged connector assignment proposals. Does not change live routing.",inputSchema:{type:"object",properties:{status:{type:"string",enum:["proposed","approved","rejected","cancelled"]}},additionalProperties:false}},
  {name:"quolab.connectors.propose_assignment",description:"Stage a connector assignment proposal. This does not apply or change active routing.",inputSchema:{type:"object",properties:{connector_id:{type:"string",format:"uuid"},module_id:{type:"string",enum:["architect","architect-pro","quantum-app-studio","quantum-puzzle","projects","nexus-connectors"]},resource_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]},reason:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["connector_id","module_id","resource_kind"],additionalProperties:false}},
@@ -181,12 +182,49 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   finally{clearTimeout(timeout);}
  }
  if(name==="quolab.resources.list")return toolResult(catalog);
+ if(name==="quolab.connectors.test_ai"){
+  const connectorId=str(a.connector_id,"connector_id",80,true)!;
+  const {data:connector,error:connectorError}=await db.from("nexus_user_api_connections")
+   .select("id,user_id,service_kind,provider,model,auth_type,enabled,secret_ref")
+   .eq("id",connectorId).eq("user_id",userId).maybeSingle();
+  if(connectorError||!connector)throw new Error("connector_not_found_or_not_owned");
+  if(connector.service_kind!=="ai")throw new Error("ai_connector_required");
+  if(!connector.enabled)throw new Error("connector_disabled");
+  if(!connector.secret_ref)throw new Error("connector_secret_not_configured");
+  const endpoints:Record<string,string>={
+   openai:"https://api.openai.com/v1/models",
+   deepseek:"https://api.deepseek.com/models",
+   groq:"https://api.groq.com/openai/v1/models",
+   cerebras:"https://api.cerebras.ai/v1/models",
+   mistral:"https://api.mistral.ai/v1/models",
+   openrouter:"https://openrouter.ai/api/v1/models"
+  };
+  const provider=String(connector.provider||"");
+  const endpoint=endpoints[provider];
+  if(!endpoint)throw new Error("provider_health_check_not_supported");
+  const privileged=adminDb();
+  const {data:secretData,error:secretError}=await privileged.rpc("nexus_get_connector_secret",{p_connector_id:connectorId,p_owner_id:userId});
+  if(secretError||typeof secretData!=="string"||!secretData)throw new Error("connector_secret_unavailable");
+  let credential:any;
+  try{credential=JSON.parse(secretData);}catch(_){credential={token:secretData};}
+  const apiToken=typeof credential?.token==="string"?credential.token:"";
+  if(!apiToken)throw new Error("connector_secret_invalid");
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);const started=Date.now();
+  try{
+   const response=await fetch(endpoint,{method:"GET",headers:{Authorization:"Bearer "+apiToken,Accept:"application/json"},signal:controller.signal});
+   let payload:any={};try{payload=await response.json();}catch(_){}
+   const elapsed=Date.now()-started;
+   await audit(db,userId,null,"external_ai","connector.test_ai",{connector_id:connectorId,provider,status_code:response.status,response_ms:elapsed});
+   return toolResult({ok:response.ok,connector_id:connectorId,provider,status_code:response.status,response_ms:elapsed,model_count:Array.isArray(payload.data)?payload.data.length:null,credential_exposed:false});
+  }catch(e){throw new Error(e instanceof Error?e.message:"provider_health_check_failed");}
+  finally{clearTimeout(timeout);}
+ }
  if(name==="quolab.connectors.list"){
   const kind=str(a.service_kind,"service_kind",20);
-  let query=db.from("nexus_user_api_connections").select("id,service_kind,provider,endpoint_url,model,auth_type,display_name,enabled,created_at,updated_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(100);
+  let query=db.from("nexus_user_api_connections").select("id,service_kind,provider,endpoint_url,model,auth_type,display_name,enabled,secret_ref,created_at,updated_at").eq("user_id",userId).order("created_at",{ascending:false}).limit(100);
   if(kind)query=query.eq("service_kind",kind);
   const {data,error:e}=await query;if(e)throw new Error("connector_list_failed");
-  return toolResult((data||[]).map((item:any)=>({id:item.id,service_kind:item.service_kind,provider:item.provider,endpoint:safeEndpoint(item.endpoint_url),model:item.model,auth_type:item.auth_type,display_name:item.display_name,enabled:item.enabled,secret_available:item.auth_type!=="none",credentials_exposed:false,created_at:item.created_at,updated_at:item.updated_at})));
+  return toolResult((data||[]).map((item:any)=>({id:item.id,service_kind:item.service_kind,provider:item.provider,endpoint:safeEndpoint(item.endpoint_url),model:item.model,auth_type:item.auth_type,display_name:item.display_name,enabled:item.enabled,secret_available:Boolean(item.secret_ref),credentials_exposed:false,created_at:item.created_at,updated_at:item.updated_at})));
  }
  if(name==="quolab.workspace.create"){
   const title=str(a.name,"name",160,true)!;const description=str(a.description,"description",4000)||"";
@@ -327,6 +365,7 @@ async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:st
  else if(method==="POST"&&path==="runtime/execute"){name="quolab.runtime.execute_python";}
  else if(method==="GET"&&path==="resources/status"){name="quolab.resources.status";}
  else if(method==="GET"&&path==="connectors"){name="quolab.connectors.list";if(q.get("service_kind"))args.service_kind=q.get("service_kind");}
+ else if(method==="POST"&&/^connectors\/[0-9a-f-]{36}\/test-ai$/i.test(path)){name="quolab.connectors.test_ai";args.connector_id=path.split("/")[1];}
  else if(method==="GET"&&path==="connectors/assignment-proposals"){name="quolab.connectors.proposals.list";if(q.get("status"))args.status=q.get("status");}
  else if(method==="POST"&&path==="connectors/assignment-proposals"){name="quolab.connectors.propose_assignment";}
  else if(method==="GET"&&path==="puzzle/apps"){name="quolab.puzzle.list_published_apps";if(q.get("query"))args.query=q.get("query");if(q.get("limit"))args.limit=Number(q.get("limit"));}
