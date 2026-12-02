@@ -33,6 +33,9 @@ X-QuOLab-Request-Id: <caller-generated correlation ID>
 ```
 A successful result is the sandbox execution result, with the request correlation ID attached. Errors use HTTP status codes: 400 invalid/unsafe code, 401 missing/invalid/anonymous identity, 413 oversized request, 429 rate or concurrency limit, and 503 unavailable identity configuration/provider.
 
+## MCP and REST integration
+The hosted MCP function exposes `quolab.runtime.status` and `quolab.runtime.execute_python`. The REST facade exposes `GET /api/v1/runtime/status` and `POST /api/v1/runtime/execute`; the JavaScript client SDK includes `runtimeStatus()` and `executePython(code, requestId)`. The MCP/REST layer forwards the authenticated user's Supabase access token to the runtime over HTTPS. The runtime independently validates that token with Supabase Auth and enforces its own rate limit and sandbox policy. No service-role key is forwarded to the runtime or to the client.
+
 ## Operational limitations before production
 The current rate limiter and concurrency semaphore are process-local; they are not a distributed quota or queue. The synchronous API does not yet provide durable job records, cross-worker cancellation, idempotency persistence, or artifact storage. Those require a shared job coordinator and durable store before multi-instance production scaling. A container image passing CI is not the same as a deployed runtime. Deployment must be performed on the selected host with secrets configured, then verified using an authenticated user session and a real Qiskit job.
 
