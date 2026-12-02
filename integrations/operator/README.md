@@ -15,9 +15,9 @@ It does not generate scientific algorithms or complex application code. It does 
 
 ## Contract
 
-The operator-adapter.js module calls an optional operator service at /v1/operate. It sends a bounded user goal, catalog version, available tool names and a sanitized context snapshot. The service returns a bounded structured operation plan.
+The operator-adapter.js module calls an optional operator service at /v1/operate. It sends a bounded user goal, catalog version, available tool names and a sanitized context snapshot. The service receives request_id, goal, catalog_version, available_tools (full tool schemas), modules, a sanitized context snapshot and agent identity. It returns a bounded structured operation plan with status=planned and steps containing tool, arguments, purpose and verification.
 
-The host must validate every tool name, schema, permission and confirmation requirement before execution. The operator never receives provider API keys or raw connector secrets.
+The host validates every tool against the exact per-request allowed_tools set, then validates arguments, permissions and confirmation requirements before execution. The operator cannot invent tools or expand its own permissions. The operator never receives provider API keys or raw connector secrets.
 
 ## Failure semantics
 
