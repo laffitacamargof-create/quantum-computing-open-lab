@@ -109,7 +109,7 @@ Fallback is deterministic:
 
 ## 6. Shared domain-operation layer
 
-The MCP endpoint, native agent and human interfaces should converge on the same module operations. The tool catalog is a public contract; adapters implement operations against existing module services.
+The MCP endpoint, native agent and human interfaces should converge on the same module operations. The tool catalog is a public contract; adapters implement operations against existing module services. The native browser adapter now reuses the inherited QNexusAi module connector and the existing Notebook/Open Lab acknowledged action protocol. It is loaded after `QuOLabNexusAgent` and exposed as `window.QuOLabNexusDomainOperations`.
 
 Target operation families:
 
@@ -183,12 +183,14 @@ No live database migration, account conversion, credential migration, Edge Funct
 - Two-model responsibility split and three-mechanism separation documented.
 - Native and external execution flows defined.
 - Operator schema, allowlist, sequential execution and direct fallback specified.
+- Native browser domain adapter wired into the existing QNexusAi module connector, with ACK receipts and per-module operation allowlists.
+- Operator adapter now executes validated plans sequentially, stops on first failure and never replays completed operations.
 - Shared artifact model and permission semantics specified.
 - Large-model primary selection compatibility guaranteed.
 - No production database changes.
 
 ### Phase B — domain adapters
-- Real Notebook, Open Lab, Studio, Puzzle, connector and runtime adapters.
+- Full server-side remote adapters for Notebook, Open Lab, Studio runtime, Puzzle lifecycle, connector administration and runtime. The current browser adapter is native-browser-only; MCP does not proxy into an open tab.
 - Each operation has schema, permission, confirmation, idempotency and evidence contract.
 - Unit and integration tests prove the adapter reaches the real module service.
 
