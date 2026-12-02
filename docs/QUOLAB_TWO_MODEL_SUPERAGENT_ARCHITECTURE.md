@@ -109,15 +109,15 @@ Fallback is deterministic:
 
 ## 6. Shared domain-operation layer
 
-The MCP endpoint, native agent and human interfaces should converge on the same module operations. The tool catalog is a public contract; adapters implement operations against existing module services. The native browser adapter now reuses the inherited QNexusAi module connector and the existing Notebook/Open Lab acknowledged action protocol. It is loaded after `QuOLabNexusAgent` and exposed as `window.QuOLabNexusDomainOperations`.
+The MCP endpoint, native agent and human interfaces should converge on the same module operations. The tool catalog is a public contract; adapters implement operations against existing module services. The native shell loads `integrations/domain-adapters/browser-module-adapter.js` and lazily creates `window.QuOLabNexusDomainOperations` on the first domain action. It reuses the inherited QNexusAi module connector and the existing Notebook/Open Lab acknowledged action protocol. The native optional operator is called through the authenticated Server Vault session; the browser never receives the operator service key.
 
 Target operation families:
 
 - **Ecosystem and help:** module descriptions, capabilities, guides, status and operation discovery.
-- **Quantum Open Lab:** create/read/update circuit state, compile, run, inspect measurements, noise and visualization results.
-- **Quantum Notebook:** create/read/update cells, Markdown/LaTeX, hidden Qiskit source, execute selected cells, retrieve outputs and save state.
-- **Quantum App Studio:** create/read/update private drafts, preview/test, return direct Studio links. Agent-created drafts remain unpublished unless the user explicitly approves publication through the human-controlled workflow.
-- **Quantum Puzzle:** discover public apps, inspect app metadata/source, run permitted apps, save/duplicate/evolve where supported, submit for review and publish only through explicit approval.
+- **Quantum Open Lab:** native browser actions retain their acknowledged circuit editing/run/noise flow. Remote MCP can create/read/update versioned Qiskit circuit artifacts and execute their source through the isolated runtime, persisting execution receipts.
+- **Quantum Notebook:** native browser actions retain their acknowledged cell editing/run flow. Remote MCP can create/read/update versioned notebook artifacts with ordered code/Markdown cells, execute selected code cells and persist outputs with optimistic version checks.
+- **Quantum App Studio:** create/read/update private drafts, sandbox-test Python source and return direct Studio links. Agent-created drafts remain unpublished unless the user explicitly approves publication through the human-controlled workflow.
+- **Quantum Puzzle:** discover public apps, inspect app metadata/source and execute published Python source in the isolated runtime. Review/submission, save/duplicate/evolve and publication workflows remain to be completed where supported.
 - **Nexus Connectors:** list connector metadata and resource assignments without exposing credentials; propose changes separately from applying them.
 - **Runtime:** submit bounded jobs, inspect progress, cancel where safe, retrieve outputs and evidence. Paid QPU work requires explicit confirmation.
 - **Projects and workspace:** search resources and share versioned artifacts across agents under explicit user permissions.
@@ -179,7 +179,7 @@ The remote Python runtime now verifies Supabase users in both FastAPI and Flask 
 
 New registrations and email logins use Supabase Auth; the `nexus_handle_new_user` trigger creates secure profiles and users cannot update their own role or account status. The AI gateway accepts active secure users and legacy anonymous sessions, while MCP and remote runtime require active non-anonymous profiles. The legacy local username/password store remains available for backward compatibility, and its historical password records have not been deleted or migrated. Remote MCP and Vault access reject legacy local identities and anonymous Supabase sessions.
 
-No existing user account or connector secret was converted. Secure per-user provider-secret storage and live provider adapters remain pending.
+No existing user account or connector secret was converted. Secure per-user connector-secret storage is implemented through Supabase Vault and private RPC wrappers. Provider-specific execution adapters beyond the existing AI connector health test remain pending.
 
 ## 11. Delivery phases and completion criteria
 
@@ -197,18 +197,18 @@ No existing user account or connector secret was converted. Secure per-user prov
 - FastAPI and Flask runtime entrypoints verify Supabase identity and fail closed without a signed-in user.
 - Runtime container build and bubblewrap isolation tests pass.
 - The actual runtime host is not deployed; set `QUOLAB_RUNTIME_URL` only after host deployment and secret configuration.
-- Module-specific server-side Open Lab/Notebook adapters, app runtime lifecycle, Puzzle execution/submission lifecycle, secure connector broker and live QPU dispatch remain pending. Browser adapters are not substitutes for these remote services.
+- Artifact-backed server-side Open Lab/Notebook operations, App Studio Python draft tests and Puzzle published-Python execution are implemented in the feature branch. They depend on the OCI runtime host, which is not yet provisioned. Full HTML app preview, Puzzle review/submission, secure external API execution broker and live QPU dispatch remain pending. Browser adapters are not substitutes for remote services.
 
 ### Phase C — identity and persistence
-- Five additive database migrations applied and verified in QCOL2.
+- Twelve additive database migrations applied and verified in QCOL2.
 - RLS and share-decision ownership/recipient checks implemented.
 - Supabase user identity is verified in MCP and remote Python runtime.
-- Secure per-user connector-secret storage and provider-specific health/execution adapters remain pending.
+- Secure per-user connector-secret storage and the AI models health test are implemented. Broader provider-specific health/execution adapters remain pending.
 
 ### Phase D — external-agent production integration
 - OAuth consent page and protected-resource metadata source implemented; metadata handler deployed with the MCP function.
 - Supabase hosted OAuth 2.1 feature must still be enabled in the QCOL2 Dashboard; client registration, PKCE exchange, token refresh/revocation and target-client tests remain pending.
-- Native QNexusAi optional operator service is not deployed; no small model is connected.
+- Native QNexusAi is wired to request optional operator plans through the authenticated Server Vault session. The OCI operator service is packaged but the host is not provisioned, its secrets are not configured, and no small model is connected.
 - Authenticated end-to-end tests require a dedicated test-user token stored only as a GitHub Actions secret.
 
 ### Release rule
