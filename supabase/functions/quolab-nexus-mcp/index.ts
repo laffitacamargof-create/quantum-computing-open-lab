@@ -619,7 +619,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  throw new Error("unknown_tool");
 }
-async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string):Promise<Response>{
+async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string,clientPermissions:Set<string>,clientId:string|null):Promise<Response>{
  const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
  const q=url.searchParams;
  if(method==="GET"&&path==="operator/status"){name="quolab.operator.status";}
@@ -660,7 +660,7 @@ async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:st
  else if(method==="POST"&&/^apps\/drafts\/[0-9a-f-]{36}\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
  else return reply(404,{error:"route_not_found"},req.headers.get("origin"));
  if(method==="POST"||method==="PATCH"){try{const raw=await body(req);const parsed=raw?JSON.parse(raw):{};if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return reply(400,{error:"invalid_json_object"},req.headers.get("origin"));args={...parsed,...args};}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},req.headers.get("origin"));}}
- try{const result=await callTool(name,args,db,userId,accessToken);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
+ try{const result=await callTool(name,args,db,userId,accessToken,clientPermissions,clientId);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
  catch(e){return reply(400,{error:"operation_failed",detail:e instanceof Error?e.message:"unknown_error"},req.headers.get("origin"));}
 }
 Deno.serve(async(req:Request):Promise<Response>=>{
@@ -697,8 +697,10 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  const {data:profile,error:profileError}=await db.from("nexus_user_profiles").select("account_status").eq("user_id",user.id).maybeSingle();
  if(profileError||!profile)return reply(403,{error:"secure_user_profile_required"},origin);
  if(profile.account_status!=="active")return reply(403,{error:"account_not_active"},origin);
+ let clientAccess:{clientId:string|null;permissions:Set<string>};
+ try{clientAccess=await resolveClientAccess(db,user.id);}catch(e){return reply(403,{error:e instanceof Error?e.message:"oauth_client_not_authorized"},origin);}
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
- if(isRest)return await routeRest(req,requestUrl,db,user.id,token);
+ if(isRest)return await routeRest(req,requestUrl,db,user.id,token,clientAccess.permissions,clientAccess.clientId);
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
  if(msg?.jsonrpc!=="2.0"||typeof msg.method!=="string")return reply(400,error(msg?.id,-32600,"Invalid JSON-RPC request"),origin);
  const headerVersion=req.headers.get("MCP-Protocol-Version");
@@ -726,9 +728,9 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  }),origin);
  if(msg.method==="initialize"&&!modernProtocol)return reply(200,result(msg.id,{protocolVersion:protocolVersion,capabilities:{tools:{listChanged:false},resources:{listChanged:false}},serverInfo:{name:"QuOLab Nexus MCP",version:"0.2.0"}}),origin);
  if(msg.method==="ping"&&!modernProtocol)return reply(200,result(msg.id,{}),origin);
- if(msg.method==="tools/list")return reply(200,result(msg.id,{resultType:"complete",tools:toolDefs,ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}}}),origin);
- if(msg.method==="resources/list")return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);
- if(msg.method==="resources/read"){const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}],ttlMs:3600000,cacheScope:"public"}),origin);}
- if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id,token)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
+ if(msg.method==="tools/list")return reply(200,result(msg.id,{resultType:"complete",tools:toolDefs.filter(tool=>canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId)),ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}}}),origin);
+ if(msg.method==="resources/list"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);}
+ if(msg.method==="resources/read"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}],ttlMs:3600000,cacheScope:"public"}),origin);}
+ if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id,token,clientAccess.permissions,clientAccess.clientId)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
  return reply(200,error(msg.id,-32601,"Method not found"),origin);
 });
