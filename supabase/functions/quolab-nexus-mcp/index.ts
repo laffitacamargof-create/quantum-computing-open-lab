@@ -9,6 +9,7 @@ const buckets = new Map<string,{start:number;count:number}>();
 const catalog = [
  {id:"architect",name:"Quantum Open Lab",capabilities:["visual circuit construction","Qiskit source editing and synchronization","circuit compilation and execution","measurement and noise experiments","Bloch sphere visualization"],native_browser:{operations:["set_code","run","noise"],transport:"existing acknowledged OPENQ_AI protocol"},remote_mcp:{operations:["quolab.quantum.circuit.create","quolab.quantum.circuit.get","quolab.quantum.circuit.update","quolab.quantum.circuit.run"],status:"authenticated_workspace_artifacts_and_remote_runtime"},limit:"20 qubits and 150 gates in current QNexusAi catalog"},
  {id:"architect-pro",name:"Quantum Notebook",capabilities:["visual circuit cells with hidden Qiskit source","Markdown and LaTeX exposition","cell ordering and execution","results, persistence, import and export"],native_browser:{operations:["add_cell","set_code","set_markdown","run","noise"],transport:"existing acknowledged OPENQ_AI protocol"},remote_mcp:{operations:["quolab.quantum.notebook.create","quolab.quantum.notebook.get","quolab.quantum.notebook.update","quolab.quantum.notebook.execute_cell"],status:"authenticated_workspace_artifacts_and_remote_runtime"}},
+ {id:"circuit-researcher",name:"Quantum Circuit Researcher",capabilities:["ideal noiseless state evolution","step-by-step circuit inspection","state vectors and probabilities","reduced density matrices","Bloch vectors and entanglement diagnostics"],native_browser:{operations:["load_circuit","set_step","play","pause","get_state"],transport:"same-origin acknowledged browser-module adapter"},remote_mcp:{operations:["quolab.circuit_researcher.prepare"],status:"returns a validated deep link for the visual researcher; 8-qubit limit"}},
  {id:"quantum-app-studio",name:"Quantum App Studio",capabilities:["Python and HTML application editing","backend configuration","preview and test execution","private app drafts"],native_browser:{operations:["guarded visible UI actions"],transport:"same-origin nested Studio frame"},remote_mcp:{operations:["quolab.app.create_draft","quolab.app.get_draft","quolab.app.update_draft","quolab.app.get_open_url","quolab.app.test_draft"],status:"private_drafts_and_sandboxed_python_tests"}},
  {id:"quantum-puzzle",name:"Quantum Puzzle",capabilities:["published app discovery","app execution","community catalogue","submission review"],native_browser:{operations:["guarded visible UI actions"],transport:"existing QNexusAi UI connector"},remote_mcp:{operations:["quolab.puzzle.list_published_apps","quolab.puzzle.get_published_app","quolab.puzzle.run_published_app"],status:"public_catalog_and_sandboxed_execution"}},
  {id:"nexus-connectors",name:"Nexus Connectors",capabilities:["AI model APIs","external APIs and hardware","local connectors","resource assignment and routing"],native_browser:{operations:["guarded visible UI actions"],transport:"existing QNexusAi UI connector"},remote_mcp:{operations:["quolab.connectors.list","quolab.connectors.test_ai","quolab.connectors.propose_assignment","quolab.connectors.proposals.list","quolab.resources.status"],status:"metadata_and_proposals_only"}},
@@ -19,6 +20,7 @@ const toolDefs = [
  {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.runtime.status",description:"Check whether the authenticated QuOLab remote Python/Qiskit runtime is configured and healthy. Reports sandbox readiness and installed libraries.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.runtime.execute_python",description:"Execute Python/Qiskit code in QuOLab's isolated remote runtime as the authenticated Supabase user. Code is size-limited and sandboxed; requires the runtime service to be deployed and QUOLAB_RUNTIME_URL configured.",inputSchema:{type:"object",properties:{code:{type:"string",minLength:1,maxLength:20000},request_id:{type:"string",maxLength:80}},required:["code"],additionalProperties:false}},
+ {name:"quolab.circuit_researcher.prepare",description:"Validate a normalized circuit payload for Quantum Circuit Researcher and return a direct researcher URL. The researcher performs ideal, noiseless state evolution and is limited to 8 qubits. This prepares a visualization; it does not run a QPU job.",inputSchema:{type:"object",properties:{circuit:{type:"object",properties:{title:{type:"string",maxLength:160},n:{type:"integer",minimum:1,maximum:8},init:{type:"array",maxItems:8,items:{type:"string",maxLength:4}},gates:{type:"array",minItems:0,maxItems:150,items:{type:"object",properties:{g:{type:"string",minLength:1,maxLength:12},c:{type:"array",maxItems:8,items:{type:"integer",minimum:0,maximum:7}},t:{type:"array",minItems:1,maxItems:8,items:{type:"integer",minimum:0,maximum:7}},p:{type:"array",maxItems:3,items:{type:"number"}}},required:["g"],additionalProperties:false}}},required:["n","gates"],additionalProperties:false},agent:{type:"string",maxLength:80}},required:["circuit"],additionalProperties:false}},
  {name:"quolab.operator.status",description:"Read the optional operator service status without exposing service or model credentials.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
  {name:"quolab.quantum.circuit.create",description:"Create a saved Open Lab circuit artifact in an owned workspace. Stores Qiskit source; it does not modify a browser tab.",inputSchema:{type:"object",properties:{workspace_id:{type:"string",format:"uuid"},title:{type:"string",minLength:1,maxLength:200},qiskit_code:{type:"string",minLength:1,maxLength:20000},description:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["workspace_id","title","qiskit_code"],additionalProperties:false}},
@@ -219,6 +221,36 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
 }
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string="",clientPermissions:Set<string>=FULL_CLIENT_PERMISSIONS,clientId:string|null=null):Promise<any>{
  if(!canUseTool(name,clientPermissions,clientId))throw new Error("oauth_client_permission_denied:"+permissionForTool(name));
+ if(name==="quolab.circuit_researcher.prepare"){
+  const circuit=obj(a.circuit);
+  const n=Number(circuit.n);
+  const gates=Array.isArray(circuit.gates)?circuit.gates:[];
+  const supported=new Set(["I","ID","X","Y","Z","H","S","SDG","SDAG","T","TDG","TDAG","SX","RX","RY","RZ","P","U","CX","CNOT","CY","CZ","CH","CP","CRX","CRY","CRZ","SWAP","CCX","TOFFOLI","CCZ","CSWAP","CSW","FREDKIN","MEASURE"]);
+  if(!Number.isInteger(n)||n<1||n>8||gates.length>150)throw new Error("researcher_circuit_limit_exceeded");
+  const normalized=gates.map((raw,index)=>{
+   const gate=obj(raw),g=String(gate.g||"").toUpperCase();
+   if(!supported.has(g))throw new Error("researcher_unsupported_gate:"+g);
+   const c=Array.isArray(gate.c)?gate.c:[],t=Array.isArray(gate.t)?gate.t:[];
+   if([...c,...t].some(q=>!Number.isInteger(q)||q<0||q>=n)||new Set([...c,...t]).size!==c.length+t.length)throw new Error("researcher_invalid_qubit_index:"+index);
+   const controlled=["CX","CNOT","CY","CZ","CH","CP","CRX","CRY","CRZ"].includes(g);
+   const expectedControls=g==="CCX"||g==="TOFFOLI"||g==="CCZ"?2:g==="CSWAP"||g==="CSW"||g==="FREDKIN"?1:controlled?1:0;
+   const expectedTargets=g==="SWAP"?2:g==="CSWAP"||g==="CSW"||g==="FREDKIN"?2:1;
+   if(c.length!==expectedControls||t.length!==expectedTargets)throw new Error("researcher_invalid_gate_wires:"+index);
+   const p=Array.isArray(gate.p)?gate.p:[];
+   const parameterCount=["RX","RY","RZ","P","CP","CRX","CRY","CRZ"].includes(g)?1:g==="U"?3:0;
+   if(p.length!==parameterCount||p.some(v=>typeof v!=="number"||!Number.isFinite(v)))throw new Error("researcher_invalid_gate_parameters:"+index);
+   return {g,c,t,...(p.length?{p}:{})};
+  });
+  const init=Array.isArray(circuit.init)?circuit.init:undefined;
+  if(init&&(init.length!==n||init.some(x=>!["0","1","+","-"].includes(String(x)))))throw new Error("researcher_invalid_initial_state");
+  const payload={title:String(circuit.title||"").slice(0,160),n,...(init?{init}:{}),gates:normalized};
+  const encoded=encodeURIComponent(JSON.stringify(payload));
+  if(encoded.length>45000)throw new Error("researcher_payload_too_large");
+  const base="https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-circuit-researcher.html";
+  const researcherUrl=base+"#circuit="+encoded;
+  await audit(db,userId,null,String(a.agent||"external_ai").slice(0,80),"circuit_researcher.prepare",{qubits:n,gate_count:normalized.length});
+  return toolResult({researcher_url:researcherUrl,qubits:n,gate_count:normalized.length,mode:"ideal_noiseless",max_qubits:8,limitations:["No measurement collapse","No noise or classical feed-forward","No QPU execution"],ready:true});
+ }
  if(name==="quolab.operator.status"){
   const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\/+$/,"");
   const serviceKey=env("QUOLAB_OPERATOR_API_KEY");
@@ -622,7 +654,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
 async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string,clientPermissions:Set<string>,clientId:string|null):Promise<Response>{
  const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
  const q=url.searchParams;
- if(method==="GET"&&path==="operator/status"){name="quolab.operator.status";}
+ if(method==="POST"&&path==="circuit-researcher/prepare"){name="quolab.circuit_researcher.prepare";}
+ else if(method==="GET"&&path==="operator/status"){name="quolab.operator.status";}
  else if(method==="POST"&&path==="operator/plan"){name="quolab.operator.plan";}
  else if(method==="GET"&&path==="ecosystem"){name="quolab.ecosystem.describe";}
  else if(method==="GET"&&path==="resources"){name="quolab.resources.list";}
