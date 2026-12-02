@@ -46,6 +46,7 @@
       runtimeStatus:()=>rest("GET","runtime/status"),
       operatorStatus:()=>rest("GET","operator/status"),
       prepareCircuitResearcher:circuit=>rest("POST","circuit-researcher/prepare",{circuit}),
+      importCircuitResearcherCode:sourceCode=>rest("POST","circuit-researcher/import-code",{source_code:sourceCode}),
       executePython:(code,requestId)=>rest("POST","runtime/execute",{code,request_id:requestId}),
       createCircuit:input=>rest("POST","quantum/circuits",input),
       circuit:id=>rest("GET","quantum/circuits/"+encodeURIComponent(id)),
