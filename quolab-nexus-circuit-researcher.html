@@ -656,7 +656,7 @@ window.addEventListener('message', e => {
     const id=String(d.requestId||'').slice(0,100);
     try {
       let result={};
-      if(d.operation==='load_circuit'){load(d.circuit,{source:'QNexusAi'});result=getResearchSnapshot();}
+      if(d.operation==='load_circuit'){RESEARCH_SOURCE_MODULE=['architect','architect-pro'].includes(d.sourceModule)?d.sourceModule:'';RESEARCH_SOURCE_CELL=typeof d.sourceCellId==='string'?d.sourceCellId.slice(0,80):'';$('btn-return-save').hidden=!RESEARCH_SOURCE_MODULE;load(d.circuit,{source:'QNexusAi'});result=getResearchSnapshot();}
       else if(d.operation==='set_step'){if(!APP.sim)throw new Error('researcher_no_circuit_loaded');if(!Number.isInteger(d.step)||d.step<0||d.step>APP.sim.layers.length)throw new Error('invalid_step');pause();setStep(d.step,false);result=getResearchSnapshot();}
       else if(d.operation==='play'){play();result=getResearchSnapshot();}
       else if(d.operation==='pause'){pause();result=getResearchSnapshot();}
