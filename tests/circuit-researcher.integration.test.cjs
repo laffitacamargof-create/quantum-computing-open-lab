@@ -62,6 +62,22 @@ check('Researcher accepts only same-origin host circuit messages and replies wit
   has(files.researcher, /QUOLAB_RESEARCH_CIRCUIT/, 'Missing circuit receiver');
   has(files.researcher, /QUOLAB_RESEARCH_LOADED/, 'Missing load acknowledgement');
 });
+check('Researcher exposes acknowledged AI load, playback and state operations', () => {
+  has(files.researcher, /QUOLAB_RESEARCH_AGENT_ACTION/, 'Missing AI operation receiver');
+  has(files.researcher, /getResearchSnapshot/, 'Missing structured state receipt');
+  has(files.researcher, /OPENQ_AI_ACTION_ACK/, 'Missing AI operation acknowledgement');
+});
+check('Researcher Return and Save persists a snapshot and restores the invoking module', () => {
+  has(files.researcher, /btn-return-save/, 'Missing Return and Save control');
+  has(files.researcher, /QUOLAB_RESEARCH_RETURN/, 'Missing return message');
+  has(files.shell, /quolab\.circuit_researcher\.last\./, 'Missing local snapshot persistence');
+  has(files.shell, /nav\(sourceModule\)/, 'Missing source module return');
+});
+check('Notebook handoff preserves the originating cell identity', () => {
+  has(files.notebook, /sourceCellId:String\(cellId\)/, 'Missing notebook cell identity');
+  has(files.shell, /sourceCellId:String\(d\.sourceCellId/, 'Missing shell cell relay');
+});
+
 check('All inline scripts parse without syntax errors', () => {
   for (const [name, html] of Object.entries(files)) {
     const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
