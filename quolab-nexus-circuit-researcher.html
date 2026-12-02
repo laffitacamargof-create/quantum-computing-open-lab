@@ -629,8 +629,8 @@ function getResearchSnapshot() {
     step:APP.step, steps:sim.layers.length, qubits:sim.n,
     probabilities:analysis.probs.slice(),
     bloch:analysis.qubits.map(q=>({x:q.x,y:q.y,z:q.z,r:q.r,purity:q.purity,entropy:q.entropy,rho:q.rho})),
-    state_vector:Array.from({length:state.re.length},(_,i)=>({basis:i.toString(2).padStart(sim.n,'0'),re:state.re[i],im:state.im[i]})),
-    gates:sim.layers.flat().map(g=>({g:g.base||g.name,c:g.c||[],t:g.t||[],p:g.params||[]})),
+    state_vector:Array.from({length:state.re.length},(_,i)=>[state.re[i],state.im[i]]),
+    gate_count:sim.layers.reduce((total,layer)=>total+layer.length,0),
     warnings:sim.warnings||[]
   };
 }
@@ -657,10 +657,10 @@ window.addEventListener('message', e => {
     try {
       let result={};
       if(d.operation==='load_circuit'){load(d.circuit,{source:'QNexusAi'});result=getResearchSnapshot();}
-      else if(d.operation==='set_step'){if(!Number.isInteger(d.step)||d.step<0||d.step>1000)throw new Error('invalid_step');pause();setStep(d.step,false);result=getResearchSnapshot();}
+      else if(d.operation==='set_step'){if(!APP.sim)throw new Error('researcher_no_circuit_loaded');if(!Number.isInteger(d.step)||d.step<0||d.step>APP.sim.layers.length)throw new Error('invalid_step');pause();setStep(d.step,false);result=getResearchSnapshot();}
       else if(d.operation==='play'){play();result=getResearchSnapshot();}
       else if(d.operation==='pause'){pause();result=getResearchSnapshot();}
-      else if(d.operation==='get_state'){result=getResearchSnapshot();}
+      else if(d.operation==='get_state'){if(!APP.sim)throw new Error('researcher_no_circuit_loaded');result=getResearchSnapshot();}
       else throw new Error('unsupported_research_operation');
       sendResearchAck(e.source,e.origin,id,true,'Researcher operation completed.',result);
     } catch(err) { sendResearchAck(e.source,e.origin,id,false,String(err.message||err)); }
