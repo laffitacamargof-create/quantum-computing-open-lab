@@ -3850,5 +3850,13 @@ function tgClick(uid) {
 }
 try { tgMountPanel(); renderCircuit(); } catch (e) { console.error(e); }
 </script>
+
+<script>
+window.addEventListener('message',function(event){
+  if(event.origin!==location.origin||!event.data||event.data.type!=='OPENQ_CIRCUIT_RESEARCH_RETURN')return;
+  window.__QUOLAB_LAST_CIRCUIT_RESEARCH=event.data.result||null;
+  if(typeof window.notify==='function')window.notify('Circuit research snapshot returned and saved in this browser session.');
+});
+</script>
 </body>
 </html>
