@@ -169,7 +169,7 @@ The small operator is not part of this large-model provider pool. It is a separa
 
 ## 10. Database and identity dependency boundary
 
-Eight additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, and secure Supabase user profiles were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; share-decision RPCs enforce owner/recipient identity. Existing user accounts and rows were not migrated or rewritten.
+Nine additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, and secure Supabase user profiles were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; connector writes require an active secure profile; share-decision RPCs enforce owner/recipient identity. Existing user accounts and rows were not migrated or rewritten.
 
 The hosted MCP Edge Function is deployed on QCOL2. Version 6 uses in-function Supabase Auth `getUser(token)` verification and rejects anonymous users. Gateway JWT verification is disabled so the function can publish public OAuth resource metadata; all protected routes still require a verified user token, while the Studio draft-link route requires a hashed, expiring capability token. This security boundary is covered by the live unauthenticated smoke tests and CI.
 
@@ -177,7 +177,7 @@ The OAuth consent UI and MCP protected-resource metadata handler are in the feat
 
 The remote Python runtime now verifies Supabase users in both FastAPI and Flask entrypoints. MCP/REST adapters expose runtime status and execution operations, but no production runtime host is deployed and `QUOLAB_RUNTIME_URL` is not configured. See `docs/QUOLAB_REMOTE_RUNTIME.md`.
 
-New registrations and email logins use Supabase Auth; the `nexus_handle_new_user` trigger creates secure profiles and users cannot update their own role or account status. The legacy local username/password store remains available for backward compatibility, and its historical password records have not been deleted or migrated. Remote MCP and Vault access reject legacy local identities and anonymous Supabase sessions.
+New registrations and email logins use Supabase Auth; the `nexus_handle_new_user` trigger creates secure profiles and users cannot update their own role or account status. The AI gateway accepts active secure users and legacy anonymous sessions, while MCP and remote runtime require active non-anonymous profiles. The legacy local username/password store remains available for backward compatibility, and its historical password records have not been deleted or migrated. Remote MCP and Vault access reject legacy local identities and anonymous Supabase sessions.
 
 No existing user account or connector secret was converted. Secure per-user provider-secret storage and live provider adapters remain pending.
 
