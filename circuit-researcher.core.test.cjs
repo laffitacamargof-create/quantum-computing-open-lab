@@ -65,6 +65,10 @@ T('Framework importer expands parameterized Qiskit functions containing RZ',()=>
   const r=parseFrameworkCode(parameterizedSource);assert.equal(r.gates.length,3);assert.equal(r.gates[1].g,'RZ');assert(near(r.gates[1].p[0],Math.PI));
 });
 const matrixSource="from qiskit import QuantumCircuit\nimport numpy as np\nqc=QuantumCircuit(1)\nqc.unitary(np.array([[0,1],[1,0]], dtype=complex),[0])";
+const docstringSource="from qiskit import QuantumCircuit\ndef make_gate(theta):\n    \"\"\"A parameterized circuit helper.\"\"\"\n    qc=QuantumCircuit(1)\n    qc.rz(theta,0)\n    return qc\nqc=make_gate(0.75)";
+T('Framework importer ignores Python docstrings while preserving RZ',()=>{
+  const r=parseFrameworkCode(docstringSource);assert.equal(r.gates[0].g,'RZ');assert(near(r.gates[0].p[0],0.75));
+});
 T('Framework importer accepts NumPy custom unitary matrices',()=>{
   const r=parseFrameworkCode(matrixSource);assert.equal(r.gates[0].g,'UNITARY');assert.deepEqual(r.gates[0].matrix,[[0,1],[1,0]]);
 });
