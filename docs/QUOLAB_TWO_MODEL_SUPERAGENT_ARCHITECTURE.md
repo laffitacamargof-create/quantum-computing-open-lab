@@ -1,7 +1,7 @@
 # QuOLab Nexus — Two-model superagent architecture
 
 Status: architecture specification and repository implementation contract  
-Scope: application architecture and GitHub-deliverable code only. This document does not authorize database changes, production migrations, account migration, deployment, or publication to the default branch.
+Scope: application architecture and GitHub-deliverable code. The MCP Edge Function is deployed directly to QCOL2 from this feature branch; no database migration, account migration or publication/merge to the default branch is authorized by this document.
 
 ## 1. Architectural objective
 
@@ -169,7 +169,7 @@ The small operator is not part of this large-model provider pool. It is a separa
 
 ## 10. Database and identity dependency boundary
 
-Fourteen additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, and secure Supabase user profiles were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; connector writes require an active secure profile; privileged Vault and share-decision implementations live in the non-exposed connector_private schema behind SECURITY INVOKER RPC wrappers. Artifact sharing has distinct read, write and execute permissions; read-only shares cannot run code. Existing user accounts and rows were not migrated or rewritten.
+All 32 applied migrations are now present in the repository with SQL content compared against `supabase_migrations.schema_migrations`; the previously missing files and mismatched SQL were restored from the active QCOL2 history. Fifteen of those migrations were applied on 2026-12-02 for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, secure user identity and OAuth client permissions. Two additional workflow-security migrations are committed but not applied. RLS is enabled on the new exposed tables; anonymous sessions are denied; connector writes require an active secure profile; privileged Vault and share-decision implementations live in the non-exposed connector_private schema behind SECURITY INVOKER RPC wrappers. Artifact sharing has distinct read, write and execute permissions; read-only shares cannot run code. Existing user accounts and rows were not migrated or rewritten.
 
 The hosted MCP Edge Function is deployed on QCOL2 at version 18. It uses in-function Supabase Auth `getUser(token)` verification and rejects anonymous users. Gateway JWT verification is disabled so the function can publish public OAuth resource metadata; all protected routes still require a verified user token, while the Studio draft-link route requires a hashed, expiring capability token. The version-18 deployment includes remote circuit/notebook, App Studio test/submission, gated Puzzle moderation, native operator-plan and Circuit Researcher prepare/import-code routes. Live checks confirmed metadata returns HTTP 200 and protected REST routes reject anonymous requests with HTTP 401; authenticated end-to-end execution still requires a real signed-in user session.
 
@@ -198,10 +198,10 @@ No existing user account or connector secret was converted. Secure per-user conn
 - FastAPI and Flask runtime entrypoints verify Supabase identity and fail closed without a signed-in user.
 - Runtime container build and bubblewrap isolation tests pass.
 - The actual runtime host is not deployed; set `QUOLAB_RUNTIME_URL` only after host deployment and secret configuration.
-- Artifact-backed server-side Open Lab/Notebook operations, App Studio Python draft tests and Puzzle published-Python execution are implemented in the feature branch. They depend on the OCI runtime host, which is not yet provisioned. Circuit Researcher remains an ideal noiseless inspector (8-qubit maximum); unsupported framework constructs beyond the restricted straight-line source parser, full HTML app preview, Puzzle review/submission, secure external API execution broker and live QPU dispatch remain pending. Browser adapters are not substitutes for remote services.
+- Artifact-backed server-side Open Lab/Notebook operations, App Studio Python draft tests and Puzzle published-Python execution are implemented in the feature branch. They depend on the OCI runtime host, which is not yet provisioned. Circuit Researcher remains an ideal noiseless inspector (8-qubit maximum); unsupported framework constructs beyond the restricted straight-line source parser, remote HTML preview/verification receipts, secure external API execution broker and live QPU dispatch remain pending. App Studio tested-draft submission and first-party Puzzle review/approval code are implemented but fail closed until their workflow migration and founder secrets are configured. External MCP clients can prepare Researcher links but still need a verified per-user browser-session bridge to control live UI-only tools; browser adapters are not substitutes for remote services.
 
 ### Phase C — identity and persistence
-- Fourteen additive database migrations applied and verified in QCOL2.
+- All 32 applied database migrations are restored and verified against QCOL2 migration history; two additional hardening migrations remain unapplied pending explicit approval.
 - RLS and share-decision ownership/recipient checks implemented.
 - Supabase user identity is verified in MCP and remote Python runtime.
 - Secure per-user connector-secret storage and the AI models health test are implemented. Broader provider-specific health/execution adapters remain pending.
