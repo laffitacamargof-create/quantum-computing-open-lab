@@ -801,7 +801,7 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw NexusError('server-auth', String(data.msg || data.message || data.error_description || 'Secure account registration failed.').slice(0, 220));
-      if (!data.access_token || !data.user) return { needsVerification: true, email: String(email || '').trim() };
+      if (!data.access_token || !data.user) { root.sessionStorage.removeItem(SERVER_AUTH_STORAGE_KEY); return { needsVerification: true, email: String(email || '').trim() }; }
       if (data.user.is_anonymous !== false) throw NexusError('server-auth', 'Supabase did not create a verified non-anonymous user session.');
       data.expires_at = data.expires_at || Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600);
       root.sessionStorage.setItem(SERVER_AUTH_STORAGE_KEY, JSON.stringify(data));
