@@ -122,3 +122,41 @@ create policy "Owners delete agent artifacts" on public.nexus_agent_artifacts fo
 drop policy if exists "Users respond to share proposals" on public.nexus_agent_share_proposals;
 drop policy if exists "Owners manage their share proposals" on public.nexus_agent_share_proposals;
 create policy "Owners manage their share proposals" on public.nexus_agent_share_proposals for update to authenticated using ((select auth.uid())=owner_id) with check ((select auth.uid())=owner_id);
+
+-- Only the recipient approval RPC can create an effective share. No direct INSERT path.
+drop policy if exists "Artifact owners create shares" on public.nexus_agent_artifact_shares;
+revoke insert on public.nexus_agent_artifact_shares from authenticated;
+grant select,update on public.nexus_agent_artifact_shares to authenticated;
+
+-- Share proposal state transitions are controlled by narrow SECURITY DEFINER RPCs.
+drop policy if exists "Owners manage their share proposals" on public.nexus_agent_share_proposals;
+revoke update on public.nexus_agent_share_proposals from authenticated;
+grant select,insert on public.nexus_agent_share_proposals to authenticated;
+
+create or replace function public.nexus_reject_agent_share(p_proposal_id uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare proposal public.nexus_agent_share_proposals%rowtype;
+begin
+ select * into proposal from public.nexus_agent_share_proposals where id=p_proposal_id for update;
+ if not found or proposal.grantee_user_id <> (select auth.uid()) then raise exception 'share_proposal_not_owned'; end if;
+ if proposal.status <> 'proposed' then raise exception 'share_proposal_not_pending'; end if;
+ update public.nexus_agent_share_proposals set status='rejected',reviewed_at=now() where id=p_proposal_id;
+ return true;
+end;
+$$;
+revoke all on function public.nexus_reject_agent_share(uuid) from public,anon;
+grant execute on function public.nexus_reject_agent_share(uuid) to authenticated;
+
+create or replace function public.nexus_cancel_agent_share(p_proposal_id uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare proposal public.nexus_agent_share_proposals%rowtype;
+begin
+ select * into proposal from public.nexus_agent_share_proposals where id=p_proposal_id for update;
+ if not found or proposal.owner_id <> (select auth.uid()) then raise exception 'share_proposal_not_owned'; end if;
+ if proposal.status <> 'proposed' then raise exception 'share_proposal_not_pending'; end if;
+ update public.nexus_agent_share_proposals set status='cancelled',reviewed_at=now() where id=p_proposal_id;
+ return true;
+end;
+$$;
+revoke all on function public.nexus_cancel_agent_share(uuid) from public,anon;
+grant execute on function public.nexus_cancel_agent_share(uuid) to authenticated;
