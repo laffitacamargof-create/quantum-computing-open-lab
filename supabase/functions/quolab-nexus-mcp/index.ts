@@ -183,7 +183,8 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string=""):Promise<any>{
  if(name==="quolab.operator.status"){
   const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\/+$/,"");
-  if(!endpoint)return toolResult({available:false,status:"not_configured",model_configured:false,fallback:"direct_large_model"});
+  const serviceKey=env("QUOLAB_OPERATOR_API_KEY");
+  if(!endpoint||!serviceKey)return toolResult({available:false,status:"not_configured",service_auth_configured:Boolean(serviceKey),model_configured:false,fallback:"direct_large_model"});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),5000);
   try{const response=await fetch(endpoint+"/health",{headers:{Accept:"application/json"},signal:controller.signal});if(!response.ok)return toolResult({available:false,status:"unreachable",model_configured:false,fallback:"direct_large_model"});const health=await response.json();return toolResult({available:true,...health,fallback:"direct_large_model"});}
   catch(_){return toolResult({available:false,status:"unreachable",model_configured:false,fallback:"direct_large_model"});}
