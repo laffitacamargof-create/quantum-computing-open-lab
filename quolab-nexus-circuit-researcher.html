@@ -630,7 +630,7 @@ function getResearchSnapshot() {
     probabilities:analysis.probs.slice(),
     bloch:analysis.qubits.map(q=>({x:q.x,y:q.y,z:q.z,r:q.r,purity:q.purity,entropy:q.entropy,rho:q.rho})),
     state_vector:Array.from({length:state.re.length},(_,i)=>({basis:i.toString(2).padStart(sim.n,'0'),re:state.re[i],im:state.im[i]})),
-    gates:sim.layers.flat().map(g=>({g:g.g,c:g.c||[],t:g.t||[],p:g.p||[]})),
+    gates:sim.layers.flat().map(g=>({g:g.base||g.name,c:g.c||[],t:g.t||[],p:g.params||[]})),
     warnings:sim.warnings||[]
   };
 }
