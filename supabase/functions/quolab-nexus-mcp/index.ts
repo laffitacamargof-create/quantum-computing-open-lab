@@ -337,7 +337,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  const metadataPath=functionPath+metadataSuffix;
  const metadataUrl=requestUrl.origin+metadataPath;
  const supabaseUrl=env("SUPABASE_URL");
- if(req.method==="GET"&&metadataRequest)
+ if(req.method==="GET"&&metadataRequest){
   if(!supabaseUrl)return reply(503,{error:"oauth_issuer_not_configured"},origin);
   return reply(200,{
    resource:resourceUrl,
