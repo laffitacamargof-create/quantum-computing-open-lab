@@ -361,7 +361,6 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  const supabaseUrl=env("SUPABASE_URL");
  const resourceUrl=trimTrailingSlashes(supabaseUrl)+"/functions/v1/quolab-nexus-mcp";
  const metadataUrl=resourceUrl+metadataSuffix;
- const supabaseUrl=env("SUPABASE_URL");
  if(req.method==="GET"&&metadataRequest){
   if(!supabaseUrl)return reply(503,{error:"oauth_issuer_not_configured"},origin);
   return reply(200,{
