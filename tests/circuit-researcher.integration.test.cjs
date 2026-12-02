@@ -43,6 +43,22 @@ check('Notebook preserves numeric RX/RY/RZ parameters', () => {
   has(files.notebook, /const angle=parseResearchAngle\(m\[2\],angleEnv\),target=Number\(m\[3\]\?\?m\[4\]\)/, 'Rotation target and angle are not parsed');
   has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),target,undefined,undefined,\[angle===null\?0:angle\]\)/, 'Rotation angle not preserved');
 });
+check('Notebook imports RX/RY/RZ when the Qiskit circuit variable is not named qc',()=>{
+ const start=files.notebook.indexOf('const NB_GATE_DEFS='),end=files.notebook.indexOf('function visualCircuitCode(',start);
+ const parse=new Function(files.notebook.slice(start,end)+';return parseQiskitCircuitCode;')();
+ const r=parse(`from qiskit import QuantumCircuit
+import numpy as np
+circuit = QuantumCircuit(1)
+circuit.ry(np.pi/4, 0)`);
+ if(r.circuitData.gates.length!==1||r.circuitData.gates[0].id!=='RY'||Math.abs(r.circuitData.gates[0].params[0]-Math.PI/4)>1e-10)throw new Error('Named circuit RY was not imported with its angle');
+});
+check('Open Lab to Notebook return adapter preserves gate parameters and matrices',()=>{
+ const start=files.openLab.indexOf('function returnToNotebook'),end=files.openLab.indexOf('async function checkEngine',start);
+ const body=files.openLab.slice(start,end);
+ if(!/params:\s*g\.params\s*\?\?\s*g\.p/.test(body))throw new Error('Gate params/p omitted from Notebook return payload');
+ if(!/matrix:\s*g\.matrix/.test(body))throw new Error('Custom unitary matrix omitted from Notebook return payload');
+ if(!/parameterExpression:\s*g\.parameterExpression/.test(body))throw new Error('Symbolic parameter metadata omitted from Notebook return payload');
+});
 check('Notebook keeps symbolic RX/RY/RZ gates importable with an explicit unresolved-parameter warning',()=>{
  const start=files.notebook.indexOf('const NB_GATE_DEFS='),end=files.notebook.indexOf('function visualCircuitCode(',start);
  const parser=new Function(files.notebook.slice(start,end)+';return parseQiskitCircuitCode;')();
