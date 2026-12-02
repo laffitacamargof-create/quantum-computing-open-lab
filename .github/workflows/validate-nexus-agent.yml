@@ -32,7 +32,9 @@ on:
       - "supabase/functions/quolab-nexus-mcp/**"
       - "tests/quolab-nexus-mcp.test.cjs"
       - "integrations/operator/**"
+      - "integrations/domain-adapters/**"
       - "tests/operator-adapter.test.cjs"
+      - "tests/browser-module-adapter.test.cjs"
       - "supabase/migrations/*.sql"
       - "requirements.txt"
       - "Dockerfile"
@@ -62,8 +64,12 @@ jobs:
         uses: denoland/setup-deno@v2
       - name: Type-check QuOLab MCP Edge Function
         run: deno check supabase/functions/quolab-nexus-mcp/index.ts
-      - name: Verify optional small-operator direct fallback
+      - name: Verify optional small-operator sequential execution and fallback
         run: node tests/operator-adapter.test.cjs
+      - name: Verify browser domain adapter routing and safety
+        run: node tests/browser-module-adapter.test.cjs
+      - name: Check browser domain adapter syntax
+        run: node --check integrations/domain-adapters/browser-module-adapter.js
       - name: Check Nexus connectors core syntax
         run: node --check quolab-nexus-connectors-core.js
       - name: Verify Python sandbox escape attempts are rejected
