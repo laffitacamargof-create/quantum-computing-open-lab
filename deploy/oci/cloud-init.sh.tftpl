@@ -1,0 +1,87 @@
+#!/bin/bash
+set -euo pipefail
+exec > >(tee -a /var/log/quolab-runtime-bootstrap.log) 2>&1
+
+REPO_BRANCH='\${repo_branch}'
+RUNTIME_ENV_B64='\${runtime_env_b64}'
+
+dnf install -y podman git curl jq
+systemctl enable --now podman.socket || true
+
+mkdir -p /opt/quolab-nexus /etc/quolab
+if [ ! -d /opt/quolab-nexus/.git ]; then
+  git clone --depth 1 --branch "$REPO_BRANCH" \
+    https://github.com/laffitacamargof-create/quantum-computing-open-lab.git \
+    /opt/quolab-nexus
+else
+  git -C /opt/quolab-nexus fetch --depth 1 origin "$REPO_BRANCH"
+  git -C /opt/quolab-nexus checkout -f FETCH_HEAD
+fi
+
+echo "$RUNTIME_ENV_B64" | base64 -d > /etc/quolab-runtime.env
+chmod 600 /etc/quolab-runtime.env
+
+podman network exists quolab-runtime-net || podman network create quolab-runtime-net
+podman build --pull -t quolab-nexus-runtime:latest -f /opt/quolab-nexus/Dockerfile /opt/quolab-nexus
+
+PUBLIC_IP="$(curl -fsS -H 'Authorization: Bearer Oracle' http://169.254.169.254/opc/v2/vnics/ | jq -r '.[0].publicIp')"
+if [ -z "$PUBLIC_IP" ] || [ "$PUBLIC_IP" = "null" ]; then
+  echo "Could not determine OCI public IP from instance metadata" >&2
+  exit 1
+fi
+RUNTIME_DOMAIN="$(printf '%s' "$PUBLIC_IP" | tr '.' '-').nip.io"
+
+cat > /etc/quolab/Caddyfile <<EOF
+$RUNTIME_DOMAIN {
+  encode zstd gzip
+  reverse_proxy quolab-runtime:7860
+}
+EOF
+chmod 644 /etc/quolab/Caddyfile
+
+cat > /etc/systemd/system/quolab-runtime.service <<'EOF'
+[Unit]
+Description=QuOLab Nexus isolated Python and Qiskit runtime
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=8
+ExecStartPre=-/usr/bin/podman rm -f quolab-runtime
+ExecStart=/usr/bin/podman run --name quolab-runtime --network quolab-runtime-net --read-only --tmpfs /tmp:rw,nosuid,nodev,size=2g --memory=10g --cpus=2 --pids-limit=256 --env-file /etc/quolab-runtime.env quolab-nexus-runtime:latest
+ExecStop=/usr/bin/podman stop -t 15 quolab-runtime
+ExecStopPost=-/usr/bin/podman rm -f quolab-runtime
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/quolab-caddy.service <<'EOF'
+[Unit]
+Description=QuOLab Nexus HTTPS reverse proxy
+Wants=network-online.target
+After=network-online.target quolab-runtime.service
+Requires=quolab-runtime.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=8
+ExecStartPre=-/usr/bin/podman rm -f quolab-caddy
+ExecStart=/usr/bin/podman run --name quolab-caddy --network quolab-runtime-net -p 80:80 -p 443:443 -v /etc/quolab/Caddyfile:/etc/caddy/Caddyfile:ro,Z -v quolab-caddy-data:/data -v quolab-caddy-config:/config docker.io/library/caddy:2
+ExecStop=/usr/bin/podman stop -t 15 quolab-caddy
+ExecStopPost=-/usr/bin/podman rm -f quolab-caddy
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now quolab-runtime.service
+systemctl enable --now quolab-caddy.service
+
+printf 'https://%s\n' "$RUNTIME_DOMAIN" > /opt/quolab-runtime-url.txt
+chmod 644 /opt/quolab-runtime-url.txt
+echo "QuOLab runtime bootstrap complete: https://$RUNTIME_DOMAIN"
