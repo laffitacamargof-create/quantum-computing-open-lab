@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 import uvicorn
 
 from quolab_execution_sandbox import execute_isolated, is_safe, sandbox_runtime_status
+from quolab_universal_api import router as universal_api_router
 
 LIBS = {}
 try:
@@ -51,7 +52,8 @@ def health_response():
         }
     }
 
-app = FastAPI(title="QuOLab Nexus Motor", version="2.1.0")
+app = FastAPI(title="QuOLab Nexus Universal Quantum API", version="3.0.0")
+app.include_router(universal_api_router)
 ALLOWED_ORIGINS = [
     origin.strip() for origin in os.environ.get(
         "QUOLAB_ALLOWED_ORIGINS",
