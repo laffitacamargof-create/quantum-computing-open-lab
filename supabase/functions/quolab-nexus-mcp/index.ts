@@ -7,8 +7,8 @@ const MAX_BODY = 1_100_000;
 const OAUTH_ISSUER_SUFFIX = "/auth/v1";
 const buckets = new Map<string,{start:number;count:number}>();
 const catalog = [
- {id:"architect",name:"Quantum Open Lab",capabilities:["visual circuit construction","Qiskit source editing and synchronization","circuit compilation and execution","measurement and noise experiments","Bloch sphere visualization"],native_browser:{operations:["set_code","run","noise"],transport:"existing acknowledged OPENQ_AI protocol"},remote_mcp:{operations:[],status:"not_yet_exposed"},limit:"20 qubits and 150 gates in current QNexusAi catalog"},
- {id:"architect-pro",name:"Quantum Notebook",capabilities:["visual circuit cells with hidden Qiskit source","Markdown and LaTeX exposition","cell ordering and execution","results, persistence, import and export"],native_browser:{operations:["add_cell","set_code","set_markdown","run","noise"],transport:"existing acknowledged OPENQ_AI protocol"},remote_mcp:{operations:[],status:"not_yet_exposed"}},
+ {id:"architect",name:"Quantum Open Lab",capabilities:["visual circuit construction","Qiskit source editing and synchronization","circuit compilation and execution","measurement and noise experiments","Bloch sphere visualization"],native_browser:{operations:["set_code","run","noise"],transport:"existing acknowledged OPENQ_AI protocol"},remote_mcp:{operations:["quolab.quantum.circuit.create","quolab.quantum.circuit.get","quolab.quantum.circuit.update","quolab.quantum.circuit.run"],status:"authenticated_workspace_artifacts_and_remote_runtime"},limit:"20 qubits and 150 gates in current QNexusAi catalog"},
+ {id:"architect-pro",name:"Quantum Notebook",capabilities:["visual circuit cells with hidden Qiskit source","Markdown and LaTeX exposition","cell ordering and execution","results, persistence, import and export"],native_browser:{operations:["add_cell","set_code","set_markdown","run","noise"],transport:"existing acknowledged OPENQ_AI protocol"},remote_mcp:{operations:["quolab.quantum.notebook.create","quolab.quantum.notebook.get","quolab.quantum.notebook.update","quolab.quantum.notebook.execute_cell"],status:"authenticated_workspace_artifacts_and_remote_runtime"}},
  {id:"quantum-app-studio",name:"Quantum App Studio",capabilities:["Python and HTML application editing","backend configuration","preview and test execution","private app drafts"],native_browser:{operations:["guarded visible UI actions"],transport:"same-origin nested Studio frame"},remote_mcp:{operations:["quolab.app.create_draft","quolab.app.get_draft","quolab.app.update_draft","quolab.app.get_open_url"],status:"server_side_draft_operations_only"}},
  {id:"quantum-puzzle",name:"Quantum Puzzle",capabilities:["published app discovery","app execution","community catalogue","submission review"],native_browser:{operations:["guarded visible UI actions"],transport:"existing QNexusAi UI connector"},remote_mcp:{operations:["quolab.puzzle.list_published_apps","quolab.puzzle.get_published_app"],status:"public_catalog_read_only"}},
  {id:"nexus-connectors",name:"Nexus Connectors",capabilities:["AI model APIs","external APIs and hardware","local connectors","resource assignment and routing"],native_browser:{operations:["guarded visible UI actions"],transport:"existing QNexusAi UI connector"},remote_mcp:{operations:["quolab.connectors.list","quolab.connectors.test_ai","quolab.connectors.propose_assignment","quolab.connectors.proposals.list","quolab.resources.status"],status:"metadata_and_proposals_only"}},
@@ -20,6 +20,14 @@ const toolDefs = [
  {name:"quolab.runtime.status",description:"Check whether the authenticated QuOLab remote Python/Qiskit runtime is configured and healthy. Reports sandbox readiness and installed libraries.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.runtime.execute_python",description:"Execute Python/Qiskit code in QuOLab's isolated remote runtime as the authenticated Supabase user. Code is size-limited and sandboxed; requires the runtime service to be deployed and QUOLAB_RUNTIME_URL configured.",inputSchema:{type:"object",properties:{code:{type:"string",minLength:1,maxLength:20000},request_id:{type:"string",maxLength:80}},required:["code"],additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
+ {name:"quolab.quantum.circuit.create",description:"Create a saved Open Lab circuit artifact in an owned workspace. Stores Qiskit source; it does not modify a browser tab.",inputSchema:{type:"object",properties:{workspace_id:{type:"string",format:"uuid"},title:{type:"string",minLength:1,maxLength:200},qiskit_code:{type:"string",minLength:1,maxLength:20000},description:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["workspace_id","title","qiskit_code"],additionalProperties:false}},
+ {name:"quolab.quantum.circuit.get",description:"Read an owned or explicitly shared saved Open Lab circuit artifact.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"}},required:["artifact_id"],additionalProperties:false}},
+ {name:"quolab.quantum.circuit.update",description:"Update saved Qiskit source or title for a circuit artifact. Optional expected_version provides optimistic concurrency.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},title:{type:"string",maxLength:200},qiskit_code:{type:"string",maxLength:20000},expected_version:{type:"integer",minimum:1},agent:{type:"string",maxLength:80}},required:["artifact_id"],additionalProperties:false}},
+ {name:"quolab.quantum.circuit.run",description:"Execute the saved circuit's Qiskit source in the isolated authenticated QuOLab runtime. Returns execution evidence; does not publish the circuit.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},request_id:{type:"string",maxLength:80}},required:["artifact_id"],additionalProperties:false}},
+ {name:"quolab.quantum.notebook.create",description:"Create a saved Quantum Notebook artifact with ordered code and Markdown cells in an owned workspace.",inputSchema:{type:"object",properties:{workspace_id:{type:"string",format:"uuid"},title:{type:"string",minLength:1,maxLength:200},cells:{type:"array",minItems:1,maxItems:100,items:{type:"object",properties:{id:{type:"string",minLength:1,maxLength:80},kind:{type:"string",enum:["code","markdown"]},source:{type:"string",maxLength:20000}},required:["id","kind","source"],additionalProperties:false}},agent:{type:"string",maxLength:80}},required:["workspace_id","title","cells"],additionalProperties:false}},
+ {name:"quolab.quantum.notebook.get",description:"Read a saved Quantum Notebook artifact, including ordered cells and saved execution outputs.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"}},required:["artifact_id"],additionalProperties:false}},
+ {name:"quolab.quantum.notebook.update",description:"Update notebook title or ordered cells. Optional expected_version prevents overwriting a newer notebook revision.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},title:{type:"string",maxLength:200},cells:{type:"array",minItems:1,maxItems:100,items:{type:"object",properties:{id:{type:"string",minLength:1,maxLength:80},kind:{type:"string",enum:["code","markdown"]},source:{type:"string",maxLength:20000}},required:["id","kind","source"],additionalProperties:false}},expected_version:{type:"integer",minimum:1},agent:{type:"string",maxLength:80}},required:["artifact_id"],additionalProperties:false}},
+ {name:"quolab.quantum.notebook.execute_cell",description:"Execute one code cell from a saved notebook in the isolated QuOLab runtime and persist its output if the notebook version has not changed.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},cell_id:{type:"string",minLength:1,maxLength:80},request_id:{type:"string",maxLength:80},agent:{type:"string",maxLength:80}},required:["artifact_id","cell_id"],additionalProperties:false}},
  {name:"quolab.resources.list",description:"List QuOLab modules and their documented capabilities. Read-only.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.connectors.list",description:"List the authenticated user’s AI, CPU, QPU, storage and external API connectors without exposing credentials or secret references.",inputSchema:{type:"object",properties:{service_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]}},additionalProperties:false}},
  {name:"quolab.connectors.test_ai",description:"Test an owned AI connector against its provider non-billable models endpoint. The credential is retrieved from Supabase Vault on the server and is never returned to the model.",inputSchema:{type:"object",properties:{connector_id:{type:"string",format:"uuid"}},required:["connector_id"],additionalProperties:false}},
@@ -132,6 +140,17 @@ async function audit(db:any,userId:string,artifactId:string|null,agent:string,ac
  const {error:e}=await db.from("nexus_agent_activity").insert({owner_id:userId,artifact_id:artifactId,actor_type:actor,actor_id:agent.slice(0,120),action,status:"completed",details:safe});
  if(e)console.warn("activity_audit_failed",e.code);
 }
+function normalizeNotebookCells(value:unknown):Array<{id:string;kind:"code"|"markdown";source:string}>{
+ if(!Array.isArray(value)||value.length<1||value.length>100)throw new Error("invalid_notebook_cells");
+ const ids=new Set<string>();
+ return value.map((cell:any)=>{
+  if(!cell||typeof cell!=="object"||Array.isArray(cell))throw new Error("invalid_notebook_cell");
+  const id=str(cell.id,"cell_id",80,true)!;const kind=str(cell.kind,"cell_kind",16,true)!;const source=str(cell.source,"cell_source",20000,true)!;
+  if(kind!=="code"&&kind!=="markdown")throw new Error("invalid_notebook_cell_kind");
+  if(ids.has(id))throw new Error("duplicate_notebook_cell_id");ids.add(id);
+  return {id,kind:kind as "code"|"markdown",source};
+ });
+}
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string=""):Promise<any>{
  if(name==="quolab.operator.execute"){
   const goal=str(a.goal,"goal",12000,true)!;const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
@@ -180,6 +199,80 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    return toolResult({request_id:requestId,execution:data});
   }catch(e){throw new Error(e instanceof Error?e.message:"runtime_execution_failed");}
   finally{clearTimeout(timeout);}
+ }
+ if(name==="quolab.quantum.circuit.create"||name==="quolab.quantum.notebook.create"){
+  const workspaceId=str(a.workspace_id,"workspace_id",80,true)!;const title=str(a.title,"title",200,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
+  const {data:workspace,error:we}=await db.from("nexus_agent_workspaces").select("id").eq("id",workspaceId).eq("owner_id",userId).maybeSingle();
+  if(we||!workspace)throw new Error("workspace_not_found_or_not_owned");
+  let artifactType="quantum_circuit",moduleId="architect",payload:Record<string,unknown>={};
+  if(name==="quolab.quantum.circuit.create"){
+   const source=str(a.qiskit_code,"qiskit_code",20000,true)!;
+   payload={format:"qiskit",source,description:str(a.description,"description",2000)||"",execution:null};
+  }else{
+   artifactType="quantum_notebook";moduleId="architect-pro";
+   const cells=normalizeNotebookCells(a.cells);
+   payload={format:"quolab-notebook-v1",cells};
+  }
+  const {data,error:e}=await db.from("nexus_agent_artifacts").insert({workspace_id:workspaceId,owner_id:userId,artifact_type:artifactType,module_id:moduleId,title,payload,created_by_agent:agent,updated_by_agent:agent}).select("id,workspace_id,artifact_type,module_id,title,status,version,payload,created_at,updated_at").single();
+  if(e||!data)throw new Error("quantum_artifact_create_failed");
+  await audit(db,userId,data.id,agent,name==="quolab.quantum.circuit.create"?"quantum.circuit.create":"quantum.notebook.create",{workspace_id:workspaceId});
+  return toolResult(data);
+ }
+ if(name==="quolab.quantum.circuit.get"||name==="quolab.quantum.notebook.get"){
+  const id=str(a.artifact_id,"artifact_id",80,true)!;const expected=name.endsWith("circuit.get")?"quantum_circuit":"quantum_notebook";
+  const {data,error:e}=await db.from("nexus_agent_artifacts").select("id,workspace_id,owner_id,artifact_type,module_id,title,payload,status,version,created_by_agent,updated_by_agent,created_at,updated_at").eq("id",id).eq("artifact_type",expected).maybeSingle();
+  if(e||!data)throw new Error("quantum_artifact_not_found_or_not_shared");
+  await audit(db,userId,id,"external_ai",expected==="quantum_circuit"?"quantum.circuit.get":"quantum.notebook.get");
+  return toolResult(data);
+ }
+ if(name==="quolab.quantum.circuit.update"||name==="quolab.quantum.notebook.update"){
+  const id=str(a.artifact_id,"artifact_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
+  const expected=name.includes("circuit")?"quantum_circuit":"quantum_notebook";
+  const {data:current,error:readError}=await db.from("nexus_agent_artifacts").select("id,title,payload,version").eq("id",id).eq("artifact_type",expected).maybeSingle();
+  if(readError||!current)throw new Error("quantum_artifact_not_found_or_not_writable");
+  const patch:Record<string,unknown>={updated_by_agent:agent,updated_at:new Date().toISOString()};
+  const title=str(a.title,"title",200);if(title!==undefined)patch.title=title;
+  const payload={...(current.payload||{})};
+  if(expected==="quantum_circuit"&&a.qiskit_code!==undefined){payload.source=str(a.qiskit_code,"qiskit_code",20000,true)!;payload.format="qiskit";}
+  if(expected==="quantum_notebook"&&a.cells!==undefined)payload.cells=normalizeNotebookCells(a.cells);
+  if(a.qiskit_code!==undefined||a.cells!==undefined)patch.payload=payload;
+  let update=db.from("nexus_agent_artifacts").update(patch).eq("id",id).eq("artifact_type",expected);
+  if(a.expected_version!==undefined){const version=Number(a.expected_version);if(!Number.isInteger(version)||version<1)throw new Error("invalid_expected_version");update=update.eq("version",version);}
+  const {data,error:e}=await update.select("id,workspace_id,artifact_type,module_id,title,payload,status,version,updated_at").maybeSingle();
+  if(e||!data)throw new Error("quantum_artifact_update_conflict_or_denied");
+  await audit(db,userId,id,agent,expected==="quantum_circuit"?"quantum.circuit.update":"quantum.notebook.update",{version:data.version});
+  return toolResult(data);
+ }
+ if(name==="quolab.quantum.circuit.run"||name==="quolab.quantum.notebook.execute_cell"){
+  const id=str(a.artifact_id,"artifact_id",80,true)!;const isCircuit=name==="quolab.quantum.circuit.run";const expected=isCircuit?"quantum_circuit":"quantum_notebook";
+  const {data:artifact,error:readError}=await db.from("nexus_agent_artifacts").select("id,workspace_id,title,payload,version").eq("id",id).eq("artifact_type",expected).maybeSingle();
+  if(readError||!artifact)throw new Error("quantum_artifact_not_found_or_not_executable");
+  let code="";
+  if(isCircuit)code=str((artifact.payload||{}).source,"qiskit_code",20000,true)!;
+  else{
+   const cellId=str(a.cell_id,"cell_id",80,true)!;const cells=normalizeNotebookCells((artifact.payload||{}).cells);
+   const cell=cells.find((item:any)=>item.id===cellId);
+   if(!cell)throw new Error("notebook_cell_not_found");
+   if(cell.kind!=="code")throw new Error("notebook_cell_is_not_executable");
+   code=cell.source;
+  }
+  const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
+  const executionResult=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:String(a.agent||"external_ai")},db,userId,accessToken);
+  if((executionResult as any).isError)throw new Error("quantum_runtime_execution_failed");
+  const execution=(executionResult as any).structuredContent?.data?.execution;
+  if(!execution)throw new Error("quantum_runtime_missing_execution_receipt");
+  let persisted=true;
+  if(!isCircuit){
+   const payload={...(artifact.payload||{})};const cells=normalizeNotebookCells(payload.cells);
+   const cellIndex=cells.findIndex((item:any)=>item.id===String(a.cell_id));
+   if(cellIndex<0)throw new Error("notebook_cell_not_found_after_execution");
+   cells[cellIndex]={...cells[cellIndex],output:String(execution.output||"").slice(0,16000),execution_status:execution.success===true?"completed":"failed",executed_at:new Date().toISOString()};
+   payload.cells=cells;payload.last_execution={cell_id:String(a.cell_id),request_id:requestId,success:execution.success===true};
+   const {data:updated,error:updateError}=await db.from("nexus_agent_artifacts").update({payload,updated_by_agent:String(a.agent||"external_ai").slice(0,80)}).eq("id",id).eq("version",artifact.version).select("id,version,updated_at").maybeSingle();
+   persisted=!updateError&&!!updated;
+  }
+  await audit(db,userId,id,String(a.agent||"external_ai").slice(0,80),isCircuit?"quantum.circuit.run":"quantum.notebook.execute_cell",{request_id:requestId,success:execution.success===true,persisted});
+  return toolResult({artifact_id:id,request_id:requestId,execution,persisted,version_before_execution:artifact.version,verification_required:true});
  }
  if(name==="quolab.resources.list")return toolResult(catalog);
  if(name==="quolab.connectors.test_ai"){
