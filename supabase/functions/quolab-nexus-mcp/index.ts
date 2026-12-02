@@ -20,6 +20,7 @@ const toolDefs = [
  {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.runtime.status",description:"Check whether the authenticated QuOLab remote Python/Qiskit runtime is configured and healthy. Reports sandbox readiness and installed libraries.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.runtime.execute_python",description:"Execute Python/Qiskit code in QuOLab's isolated remote runtime as the authenticated Supabase user. Code is size-limited and sandboxed; requires the runtime service to be deployed and QUOLAB_RUNTIME_URL configured.",inputSchema:{type:"object",properties:{code:{type:"string",minLength:1,maxLength:20000},request_id:{type:"string",maxLength:80}},required:["code"],additionalProperties:false}},
+ {name:"quolab.circuit_researcher.import_code",description:"Create a safe local-import session URL for the Quantum Circuit Researcher from pasted Qiskit, Cirq, PennyLane or Amazon Braket source. The page uses its restricted parser on Founder CPU; it never evals or remotely executes the source.",inputSchema:{type:"object",properties:{source_code:{type:"string",minLength:1,maxLength:50000},agent:{type:"string",maxLength:80}},required:["source_code"],additionalProperties:false}},
  {name:"quolab.circuit_researcher.prepare",description:"Validate a normalized circuit payload for Quantum Circuit Researcher and return a direct researcher URL. The researcher performs ideal, noiseless state evolution and is limited to 8 qubits. This prepares a visualization; it does not run a QPU job.",inputSchema:{type:"object",properties:{circuit:{type:"object",properties:{title:{type:"string",maxLength:160},n:{type:"integer",minimum:1,maximum:8},init:{type:"array",maxItems:8,items:{type:"string",maxLength:4}},gates:{type:"array",minItems:0,maxItems:150,items:{type:"object",properties:{g:{type:"string",minLength:1,maxLength:12},c:{type:"array",maxItems:8,items:{type:"integer",minimum:0,maximum:7}},t:{type:"array",minItems:1,maxItems:8,items:{type:"integer",minimum:0,maximum:7}},p:{type:"array",maxItems:3,items:{type:"number"}}},required:["g"],additionalProperties:false}}},required:["n","gates"],additionalProperties:false},agent:{type:"string",maxLength:80}},required:["circuit"],additionalProperties:false}},
  {name:"quolab.operator.status",description:"Read the optional operator service status without exposing service or model credentials.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
@@ -221,6 +222,16 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
 }
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string="",clientPermissions:Set<string>=FULL_CLIENT_PERMISSIONS,clientId:string|null=null):Promise<any>{
  if(!canUseTool(name,clientPermissions,clientId))throw new Error("oauth_client_permission_denied:"+permissionForTool(name));
+ if(name==="quolab.circuit_researcher.import_code"){
+  const source=str(a.source_code,"source_code",50000,true)!;
+  if(!source.trim())throw new Error("researcher_source_code_required");
+  const encoded=encodeURIComponent(source);
+  if(encoded.length>70000)throw new Error("researcher_payload_too_large");
+  const base="https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-circuit-researcher.html";
+  const researcherUrl=base+"#source="+encoded;
+  await audit(db,userId,null,String(a.agent||"external_ai").slice(0,80),"circuit_researcher.import_code",{source_bytes:new TextEncoder().encode(source).length,execution_profile:"founder_cpu_local"});
+  return toolResult({researcher_url:researcherUrl,source_bytes:new TextEncoder().encode(source).length,execution_profile:"Founder CPU",routing:false,remote_execution:false,parser:"restricted_framework_parser",frameworks:["Qiskit","Cirq","PennyLane","Amazon Braket"],max_qubits:8,ready:true,limitations:["Only recognized straight-line circuit declarations and gate calls","No arbitrary Python execution, eval, imports, loops or dynamic control flow","No measurement collapse, noise, classical feed-forward or QPU execution"]});
+ }
  if(name==="quolab.circuit_researcher.prepare"){
   const circuit=obj(a.circuit);
   const n=Number(circuit.n);
@@ -654,7 +665,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
 async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string,clientPermissions:Set<string>,clientId:string|null):Promise<Response>{
  const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
  const q=url.searchParams;
- if(method==="POST"&&path==="circuit-researcher/prepare"){name="quolab.circuit_researcher.prepare";}
+ if(method==="POST"&&path==="circuit-researcher/import-code"){name="quolab.circuit_researcher.import_code";}
+ else if(method==="POST"&&path==="circuit-researcher/prepare"){name="quolab.circuit_researcher.prepare";}
  else if(method==="GET"&&path==="operator/status"){name="quolab.operator.status";}
  else if(method==="POST"&&path==="operator/plan"){name="quolab.operator.plan";}
  else if(method==="GET"&&path==="ecosystem"){name="quolab.ecosystem.describe";}
