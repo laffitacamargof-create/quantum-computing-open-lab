@@ -173,7 +173,8 @@ check('Notebook structured Qiskit import retains RX/RY/RZ parameters',()=>{
  if(!nb.includes("Array.isArray(d._struct.ops) && d._struct.ops.length"))throw new Error('Notebook ignores structured output unless composite gates exist');
  const start=nb.indexOf('function nexusStructToData('),end=nb.indexOf('async function runCell(',start);
  if(start<0||end<0)throw new Error('Structured conversion function missing');
- const convert=new Function('tgNbFromOp','tgNbGate',nb.slice(start,end)+';return nexusStructToData;')(()=>null,()=>null);
+ const map={rx:'RX',ry:'RY',rz:'RZ'},colors={RX:'#0077c2',RY:'#005f6a',RZ:'#5e35b1'};
+ const convert=new Function('_QOP_MAP','_QOP_CLR','tgNbFromOp',nb.slice(start,end)+';return nexusStructToData;')(map,colors,()=>null);
  const data=convert({nq:1,ops:[
   {n:'rx',q:[0],p:[Math.PI/4]},
   {n:'ry',q:[0],p:[-Math.PI/3]},
