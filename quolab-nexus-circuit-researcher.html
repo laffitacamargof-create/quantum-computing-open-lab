@@ -451,6 +451,8 @@ function parseFrameworkCode(source) {
     if((m=line.match(/^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=\s*cirq\.LineQubit\.range\(\s*(\d+)\s*\)/))){const names=m[1].split(',').map(x=>x.trim()),count=+m[2];if(names.length!==count)throw new Error('LineQubit.range count does not match assigned qubit names.');names.forEach((name,i)=>qubits[name]=i);n=Math.max(n,count);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.Circuit\(\s*\)/))){circuitVar=m[1];continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:qml\.)?device\([^)]*wires\s*=\s*(\d+)/i))){n=Math.max(n,+m[2]);continue;}
+    if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:qml\.)?device\([^)]*wires\s*=\s*range\(\s*(\d+)\s*\)/i))){n=Math.max(n,+m[2]);continue;}
+    if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/i))){constants[m[1]]=Number(m[2]);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:Circuit|braket\.circuits\.Circuit)\(\s*\)/))){circuitVar=m[1];continue;}
     if(/^(from |import |@|def |return\b|#)/.test(line)||/^(?:shots|dev|device|simulator|backend|qreg|creg|theta|phi|lam|wires|n_qubits)\s*=/.test(line))continue;
     if(/\b(measure|measure_all)\s*\(/i.test(line)||framework==='Cirq'&&/cirq\.measure\s*\(/i.test(line)){warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;}
@@ -713,6 +715,7 @@ $('btn-return-save').onclick = () => {
 };
 $('btn-import-code').onclick = () => { $('code-dialog').classList.add('open'); $('code-status').textContent='Paste code, then detect or interpret it.'; };
 $('code-close').onclick = () => $('code-dialog').classList.remove('open');
+$('code-source').addEventListener('input', () => { const v=$('code-source').value.trim(); if(!v){$('code-framework').textContent='Framework: waiting for code';return;} try{const r=parseFrameworkCode(v);$('code-framework').textContent='Detected: '+r.framework+' · '+r.n+' qubits · '+r.gates.length+' gates';}catch(e){$('code-framework').textContent='Detecting framework / incomplete code…';} });
 $('code-detect').onclick = () => { try { const r=parseFrameworkCode($('code-source').value); $('code-framework').textContent='Detected: '+r.framework+' · '+r.n+' qubits · '+r.gates.length+' gates'; $('code-status').textContent='Ready to interpret locally on Founder CPU. No cloud routing.\\n'+r.warnings.join('\\n'); } catch(e) { $('code-framework').textContent='Framework: not detected'; $('code-status').textContent=e.message; } };
 $('code-run').onclick = () => { try { const r=parseFrameworkCode($('code-source').value); load({n:r.n,gates:r.gates,title:r.title},{source:r.framework+' · '+RESEARCH_EXECUTION_PROFILE.name}); if(r.warnings.length)APP.sim.warnings.push(...r.warnings); renderMath(); $('code-framework').textContent='Imported: '+r.framework+' · Founder CPU'; $('code-status').textContent='Circuit interpreted and loaded locally on '+RESEARCH_EXECUTION_PROFILE.name+'. '+r.gates.length+' gates · '+r.n+' qubits.\\n'+r.warnings.join('\\n'); $('code-dialog').classList.remove('open'); } catch(e) { $('code-status').textContent='Import error: '+e.message; } };
 $('btn-load').onclick = () => { $('dtxt').value = JSON.stringify(PRESETS['Bell state'], null, 1); $('derr').textContent = ''; $('dlg').classList.add('open'); };
