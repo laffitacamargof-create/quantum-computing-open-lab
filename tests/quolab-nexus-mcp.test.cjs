@@ -1,0 +1,10 @@
+const assert=require("node:assert/strict");const fs=require("node:fs");
+const edge=fs.readFileSync("supabase/functions/quolab-nexus-mcp/index.ts","utf8");
+const sql=fs.readFileSync("supabase/migrations/20261201190000_nexus_agent_workspaces.sql","utf8");
+assert.match(edge,/valid_signed_in_user_required|signed_in_user_required/);
+assert.match(edge,/tools\/list/);assert.match(edge,/tools\/call/);
+assert.match(edge,/quolab\.app\.create_draft/);assert.match(edge,/quolab\.app\.get_open_url/);
+assert.match(edge,/published:false/);assert.doesNotMatch(edge,/service_role|QUOLAB_NEXUS_SECRET_KEY/);
+assert.match(sql,/enable row level security/i);assert.match(sql,/auth\.uid\(\)\) = owner_id/);
+assert.match(sql,/quantum_app_drafts/);assert.match(sql,/nexus_agent_activity/);
+console.log("QuOLab MCP foundation invariants passed.");
