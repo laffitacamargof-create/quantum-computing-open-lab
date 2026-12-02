@@ -230,5 +230,21 @@ check('Notebook requests safe decomposition of custom Qiskit gates',()=>{
  for(const gate of ['ry','rx','rz','u','cx','ccx'])if(!probe.includes("'"+gate+"'"))throw new Error('Decomposition basis missing '+gate);
  if(!probe.includes('__qtranspile(__qc'))throw new Error('No Qiskit transpilation fallback for custom gates');
 });
+
+check('Quantum Open Lab preserves rotation parameters when converting Qiskit operations',()=>{
+ const arch=files.architect;
+ if(!arch.includes("__d['p'] = [float(__x) for __x in __op.params]"))throw new Error('Server probe does not export gate parameters');
+ if(!arch.includes("p: g[2] || []"))throw new Error('Pyodide conversion drops operation parameters');
+ const start=arch.indexOf('function nexusOpsToGates('),end=arch.indexOf('function nexusApplyStruct(',start);
+ if(start<0||end<0)throw new Error('Open Lab operation converter missing');
+ const map={ry:'RY',rx:'RX',rz:'RZ',cry:'CRY'};
+ const convert=new Function('MAX_GATES','nextId','findGateDef','mapOpStrict','_BLOCK_DEF','_blockText','tgFromOp',arch.slice(start,end)+';return nexusOpsToGates;')(3000,1, id=>({id}),name=>map[name]||null,{id:'BLK'},()=>({label:'custom',sub:'',tip:''}),()=>null);
+ const gates=convert([
+  {n:'ry',d:'ry',q:[0],p:[-Math.PI/3]},
+  {n:'cry',d:'cry',q:[1,0],p:[Math.PI/7]}
+ ]);
+ if(gates.length!==2||gates[0].id!=='RY'||Math.abs(gates[0].params[0]+Math.PI/3)>1e-10)throw new Error('RY parameter lost in Open Lab converter');
+ if(gates[1].id!=='CRY'||gates[1].controls[0]!==1||gates[1].targets[0]!==0||Math.abs(gates[1].params[0]-Math.PI/7)>1e-10)throw new Error('Controlled rotation lost wire order or angle');
+});
 console.log(checks.filter(x=>x.ok).length+' integration checks passed');
 if (checks.some(x=>!x.ok)) process.exitCode=1;
