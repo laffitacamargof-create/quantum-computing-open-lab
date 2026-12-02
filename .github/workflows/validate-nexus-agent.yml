@@ -50,6 +50,7 @@ on:
       - ".github/workflows/deploy-pages.yml"
       - "oauth/**"
       - "docs/QUOLAB_*.md"
+      - "deploy/oci/**"
 
 concurrency:
   group: validate-quolab-nexus-${{ github.event.pull_request.number || github.ref }}
@@ -151,6 +152,13 @@ jobs:
             [ -e "$file" ] || continue
             node --check "$file"
           done
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+      - name: Validate OCI Always Free runtime deployment
+        run: |
+          terraform -chdir=deploy/oci fmt -check
+          terraform -chdir=deploy/oci init -backend=false -input=false
+          terraform -chdir=deploy/oci validate
       - name: Build isolated quantum engine image
         run: docker build --pull --tag quolab-nexus-engine:test .
       - name: Verify bubblewrap is present in the runtime image
