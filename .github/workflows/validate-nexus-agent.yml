@@ -23,9 +23,12 @@ on:
       - "tests/quolab-nexus-specialists.test.cjs"
       - "tests/quolab-nexus-security.test.cjs"
       - "tests/test_execution_sandbox.py"
+      - "tests/test_runtime_auth.py"
       - "app.py"
       - "quolab_nexus_server.py"
       - "quolab_execution_sandbox.py"
+      - "quolab_runtime_auth.py"
+      - "quolab-nexus-*.html"
       - "supabase/functions/quolab-nexus-admin/index.ts"
       - "supabase/functions/quolab-nexus-ai/index.ts"
       - "supabase/functions/quolab-nexus-mcp/index.ts"
@@ -59,6 +62,8 @@ jobs:
           node-version: "22"
       - name: Run Nexus bridge, module and shell security tests
         run: python -m unittest discover -s nexus-bridge/tests -p 'test_*.py' -v
+      - name: Verify remote runtime identity and rate limits
+        run: python -m unittest tests/test_runtime_auth.py -v
       - name: Verify Nexus connectors integration checks
         run: node tests/quolab-nexus-connectors.test.cjs
       - name: Verify QuOLab MCP operation and RLS contracts
@@ -87,7 +92,7 @@ jobs:
       - name: Verify Python sandbox escape attempts are rejected
         run: python tests/test_execution_sandbox.py
       - name: Compile Python entrypoints
-        run: python -m py_compile app.py quolab_nexus_server.py quolab_execution_sandbox.py
+        run: python -m py_compile app.py quolab_nexus_server.py quolab_execution_sandbox.py quolab_runtime_auth.py
       - name: Check central agent syntax
         run: node --check quolab-nexus-agent.js
       - name: Check universal tool connector syntax
