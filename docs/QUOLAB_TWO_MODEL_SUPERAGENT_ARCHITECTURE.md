@@ -169,42 +169,45 @@ The small operator is not part of this large-model provider pool. It is a separa
 
 ## 10. Database and identity dependency boundary
 
-This architecture can be documented and reviewed in GitHub without applying any database changes.
+Five additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities and shared artifacts were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; share-decision RPCs enforce owner/recipient identity. Existing user accounts and rows were not migrated or rewritten.
 
-The current repository branch contains proposed SQL migrations for private drafts, workspaces, artifact sharing, activity and connector-assignment proposals. They are source files only until deliberately reconciled with the active Supabase migration history and applied by an authorized operator.
+The hosted MCP Edge Function is deployed on QCOL2. Version 6 uses in-function Supabase Auth `getUser(token)` verification and rejects anonymous users. Gateway JWT verification is disabled so the function can publish public OAuth resource metadata; all protected routes still require a verified user token, while the Studio draft-link route requires a hashed, expiring capability token. This security boundary is covered by the live unauthenticated smoke tests and CI.
 
-The current browser account flow is not a secure server identity for hosted MCP OAuth. Production ChatGPT/Claude OAuth requires a separate server-backed identity and consent implementation (for example Supabase Auth plus OAuth 2.1 authorization code with PKCE). This is a later integration phase and is explicitly outside this architecture-only publication.
+The OAuth consent UI and MCP protected-resource metadata handler are in the feature branch and the metadata handler is deployed. Supabase's hosted OAuth 2.1 server is not yet confirmed enabled for QCOL2; client registration, authorization-code/PKCE exchange, refresh and revocation have not passed end-to-end tests. See `docs/QUOLAB_MCP_OAUTH_SETUP.md`.
 
-No live database migration, account conversion, credential migration, Edge Function deployment or production data mutation is implied by this document.
+The remote Python runtime now verifies Supabase users in both FastAPI and Flask entrypoints. MCP/REST adapters expose runtime status and execution operations, but no production runtime host is deployed and `QUOLAB_RUNTIME_URL` is not configured. See `docs/QUOLAB_REMOTE_RUNTIME.md`.
+
+No existing user account or connector secret was converted. Secure per-user provider-secret storage and live provider adapters remain pending.
 
 ## 11. Delivery phases and completion criteria
 
 ### Phase A — architecture and repository contract
 - Two-model responsibility split and three-mechanism separation documented.
 - Native and external execution flows defined.
-- Operator schema, allowlist, sequential execution and direct fallback specified.
-- Native browser domain adapter wired into the existing QNexusAi module connector, with ACK receipts and per-module operation allowlists.
-- Operator adapter now executes validated plans sequentially, stops on first failure and never replays completed operations.
-- Shared artifact model and permission semantics specified.
-- Large-model primary selection compatibility guaranteed.
-- No production database changes.
+- Operator schema, allowlist, sequential execution and direct fallback implemented.
+- Native browser domain adapter wired into QNexusAi with acknowledged operations and allowlists.
+- Shared artifact model, owner/recipient approval and RLS implemented.
+- Large-model primary selection compatibility preserved.
+- CI and security regression suites are active.
 
 ### Phase B — domain adapters
-- Full server-side remote adapters for Notebook, Open Lab, Studio runtime, Puzzle lifecycle, connector administration and runtime. The current browser adapter is native-browser-only; MCP does not proxy into an open tab.
-- Each operation has schema, permission, confirmation, idempotency and evidence contract.
-- Unit and integration tests prove the adapter reaches the real module service.
+- MCP/REST now exposes authenticated remote Python execution and runtime health operations.
+- FastAPI and Flask runtime entrypoints verify Supabase identity and fail closed without a signed-in user.
+- Runtime container build and bubblewrap isolation tests pass.
+- The actual runtime host is not deployed; set `QUOLAB_RUNTIME_URL` only after host deployment and secret configuration.
+- Module-specific server-side Open Lab/Notebook adapters, app runtime lifecycle, Puzzle execution/submission lifecycle, secure connector broker and live QPU dispatch remain pending. Browser adapters are not substitutes for these remote services.
 
 ### Phase C — identity and persistence
-- Reconcile repository migrations with the active database history.
-- Implement server-backed user identity and secure connector vault.
-- Apply reviewed migrations only after explicit authorization.
-- Preserve existing user data and require users to re-enter secrets where safe migration is impossible.
+- Five additive database migrations applied and verified in QCOL2.
+- RLS and share-decision ownership/recipient checks implemented.
+- Supabase user identity is verified in MCP and remote Python runtime.
+- Secure per-user connector-secret storage and provider-specific health/execution adapters remain pending.
 
 ### Phase D — external-agent production integration
-- OAuth 2.1 + PKCE, protected-resource metadata, scopes, client consent, token rotation and revocation.
-- MCP compatibility tests with target clients.
-- Native QNexusAi operator integration and optional operator service deployment.
-- Browser E2E, RLS, ownership, failure, replay and security tests.
+- OAuth consent page and protected-resource metadata source implemented; metadata handler deployed with the MCP function.
+- Supabase hosted OAuth 2.1 feature must still be enabled in the QCOL2 Dashboard; client registration, PKCE exchange, token refresh/revocation and target-client tests remain pending.
+- Native QNexusAi optional operator service is not deployed; no small model is connected.
+- Authenticated end-to-end tests require a dedicated test-user token stored only as a GitHub Actions secret.
 
 ### Release rule
 
