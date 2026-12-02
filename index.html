@@ -2667,7 +2667,7 @@ class QuOLabNexusConfigSyncReader {
 
 
   // ═══════════════ QNexusAi: central orchestration and verified tool execution ═══════════════
-  const AI_SCREENS = ['projects','architect','architect-pro','nexus-connectors','help','quantum-puzzle','quantum-app-studio'];   // founder/account nunca
+  const AI_SCREENS = ['projects','architect','architect-pro','circuit-researcher','nexus-connectors','help','quantum-puzzle','quantum-app-studio'];   // founder/account nunca
   const AI_NAV_SCREENS = AI_SCREENS.slice();
   const AI_TARGET  = { architect: 'architect', notebook: 'architect-pro' };
   function aiOptGet(k) { try { const v = localStorage.getItem('openq_ai_' + k); return k === 'ctx' ? v !== '0' : v === '1'; } catch (e) { return k === 'ctx'; } }
@@ -2910,6 +2910,7 @@ CONTEXT (staged and size-limited): ${c}`;
         const allowed = {
           architect:['set_code','run','noise'],
           'architect-pro':['add_cell','set_code','set_markdown','run','noise'],
+          'circuit-researcher':['load_circuit','import_code','set_step','play','pause','get_state'],
           'quantum-puzzle':['ui_action'],
           'quantum-app-studio':['ui_action'],
           projects:['ui_action'],
@@ -3114,6 +3115,10 @@ CONTEXT (staged and size-limited): ${c}`;
             frame = moduleFrame();
           }
           if (!frame || !frame.contentWindow || !frame.contentDocument) return {ok:false,message:'The requested module did not finish loading; no operation was dispatched.'};
+          if(a.module==='circuit-researcher'&&['load_circuit','import_code'].includes(a.operation)){
+            const sourceModule=['architect','architect-pro'].includes(a.arguments.sourceModule)?a.arguments.sourceModule:null;
+            window.__QUOLAB_RESEARCH_RETURN=sourceModule?{screen:sourceModule,cellId:String(a.arguments.sourceCellId||'').slice(0,80)||null,openedAt:Date.now()}:null;
+          }
           const receipt = await adapter.execute({module:a.module,operation:a.operation,arguments:a.arguments});
           let output = ''; try { output = JSON.stringify(receipt); } catch (_) { output = String(receipt); }
           return {ok:receipt && receipt.ok === true,message:String(receipt && receipt.message || (receipt && receipt.ok ? 'Module operation acknowledged.' : 'Module operation failed.')),output:String(output).slice(0,3000),received:receipt && receipt.received === true,acknowledged:receipt && receipt.acknowledged === true};
