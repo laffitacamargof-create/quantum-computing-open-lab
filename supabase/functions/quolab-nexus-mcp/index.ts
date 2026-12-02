@@ -1,0 +1,107 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const ALLOWED_ORIGINS = new Set(["https://laffitacamargof-create.github.io","https://quantum-computing-open-lab.vercel.app","http://localhost:4173","http://localhost:5173","http://127.0.0.1:4173","http://127.0.0.1:5173"]);
+const PROTOCOL_VERSION = "2025-03-26";
+const MAX_BODY = 96000;
+const buckets = new Map<string,{start:number;count:number}>();
+const catalog = [
+ {id:"architect",name:"Quantum Open Lab",capabilities:["visual circuit construction","Qiskit source editing and synchronization","circuit compilation and execution","measurement and noise experiments","Bloch sphere visualization"],limit:"20 qubits and 150 gates in current QNexusAi catalog"},
+ {id:"architect-pro",name:"Quantum Notebook",capabilities:["visual circuit cells with hidden Qiskit source","Markdown and LaTeX exposition","cell ordering and execution","results, persistence, import and export"]},
+ {id:"quantum-app-studio",name:"Quantum App Studio",capabilities:["Python and HTML application editing","backend configuration","preview and test execution","private app drafts"]},
+ {id:"quantum-puzzle",name:"Quantum Puzzle",capabilities:["published app discovery","app execution","community catalogue","submission review"]},
+ {id:"nexus-connectors",name:"Nexus Connectors",capabilities:["AI model APIs","external APIs and hardware","local connectors","resource assignment and routing"]},
+ {id:"projects",name:"Projects",capabilities:["learning resources","notebooks and project materials","search and filtering"]}
+];
+const toolDefs = [
+ {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
+ {name:"quolab.resources.list",description:"List QuOLab modules and their documented capabilities. Read-only.",inputSchema:{type:"object",properties:{}}},
+ {name:"quolab.app.create_draft",description:"Create a private, unpublished Quantum App Studio draft. This tool never publishes.",inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["name"],additionalProperties:false}},
+ {name:"quolab.app.get_draft",description:"Read a private app draft owned by the authenticated user.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}},
+ {name:"quolab.app.update_draft",description:"Update an owned private app draft. Does not publish or execute it.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},name:{type:"string",maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
+ {name:"quolab.app.get_open_url",description:"Get the direct Quantum App Studio URL for an owned private draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}}
+];
+function env(k:string){return Deno.env.get(k)?.trim()||"";}
+function reply(status:number,body:unknown,origin:string|null,extra:Record<string,string>={}) {
+ const allowed=origin&&ALLOWED_ORIGINS.has(origin)?origin:"https://laffitacamargof-create.github.io";
+ return new Response(body===null?null:JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":allowed,"Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info, mcp-session-id, mcp-protocol-version","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Expose-Headers":"Mcp-Session-Id, Mcp-Protocol-Version","Mcp-Protocol-Version":PROTOCOL_VERSION,"Cache-Control":"no-store","Vary":"Origin",...extra}});
+}
+function result(id:unknown,value:unknown){return {jsonrpc:"2.0",id,result:value};}
+function error(id:unknown,code:number,message:string){return {jsonrpc:"2.0",id,error:{code,message}};}
+function toolResult(data:unknown){return {content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
+function toolError(message:string){return {content:[{type:"text",text:JSON.stringify({ok:false,message})}],isError:true};}
+async function body(req:Request){
+ const declared=Number(req.headers.get("content-length")||0);if(declared>MAX_BODY)throw new Error("payload_too_large");
+ if(!req.body)return "";const reader=req.body.getReader(),parts:Uint8Array[]=[];let size=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_BODY){await reader.cancel();throw new Error("payload_too_large");}parts.push(value);}}finally{reader.releaseLock();}
+ const bytes=new Uint8Array(size);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.length;}return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+}
+function limited(id:string){const now=Date.now(),b=buckets.get(id);if(!b||now-b.start>60000){buckets.set(id,{start:now,count:1});return false;}if(b.count>=90)return true;b.count++;return false;}
+function str(v:unknown,key:string,max:number,required=false):string|undefined{if(v===undefined&&!required)return;if(typeof v!=="string"||(required&&!v.trim())||v.length>max)throw new Error("invalid_"+key);return v;}
+function obj(v:unknown):Record<string,unknown>{if(v===undefined)return {};if(!v||typeof v!=="object"||Array.isArray(v))throw new Error("invalid_object");return v as Record<string,unknown>;}
+async function audit(db:any,userId:string,artifactId:string|null,agent:string,action:string,details:Record<string,unknown>={}) {
+ const actor=agent==="qnexusai"?"qnexusai":agent==="user"?"user":"external_ai";
+ const safe=Object.fromEntries(Object.entries(details).filter(([k])=>!/secret|token|password|api.?key|credential/i.test(k)));
+ const {error:e}=await db.from("nexus_agent_activity").insert({owner_id:userId,artifact_id:artifactId,actor_type:actor,actor_id:agent.slice(0,120),action,status:"completed",details:safe});
+ if(e)console.warn("activity_audit_failed",e.code);
+}
+async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string){
+ if(name==="quolab.ecosystem.describe")return toolResult({name:"QuOLab Nexus",roles:{small_operator:"Optional operational specialist; interprets requests, knows tools and performs deterministic operations. It is not the physics/programming reasoner.",large_reasoner:"Selected by native agent through Nexus Connectors, or supplied by external AI; performs deep reasoning, mathematics, physics and programming."},fallback:"If the small operator is unavailable, the large model/client calls the same operation tools directly. Native large-model selection remains independent.",modules:catalog});
+ if(name==="quolab.resources.list")return toolResult(catalog);
+ if(name==="quolab.app.create_draft"){
+  const nameValue=str(a.name,"name",160,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
+  const py=str(a.python_code,"python_code",500000)||"";const html=str(a.html_code,"html_code",500000)||"";
+  const description=str(a.description,"description",4000)||"";const server=str(a.server_url,"server_url",2000)||"";
+  if(server&&!/^https:\/\//i.test(server))throw new Error("server_url_must_be_https");
+  const manifest=obj(a.manifest);
+  const {data,error:e}=await db.from("quantum_app_drafts").insert({owner_id:userId,name:nameValue,description,python_code:py,html_code:html,server_url:server,manifest,created_by_agent:agent,updated_by_agent:agent}).select("id,name,description,version,status,created_at,updated_at").single();
+  if(e||!data)throw new Error("draft_create_failed");
+  await audit(db,userId,data.id,agent,"app.create_draft",{name:nameValue});
+  const base=env("QUOLAB_STUDIO_URL")||"https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-app-studio.html";
+  return toolResult({...data,editor_url:base+"?nexusDraft="+encodeURIComponent(data.id),published:false});
+ }
+ if(name==="quolab.app.get_draft"){
+  const id=str(a.app_id,"app_id",80,true)!;const {data,error:e}=await db.from("quantum_app_drafts").select("*").eq("id",id).maybeSingle();
+  if(e||!data)throw new Error("draft_not_found_or_not_owned");await audit(db,userId,id,"external_ai","app.get_draft");return toolResult(data);
+ }
+ if(name==="quolab.app.update_draft"){
+  const id=str(a.app_id,"app_id",80,true)!;const agent=str(a.agent,"agent",80)||"external_ai";
+  const patch:Record<string,unknown>={updated_by_agent:agent,updated_at:new Date().toISOString()};
+  for(const [k,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000]] as const){const v=str(a[k],k,max);if(v!==undefined)patch[k]=v;}
+  if(patch.server_url&&!/^https:\/\//i.test(String(patch.server_url)))throw new Error("server_url_must_be_https");
+  if(a.manifest!==undefined)patch.manifest=obj(a.manifest);
+  const {data,error:e}=await db.from("quantum_app_drafts").update(patch).eq("id",id).select("id,name,description,version,status,updated_at").maybeSingle();
+  if(e||!data)throw new Error("draft_update_failed_or_not_owned");await audit(db,userId,id,agent,"app.update_draft",{fields:Object.keys(patch)});return toolResult(data);
+ }
+ if(name==="quolab.app.get_open_url"){
+  const id=str(a.app_id,"app_id",80,true)!;const {data,error:e}=await db.from("quantum_app_drafts").select("id,name").eq("id",id).maybeSingle();
+  if(e||!data)throw new Error("draft_not_found_or_not_owned");
+  const base=env("QUOLAB_STUDIO_URL")||"https://laffitacamargof-create.github.io/quantum-computing-open-lab/quolab-nexus-app-studio.html";
+  return toolResult({app_id:data.id,name:data.name,editor_url:base+"?nexusDraft="+encodeURIComponent(data.id),published:false});
+ }
+ throw new Error("unknown_tool");
+}
+Deno.serve(async(req:Request)=>{
+ const origin=req.headers.get("origin");
+ if(req.method==="OPTIONS")return origin&&!ALLOWED_ORIGINS.has(origin)?new Response(null,{status:403}):reply(204,null,origin);
+ if(origin&&!ALLOWED_ORIGINS.has(origin))return reply(403,{error:"origin_not_allowed"},origin);
+ if(req.method==="GET")return reply(405,{error:"post_required"},origin);
+ if(req.method!=="POST")return reply(405,{error:"method_not_allowed"},origin);
+ const auth=req.headers.get("authorization")||"";const token=auth.startsWith("Bearer ")?auth.slice(7):"";
+ if(!token)return reply(401,{error:"bearer_token_required"},origin,{"WWW-Authenticate":"Bearer"});
+ const supabaseUrl=env("SUPABASE_URL"),anon=env("SUPABASE_ANON_KEY")||env("SUPABASE_PUBLISHABLE_KEY");
+ if(!supabaseUrl||!anon)return reply(503,{error:"mcp_backend_not_configured"},origin);
+ const db=createClient(supabaseUrl,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:userData,error:userError}=await db.auth.getUser(token);const user=userData?.user;
+ if(userError||!user||user.is_anonymous===true)return reply(401,{error:"signed_in_user_required"},origin,{"WWW-Authenticate":"Bearer"});
+ if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
+ let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
+ if(msg?.jsonrpc!=="2.0"||typeof msg.method!=="string")return reply(400,error(msg?.id,-32600,"Invalid JSON-RPC request"),origin);
+ if(msg.method.startsWith("notifications/"))return reply(202,null,origin);
+ if(msg.method==="initialize")return reply(200,result(msg.id,{protocolVersion:PROTOCOL_VERSION,capabilities:{tools:{listChanged:false},resources:{listChanged:false}},serverInfo:{name:"QuOLab Nexus MCP",version:"0.1.0"}}),origin);
+ if(msg.method==="ping")return reply(200,result(msg.id,{}),origin);
+ if(msg.method==="tools/list")return reply(200,result(msg.id,{tools:toolDefs}),origin);
+ if(msg.method==="resources/list")return reply(200,result(msg.id,{resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}]}),origin);
+ if(msg.method==="resources/read"){const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32002,"Resource not found"),origin);return reply(200,result(msg.id,{contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}]}),origin);}
+ if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
+ return reply(200,error(msg.id,-32601,"Method not found"),origin);
+});
