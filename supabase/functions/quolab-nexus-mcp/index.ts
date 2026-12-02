@@ -15,6 +15,7 @@ const catalog = [
 ];
 const toolDefs = [
  {name:"quolab.ecosystem.describe",description:"Explain the QuOLab two-model operating design and available modules.",inputSchema:{type:"object",properties:{}}},
+ {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
  {name:"quolab.resources.list",description:"List QuOLab modules and their documented capabilities. Read-only.",inputSchema:{type:"object",properties:{}}},
  {name:"quolab.connectors.list",description:"List the authenticated user’s AI, CPU, QPU, storage and external API connectors without exposing credentials or secret references.",inputSchema:{type:"object",properties:{service_kind:{type:"string",enum:["ai","cpu","qpu","storage","external"]}},additionalProperties:false}},
  {name:"quolab.resources.status",description:"Summarize configured connector resources. Configured does not mean the remote service passed a live health test.",inputSchema:{type:"object",properties:{}}},
@@ -115,6 +116,30 @@ async function audit(db:any,userId:string,artifactId:string|null,agent:string,ac
  if(e)console.warn("activity_audit_failed",e.code);
 }
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string){
+ if(name==="quolab.operator.execute"){
+  const goal=str(a.goal,"goal",12000,true)!;const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
+  if(!allowed.length||allowed.length>24||allowed.some((x:unknown)=>typeof x!=="string"||!toolDefs.some(t=>t.name===x)||x==="quolab.operator.execute"))throw new Error("invalid_allowed_tools");
+  const endpoint=env("QUOLAB_OPERATOR_URL").replace(/\\/+$/,"");const apiKey=env("QUOLAB_OPERATOR_API_KEY");
+  if(!endpoint||!apiKey||!safeEndpoint(endpoint))return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
+  const context=obj(a.context);const safeContext=JSON.parse(JSON.stringify(context,(key,value)=>/secret|token|password|api.?key|credential/i.test(key)?"[REDACTED]":value).slice(0,24000));
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
+  try{
+   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({goal,catalog:toolDefs.filter(t=>allowed.includes(t.name)),modules:catalog,context:safeContext,agent:String(a.agent||"external_ai").slice(0,80)})});
+   if(!response.ok)throw new Error("operator_http_"+response.status);plan=await response.json();
+  }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",next_action:"Continue directly with the available quolab.* tools; do not wait for the small operator."});}
+  finally{clearTimeout(timeout);}
+  if(!plan||plan.status!=="planned"||!Array.isArray(plan.steps)||plan.steps.length>20)return toolResult({available:false,mode:"direct",reason:"operator_invalid_plan",next_action:"Continue directly with the available quolab.* tools."});
+  const results:any[]=[];
+  for(let i=0;i<plan.steps.length;i++){
+   const step=plan.steps[i];if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments)){results.push({index:i,status:"rejected",error:"operator_step_invalid_or_not_allowed"});break;}
+   if(JSON.stringify(step.arguments).length>64000){results.push({index:i,status:"rejected",error:"operator_arguments_too_large"});break;}
+   try{const outcome=await callTool(step.tool,step.arguments,db,userId);results.push({index:i,tool:step.tool,purpose:String(step.purpose||"").slice(0,300),verification:String(step.verification||"").slice(0,300),status:outcome.isError?"failed":"completed",result:outcome.structuredContent||outcome.content});if(outcome.isError)break;}
+   catch(e){results.push({index:i,tool:step.tool,status:"failed",error:e instanceof Error?e.message:"operation_failed"});break;}
+  }
+  const completed=results.length===plan.steps.length&&results.every(x=>x.status==="completed");
+  await audit(db,userId,null,"external_ai","operator.execute",{plan_id:String(plan.plan_id||""),steps:results.length,completed});
+  return toolResult({available:true,mode:"operator",plan_id:String(plan.plan_id||""),completed,partial:!completed,steps:results,next_action:completed?"Return the verified operation results to the large model for domain-level correctness review.":"The plan stopped at the first failed step. The large model must inspect the partial results and continue directly; do not replay completed steps."});
+ }
  if(name==="quolab.ecosystem.describe")return toolResult({name:"QuOLab Nexus",roles:{small_operator:"Optional operational specialist; interprets requests, knows tools and performs deterministic operations. It is not the physics/programming reasoner.",large_reasoner:"Selected by native agent through Nexus Connectors, or supplied by external AI; performs deep reasoning, mathematics, physics and programming."},fallback:"If the small operator is unavailable, the large model/client calls the same operation tools directly. Native large-model selection remains independent.",modules:catalog});
  if(name==="quolab.resources.list")return toolResult(catalog);
  if(name==="quolab.connectors.list"){
