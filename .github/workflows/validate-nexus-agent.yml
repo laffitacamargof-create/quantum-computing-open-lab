@@ -39,6 +39,8 @@ on:
       - "tests/quolab-nexus-mcp.test.cjs"
       - "tests/mcp-live-smoke.cjs"
       - "integrations/operator/**"
+      - "operator_service/**"
+      - "tests/operator-service-contract.test.cjs"
       - "integrations/domain-adapters/**"
       - "tests/operator-adapter.test.cjs"
       - "tests/browser-module-adapter.test.cjs"
@@ -89,6 +91,8 @@ jobs:
         run: deno check supabase/functions/quolab-nexus-mcp/index.ts
       - name: Verify optional small-operator sequential execution and fallback
         run: node tests/operator-adapter.test.cjs
+      - name: Verify isolated small-model planner contract
+        run: node tests/operator-service-contract.test.cjs
       - name: Verify browser domain adapter routing and safety
         run: node tests/browser-module-adapter.test.cjs
       - name: Check browser domain adapter syntax
@@ -98,7 +102,7 @@ jobs:
       - name: Verify Python sandbox escape attempts are rejected
         run: python tests/test_execution_sandbox.py
       - name: Compile Python entrypoints
-        run: python -m py_compile app.py quolab_nexus_server.py quolab_execution_sandbox.py quolab_runtime_auth.py
+        run: python -m py_compile app.py quolab_nexus_server.py quolab_execution_sandbox.py quolab_runtime_auth.py operator_service/app.py
       - name: Check central agent syntax
         run: node --check quolab-nexus-agent.js
       - name: Check universal tool connector syntax
