@@ -48,6 +48,42 @@ paths:
       summary: Summarize configured connector resources; does not imply live health
       responses:
         '200': { description: Resource configuration summary }
+  /circuit-researcher/prepare:
+    post:
+      operationId: prepareCircuitResearcher
+      summary: Validate a normalized circuit and return a direct Quantum Circuit Researcher URL
+      description: Prepares the ideal, noiseless state inspector (maximum 8 qubits, 150 gates). Does not execute a QPU job or mutate a saved circuit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [circuit]
+              properties:
+                circuit:
+                  type: object
+                  required: [n, gates]
+                  properties:
+                    title: { type: string, maxLength: 160 }
+                    n: { type: integer, minimum: 1, maximum: 8 }
+                    init: { type: array, maxItems: 8, items: { type: string, maxLength: 4 } }
+                    gates:
+                      type: array
+                      maxItems: 150
+                      items:
+                        type: object
+                        required: [g]
+                        properties:
+                          g: { type: string, maxLength: 12 }
+                          c: { type: array, maxItems: 8, items: { type: integer, minimum: 0, maximum: 7 } }
+                          t: { type: array, maxItems: 8, items: { type: integer, minimum: 0, maximum: 7 } }
+                          p: { type: array, maxItems: 3, items: { type: number } }
+                agent: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Validated researcher URL and scientific limitations }
+        '400': { description: Unsupported gate, malformed wires or circuit outside limits }
+        '401': { description: Missing or invalid signed-in user token }
   /runtime/status:
     get:
       operationId: getQuantumRuntimeStatus
