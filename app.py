@@ -100,26 +100,36 @@ def _verify_supabase_user(token):
     if not base or not api_key:
         return None, 503, "runtime_auth_not_configured"
     headers = {"apikey": api_key, "Authorization": "Bearer " + token, "Accept": "application/json"}
+    auth_request = urllib.request.Request(base + "/auth/v1/user", headers=headers, method="GET")
     try:
-        auth_request = urllib.request.Request(base + "/auth/v1/user", headers=headers, method="GET")
         with urllib.request.urlopen(auth_request, timeout=6) as response:
             user = json.loads(response.read(65536).decode("utf-8"))
-        if not _user_is_valid(user):
-            return None, 401, "signed_in_user_required"
-        user_id = str(user["id"])
-        query = urllib.parse.urlencode({"select": "account_status", "user_id": "eq." + user_id})
-        profile_request = urllib.request.Request(base + "/rest/v1/nexus_user_profiles?" + query, headers=headers, method="GET")
-        with urllib.request.urlopen(profile_request, timeout=6) as response:
-            profile = json.loads(response.read(65536).decode("utf-8"))
-        if not _profile_is_active(profile):
-            return None, 403, "account_not_active"
-        return user_id, 200, "ok"
     except urllib.error.HTTPError as exc:
         if exc.code in (401, 403):
             return None, 401, "invalid_user_session"
         return None, 503, "identity_provider_unavailable"
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
         return None, 503, "identity_provider_unavailable"
+    if not _user_is_valid(user):
+        return None, 401, "signed_in_user_required"
+
+    user_id = str(user["id"])
+    query = urllib.parse.urlencode({"select": "account_status", "user_id": "eq." + user_id})
+    profile_request = urllib.request.Request(base + "/rest/v1/nexus_user_profiles?" + query, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(profile_request, timeout=6) as response:
+            profile = json.loads(response.read(65536).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            return None, 401, "invalid_user_session"
+        if exc.code == 403:
+            return None, 403, "profile_access_denied"
+        return None, 503, "identity_provider_unavailable"
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
+        return None, 503, "identity_provider_unavailable"
+    if not _profile_is_active(profile):
+        return None, 403, "account_not_active"
+    return user_id, 200, "ok"
 
 
 def _within_user_runtime_limit(user_id):
