@@ -85,7 +85,7 @@ async function handleDraftLink(req:Request,origin:string|null){
   for(const [key,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000],["nexus_connector_id",160]] as const){
    if(payload[key]!==undefined){if(typeof payload[key]!=="string"||payload[key].length>max)return reply(400,{error:"invalid_"+key},origin);patch[key]=payload[key];}
   }
-  if(patch.server_url&&!/^https:\/\/\//i.test(String(patch.server_url)))return reply(400,{error:"server_url_must_be_https"},origin);
+   if(patch.server_url&&!safeEndpoint(String(patch.server_url)))return reply(400,{error:"server_url_must_be_https_without_embedded_credentials_or_query"},origin);
   if(payload.manifest!==undefined){if(!payload.manifest||typeof payload.manifest!=="object"||Array.isArray(payload.manifest))return reply(400,{error:"invalid_manifest"},origin);patch.manifest=payload.manifest};
   if(payload.nexus_slot!==undefined){if(!["cpu","qpu","storage"].includes(payload.nexus_slot))return reply(400,{error:"invalid_nexus_slot"},origin);patch.nexus_slot=payload.nexus_slot};
   if(payload.nexus_connector_id!==undefined){if(typeof payload.nexus_connector_id!=="string"||payload.nexus_connector_id.length>160)return reply(400,{error:"invalid_nexus_connector_id"},origin);patch.nexus_connector_id=payload.nexus_connector_id;}
