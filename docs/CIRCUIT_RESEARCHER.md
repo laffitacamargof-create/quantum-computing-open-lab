@@ -65,3 +65,18 @@ The researcher has a **Paste / Import Code** panel with automatic framework dete
 - Common one-qubit gates, controlled gates, swaps and rotations are mapped when the underlying researcher supports them. Measurements are reported as warnings and do not model collapse or classical feed-forward.
 - Framework-specific features outside the supported straight-line subset (custom gates, arbitrary functions/loops, dynamic control flow, unsupported observables, noise models, backend execution and unsupported gate families) are rejected or not interpreted. The original source is not modified.
 - The existing eight-qubit simulation limit still applies.
+
+
+## General unitary operators and parameterized imports
+
+The state-vector engine accepts a supplied unitary matrix on an ordered list of target qubits using a normalized gate such as:
+
+```js
+{ g: "UNITARY", t: [0, 1], matrix: [[/* 4 complex entries per row */]] }
+```
+
+Matrix entries may be real numbers, `[real, imaginary]` pairs, or `{re, im}` objects. The matrix dimension must be exactly `2^k × 2^k` for `k` target qubits and must pass a numerical unitarity check. A built-in `QFT` operation generates the corresponding Fourier unitary for the selected target wires. This allows custom rotations, compiled/composite gates and other unitary transforms to be represented without adding a hard-coded gate name.
+
+The safe importers recognize custom matrix operations in Qiskit (`qc.unitary` / `UnitaryGate`), Cirq (`MatrixGate`), PennyLane (`QubitUnitary`) and Amazon Braket (`unitary`), plus Qiskit `qc.append(QFT(k), range(k))`. It can expand simple parameterized circuit functions with numeric arguments and safe mathematical expressions such as `np.hypot` and `np.arctan2`. The supplied double-quantum-dot example is covered by the integration regression test.
+
+This is not an unrestricted Python interpreter. Dynamic loops, arbitrary functions, external objects and runtime-generated matrices are not executed. Custom matrices must be supplied as literal data or through the normalized circuit API. The ideal state-vector simulator remains limited to eight qubits; matrix dimension and computational cost grow exponentially.

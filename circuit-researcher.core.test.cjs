@@ -50,4 +50,7 @@ T('Errors: bad gate, out of range, duplicate qubit, >8 qubits, missing param',()
 T('MEASURE ignored with warning; array form accepted; aliases CNOT/q list',()=>{const s=buildSim([{g:'H',q:[0]},{g:'CNOT',q:[0,1]},{g:'MEASURE',t:[0]}]);
   assert.equal(s.n,2);assert(s.warnings.length===1);assert(near(s.states[2].re[3],Math.SQRT1_2))});
 T('Explicit layers respected when valid',()=>{const s=buildSim({n:2,gates:[{g:'H',t:[0],layer:1},{g:'X',t:[1],layer:1},{g:'CX',c:[0],t:[1],layer:2}]});assert.equal(s.layers.length,2);assert.equal(s.layers[0].length,2)});
+T('Arbitrary 1-qubit unitary matrix is applied and remains normalized',()=>{const H=[[Math.SQRT1_2,Math.SQRT1_2],[Math.SQRT1_2,-Math.SQRT1_2]];const s=buildSim({n:1,gates:[{g:'UNITARY',t:[0],matrix:H}]});const q=s.an[1].qubits[0];assert(near(q.x,1)&&near(q.z,0));assert(near(s.states[1].re[0]**2+s.states[1].re[1]**2,1));});
+T('Two-qubit QFT produces equal amplitudes and preserves norm',()=>{const s=buildSim({n:2,gates:[{g:'QFT',t:[0,1]}]});const p=s.an[1].probs;assert(p.every(v=>near(v,.25)));assert(near(p.reduce((a,b)=>a+b,0),1));});
+T('Rejects non-unitary custom matrix',()=>{assert.throws(()=>buildSim({n:1,gates:[{g:'UNITARY',t:[0],matrix:[[1,1],[0,1]]}]}),/not unitary/);});
 console.log(pass+' passed');

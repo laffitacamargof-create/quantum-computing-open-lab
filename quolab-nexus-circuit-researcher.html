@@ -129,10 +129,10 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
 <div id="code-dialog" role="dialog" aria-modal="true" aria-label="Import quantum circuit source code">
  <div id="code-box">
   <div class="code-meta"><h3 style="margin:0">PASTE CIRCUIT CODE</h3><span class="sp"></span><span class="badge">AUTO DETECT</span></div>
-  <p class="mu">Paste a circuit-building snippet from Qiskit, Cirq, PennyLane or Amazon Braket. The researcher interprets supported circuit statements locally on the founder CPU profile; no model router, cloud backend, imports, file access or network calls are used.</p>
+  <p class="mu">Paste a circuit-building snippet from Qiskit, Cirq, PennyLane or Amazon Braket. It supports rotation parameters, custom unitary matrices and QFT where expressed in the supported syntax. Interpretation runs locally on Founder CPU; no model router, cloud backend or network calls are used.</p>
   <textarea id="code-source" spellcheck="false" placeholder="from qiskit import QuantumCircuit&#10;qc = QuantumCircuit(2)&#10;qc.h(0)&#10;qc.cx(0, 1)"></textarea>
   <div class="code-meta"><span id="code-framework" class="mu">Framework: waiting for code</span><span class="sp"></span><button id="code-detect">Detect &amp; Preview</button><button id="code-run" class="on">Interpret &amp; Research</button><button id="code-close">Close</button></div>
-  <p id="code-status" class="mu">Only recognized circuit declarations, gate calls and constant angle expressions are interpreted. Unsupported executable statements are rejected instead of run.</p>
+  <p id="code-status" class="mu">The importer interprets supported gate calls, parameterized circuit functions, safe numeric expressions and literal unitary matrices. It never executes pasted Python or arbitrary control flow.</p>
  </div>
 </div>
 
@@ -175,14 +175,51 @@ const ALIAS = {
 };
 const toArr = v => v === undefined || v === null ? [] : Array.isArray(v) ? v : [v];
 
+function matrixComplex(z) {
+  if (typeof z === 'number' && Number.isFinite(z)) return [z, 0];
+  if (Array.isArray(z) && z.length === 2 && z.every(Number.isFinite)) return [z[0], z[1]];
+  if (z && typeof z === 'object' && Number.isFinite(z.re) && Number.isFinite(z.im)) return [z.re, z.im];
+  throw new Error('Matrix entries must be real numbers, [real, imaginary] pairs, or {re, im} objects.');
+}
+function fourierMatrix(k) {
+  const d = 1 << k, out = [];
+  for (let row = 0; row < d; row++) {
+    const line = [];
+    for (let col = 0; col < d; col++) { const a = 2 * Math.PI * row * col / d; line.push([Math.cos(a) / Math.sqrt(d), Math.sin(a) / Math.sqrt(d)]); }
+    out.push(line);
+  }
+  return out;
+}
+function validateUnitary(M, k) {
+  const d = 1 << k;
+  if (!Array.isArray(M) || M.length !== d || M.some(row => !Array.isArray(row) || row.length !== d)) throw new Error('A k-qubit operator matrix must be square with dimension 2^k.');
+  const A = M.map(row => row.map(matrixComplex));
+  for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) {
+    let re = 0, im = 0;
+    for (let q = 0; q < d; q++) { const a=A[q][i], b=A[q][j]; re += a[0]*b[0]+a[1]*b[1]; im += a[0]*b[1]-a[1]*b[0]; }
+    if (Math.abs(re-(i===j?1:0)) > 1e-7 || Math.abs(im) > 1e-7) throw new Error('The supplied operator matrix is not unitary (U†U ≠ I).');
+  }
+  return A;
+}
 function normalizeGate(raw, n, warnings) {
-  const nameRaw = String(raw.g || raw.name || raw.gate || raw.type || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const def = ALIAS[nameRaw];
+  const nameRaw = String(raw.g || raw.name || raw.gate || raw.type || (raw.matrix || raw.unitary || raw.operator ? 'UNITARY' : '')).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let def = ALIAS[nameRaw];
+  const suppliedMatrix = raw.matrix || raw.unitary || raw.operator;
+  if (!def && (suppliedMatrix || nameRaw === 'QFT' || nameRaw === 'FOURIER')) def = { b: 'MATRIX', k: 0 };
   if (!def) throw new Error('Unsupported gate: ' + (nameRaw || '(empty)'));
   if (def.skip) { if (def.warn && warnings) warnings.push(nameRaw + ' ignored: the researcher shows ideal unitary evolution.'); return null; }
   let c = toArr(raw.c ?? raw.controls ?? raw.control).map(Number);
   let t = toArr(raw.t ?? raw.targets ?? raw.target).map(Number);
   const qs = toArr(raw.q ?? raw.qubits ?? raw.qubit ?? raw.wires).map(Number);
+  if (def.b === 'MATRIX') {
+    if (!t.length && qs.length) t = qs;
+    if (!t.length) throw new Error(nameRaw + ' needs an ordered target-qubit list.');
+    const matrix = suppliedMatrix ? validateUnitary(suppliedMatrix, t.length) : fourierMatrix(t.length);
+    const all = c.concat(t);
+    if (!all.every(q => Number.isInteger(q) && q >= 0 && q < n)) throw new Error(nameRaw + ': qubit index out of range 0..' + (n - 1));
+    if (new Set(all).size !== all.length) throw new Error(nameRaw + ': a qubit is used twice');
+    return { name: nameRaw, base: 'MATRIX', c, t, params: [], matrix, layer: raw.layer };
+  }
   if (!t.length && qs.length) { if (!c.length) { c = qs.slice(0, def.k); t = qs.slice(def.k); } else t = qs; }
   const need = def.b === 'SWAP' ? 2 : 1;
   if (t.length !== need) throw new Error(nameRaw + ' needs ' + need + ' target qubit(s)');
@@ -225,6 +262,18 @@ function applyGate(st, n, g) {
         const j = (i ^ (1 << pa)) | (1 << pb);
         let x = re[i]; re[i] = re[j]; re[j] = x; x = im[i]; im[i] = im[j]; im[j] = x;
       }
+    }
+    return;
+  }
+  if (g.base === 'MATRIX') {
+    const k=g.t.length,d=1<<k,M=g.matrix, masks=g.t.map(q=>1<<(n-1-q)), baseMask=masks.reduce((a,b)=>a|b,0);
+    const indices=new Array(d);
+    for(let base=0;base<N;base++){
+      if((base&baseMask)!==0 || (base&cm)!==cm) continue;
+      for(let col=0;col<d;col++){let idx=base;for(let q=0;q<k;q++)if((col>>(k-1-q))&1)idx|=masks[q];indices[col]=idx;}
+      const vr=new Float64Array(d),vi=new Float64Array(d);
+      for(let col=0;col<d;col++){vr[col]=re[indices[col]];vi[col]=im[indices[col]];}
+      for(let row=0;row<d;row++){let rr=0,ii=0;for(let col=0;col<d;col++){const a=M[row][col];rr+=a[0]*vr[col]-a[1]*vi[col];ii+=a[0]*vi[col]+a[1]*vr[col];}re[indices[row]]=rr;im[indices[row]]=ii;}
     }
     return;
   }
@@ -386,7 +435,7 @@ function angTxt(p) {
   return (+p.toFixed(3)).toString();
 }
 const LAB = { SDG: 'S†', TDG: 'T†', SX: '√X', RX: 'Rx', RY: 'Ry', RZ: 'Rz', P: 'P', U: 'U' };
-const gLabel = g => LAB[g.base] || g.base;
+const gLabel = g => g.base === 'MATRIX' ? g.name : (LAB[g.base] || g.base);
 const gDesc = g => g.name + '(' + g.c.map(q => 'q' + q).concat(g.t.map(q => 'q' + q)).join(g.c.length ? ', ' : '') + (g.params.length ? '; ' + g.params.map(angTxt).join(', ') : '') + ')';
 const EXPLAIN = {
   I: 'Identity: leaves the state unchanged.', X: 'Pauli-X (NOT): swaps |0⟩ and |1⟩, a π rotation about the X axis.', Y: 'Pauli-Y: a π rotation about the Y axis.', Z: 'Pauli-Z: flips the sign of |1⟩, a π rotation about the Z axis.',
@@ -418,33 +467,63 @@ function parseFrameworkCode(source) {
   const qubits = Object.create(null), gates = [], warnings = [];
   let n = 0, circuitVar = 'qc', qreg = 'q';
   const evalAngle = expr => {
-    let x=String(expr).trim().replace(/Math\.PI|math\.pi|np\.pi|numpy\.pi|\bpi\b/gi,'PI');
-    x=x.replace(/\bPI\b/g,String(Math.PI));
-    if (!/^[0-9eE+\-*/(). \t]+$/.test(x)) {
-      const k=x.match(/^[A-Za-z_]\w*$/); if(k && Number.isFinite(constants[k[0]])) return constants[k[0]];
-      throw new Error('Unsupported angle expression: '+expr);
-    }
-    if (!/^[0-9eE+\-*/(). \t]+$/.test(x)) throw new Error('Invalid angle expression: '+expr);
-    const tokens=x.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+\-]?\d+)?|[()+\-*/]/gi)||[];
-    if(tokens.join('')!==x.replace(/\s/g,'')) throw new Error('Invalid angle expression: '+expr);
-    let i=0;
-    function atom(){const t=tokens[i++];if(t==='+')return atom();if(t==='-')return -atom();if(t==='('){const v=sum();if(tokens[i++]!==')')throw Error('Unclosed angle expression');return v;}const v=Number(t);if(!Number.isFinite(v))throw Error('Invalid angle');return v;}
-    function product(){let v=atom();while(tokens[i]==='*'||tokens[i]==='/'){const op=tokens[i++],b=atom();v=op==='*'?v*b:v/b;}return v;}
-    function sum(){let v=product();while(tokens[i]==='+'||tokens[i]==='-'){const op=tokens[i++],b=product();v=op==='+'?v+b:v-b;}return v;}
+    let x=String(expr).trim().replace(/Math\.PI|math\.pi|np\.pi|numpy\.pi|\bpi\b/gi,'PI').replace(/(?:np|numpy|math|Math)\.(hypot|arctan2|atan2|sin|cos|sqrt|exp|abs)/gi,'$1');
+    const tokens=x.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+\-]?\d+)?|[A-Za-z_]\w*|\*\*|[()+\-*/,]/gi)||[];
+    if(tokens.join('').replace(/\s/g,'')!==x.replace(/\s/g,''))throw new Error('Invalid angle expression: '+expr);
+    let i=0;const funcs={hypot:(...v)=>Math.hypot(...v),arctan2:(y,x)=>Math.atan2(y,x),atan2:(y,x)=>Math.atan2(y,x),sin:v=>Math.sin(v),cos:v=>Math.cos(v),sqrt:v=>Math.sqrt(v),exp:v=>Math.exp(v),abs:v=>Math.abs(v)};
+    function atom(){const t=tokens[i++];if(t==='+')return atom();if(t==='-')return -atom();if(t==='('){const v=sum();if(tokens[i++]!==')')throw Error('Unclosed expression');return v;}
+      if(t&&/^[A-Za-z_]\w*$/.test(t)){if(tokens[i]==='('){i++;const args=[];if(tokens[i]!==')'){do{args.push(sum());if(tokens[i]!==',')break;i++;}while(i<tokens.length);}if(tokens[i++]!==')')throw Error('Unclosed function call');if(!funcs[t.toLowerCase()])throw Error('Unsupported math function: '+t);return funcs[t.toLowerCase()](...args);}if(t==='PI')return Math.PI;if(Number.isFinite(constants[t]))return constants[t];throw Error('Unknown numeric variable: '+t);}
+      const v=Number(t);if(!Number.isFinite(v))throw Error('Invalid angle');return v;}
+    function power(){let v=atom();if(tokens[i]==='**'){i++;v=Math.pow(v,atom());}return v;}
+    function product(){let v=power();while(tokens[i]==='*'||tokens[i]==='/'){const op=tokens[i++],z=power();v=op==='*'?v*z:v/z;}return v;}
+    function sum(){let v=product();while(tokens[i]==='+'||tokens[i]==='-'){const op=tokens[i++],z=product();v=op==='+'?v+z:v-z;}return v;}
     const v=sum();if(i!==tokens.length||!Number.isFinite(v))throw Error('Invalid angle expression: '+expr);return v;
   };
   const splitArgs = str => {const out=[];let cur='',depth=0,quote='';for(let i=0;i<str.length;i++){const c=str[i];if(quote){cur+=c;if(c===quote&&str[i-1]!=='\\')quote='';continue;}if(c==='"'||c==="'"){quote=c;cur+=c;continue;}if('([{'.includes(c))depth++;if(')]}'.includes(c))depth--;if(c===','&&depth===0){out.push(cur.trim());cur='';}else cur+=c;}if(cur.trim())out.push(cur.trim());return out;};
   const ints = expr => {const a=expr.match(/-?\d+/g);return a?a.map(Number):[];};
   const qid = expr => {const z=String(expr).trim();let m=z.match(/(?:\w+\.)?\[(\d+)\]/);if(m)return +m[1];m=z.match(/(?:LineQubit|GridQubit)\((\d+)/);if(m)return +m[1];m=z.match(/^q(\d+)$/i);if(m)return +m[1];if(qubits[z]!==undefined)return qubits[z];if(/^\d+$/.test(z))return +z;throw new Error('Cannot resolve qubit reference: '+z);};
   const wireList = expr => {const z=String(expr).trim();if(/^range\s*\(/.test(z)){const a=ints(z);return Array.from({length:Math.min(64,a[0]||0)},(_,i)=>i);}if(/^\[.*\]$/.test(z))return splitArgs(z.slice(1,-1)).map(qid);return [qid(z)];};
+  const parseMatrixLiteral = expr => {
+    let z=String(expr).trim().replace(/^np\.array\s*\(/,'').replace(/,\s*dtype\s*=\s*complex\s*$/,'').replace(/\)$/,'');
+    if(!/^\[\[/.test(z)||!z.endsWith(']]'))throw new Error('Unitary matrix must be a literal nested array.');
+    return splitArgs(z.slice(1,-1)).map(row=>splitArgs(row.trim().slice(1,-1)).map(v=>{
+      const c=v.trim().match(/^complex\((.*?),(.*?)\)$/);if(c)return [evalAngle(c[1]),evalAngle(c[2])];
+      const im=v.trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*([+-])\s*((?:\d+(?:\.\d*)?|\.\d+))j$/);
+      if(im)return [Number(im[1]),(im[2]==='-'?-1:1)*Number(im[3])];
+      if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v.trim()))return Number(v);
+      throw new Error('Unsupported matrix element: '+v);
+    }));
+  };
+  const functionDefs=Object.create(null), functionBodyLines=new Set(), sourceLines=text.split('\n');
+  for(let i=0;i<sourceLines.length;i++){
+    const dm=sourceLines[i].match(/^(\s*)def\s+([A-Za-z_]\w*)\s*\((.*?)\)\s*:/);if(!dm)continue;
+    const body=[],baseIndent=dm[1].length;
+    for(let j=i+1;j<sourceLines.length;j++){const raw=sourceLines[j];if(!raw.trim())continue;const indent=(raw.match(/^\s*/)||[''])[0].length;if(indent<=baseIndent)break;const clean=raw.trim();body.push(clean);functionBodyLines.add(clean);}
+    functionDefs[dm[2]]={args:splitArgs(dm[3]),body};
+  }
   const add = (name, controls, targets, params=[]) => {const all=[...controls,...targets];if(!all.length||all.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid qubit index in '+name);n=Math.max(n,...all.map(q=>q+1));gates.push({g:name,c:controls,t:targets,p:params});};
+  const addMatrix = (matrix, targets) => {if(!targets.length)throw new Error('A unitary matrix needs target wires.');if(targets.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid unitary target wire.');n=Math.max(n,...targets.map(q=>q+1));gates.push({g:'UNITARY',c:[],t:targets,p:[],matrix});};
   const canonical = name => ({CNOT:'CX',TOFFOLI:'CCX',CCNOT:'CCX',PAULIX:'X',PAULIY:'Y',PAULIZ:'Z',HADAMARD:'H',IDENTITY:'I',PHASESHIFT:'P',ADJOINTS:'SDG'}[name.toUpperCase()]||name.toUpperCase());
-  const qiskitMap={h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
-  const pennMap={Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
-  const cirqMap={H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
-  const braketMap={h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
-  for(const line of lines){const cm=line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(cm&&(/^(?:[-+]?(?:\d|\.\d))/.test(cm[2])||/^(?:(?:math|np|numpy)\.)?pi\b/i.test(cm[2]))){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
+  const qiskitMap={qft:'QFT',h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
+  const pennMap={QFT:'QFT',QubitUnitary:'UNITARY',Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
+  const cirqMap={qft:'QFT',MatrixGate:'UNITARY',H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
+  const braketMap={qft:'QFT',unitary:'UNITARY',h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
+  for(const line of lines){if(functionBodyLines.has(line)||/^def\s+/.test(line))continue;const cm=line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(cm){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
+  const parseLines=[];
   for(const line of lines){
+    if(/^def\s+/.test(line))continue;if(functionBodyLines.has(line)){if(framework==='PennyLane'&&/^qml\./.test(line))parseLines.push(line);continue;}
+    const call=line.match(/^([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\((.*)\)\s*$/);
+    if(call&&functionDefs[call[2]]&&!call[3].includes(').')){
+      const def=functionDefs[call[2]],args=splitArgs(call[3]);if(args.length!==def.args.length)throw new Error('Wrong argument count calling '+call[2]);
+      def.args.forEach((name,i)=>{constants[name]=evalAngle(args[i]);});
+      for(const bodyLine of def.body){if(/^return\b/.test(bodyLine))continue;const assign=bodyLine.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(assign){try{constants[assign[1]]=evalAngle(assign[2]);continue;}catch(_){}}parseLines.push(bodyLine);}
+      continue;
+    }
+    if(/^for\b|^while\b/.test(line)||/^print\s*\(/.test(line)||/^plt\./.test(line)||/^(?:taus|P_sim|P_teo|cuentas)\s*=/.test(line)||/^qc_medido\s*=\s*\w+\.remove_final_measurements/.test(line))continue;
+    if(/^epss\s*=/.test(line)||/^eps\s*=/.test(line)||/^estilo\s*=/.test(line))continue;
+    parseLines.push(line);
+  }
+  for(const line of parseLines){
     let m;
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:math\.|np\.|numpy\.)?pi\s*([*/+-])?\s*(\d+(?:\.\d+)?)?$/i))){constants[m[1]]=evalAngle(m[0].slice(m[0].indexOf('=')+1));continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:QuantumRegister|AncillaRegister)\(\s*(\d+)/))){qreg=m[1];n=Math.max(n,+m[2]);continue;}
@@ -466,7 +545,7 @@ function parseFrameworkCode(source) {
       m=line.match(re);
       if(m&&((framework==='Qiskit'&&m[1]===circuitVar)||(framework==='Amazon Braket'&&m[1]===circuitVar))){
         const method=m[2].toLowerCase(),args=splitArgs(m[3]),g=(framework==='Qiskit'?qiskitMap:braketMap)[method];
-        if(!g)throw new Error('Unsupported '+framework+' operation: '+method);
+        if(method==='measure_all'||method==='measure'){warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;} if(method==='draw'||method==='remove_final_measurements')continue; if(method==='append'&&framework==='Qiskit'&&/^QFT\s*\(/i.test(args[0])){const qs=wireList(args[1]);add('QFT',[],qs);continue;} if(method==='append'&&framework==='Qiskit'&&/^UnitaryGate\s*\(/i.test(args[0])){const inner=args[0].slice(args[0].indexOf('(')+1,-1);addMatrix(parseMatrixLiteral(inner),wireList(args[1]));continue;} if(method==='unitary'&&framework==='Qiskit'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(g==='UNITARY'&&framework==='Amazon Braket'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(g==='QFT'&&framework==='Amazon Braket'){add('QFT',[],args.map(qid));continue;} if(!g)throw new Error('Unsupported '+framework+' operation: '+method);
         if(g==='MEASURE'||g==='BARRIER'){if(g==='MEASURE')warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;}
         if(['RX','RY','RZ','P'].includes(g)){const q=framework==='Qiskit'?qid(args[1]):qid(args[0]),a=evalAngle(framework==='Qiskit'?args[0]:args[1]);add(g,[],[q],[a]);}
         else if(g==='U'){const q=qid(args[3]||args[0]);add('U',[],[q],args.slice(0,3).map(evalAngle));}
@@ -478,7 +557,7 @@ function parseFrameworkCode(source) {
     }
     if(framework==='Cirq' && (m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.Circuit\((.*)\)\s*$/))){
       circuitVar=m[1];
-      for(const expr0 of splitArgs(m[2])){const expr=expr0.trim().replace(/^\[(.*)\]$/,'$1');for(const operation of splitArgs(expr)){const cm=operation.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?$/);if(!cm)throw new Error('Unsupported Cirq circuit expression: '+operation);const raw=cm[1],g=cirqMap[raw]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const aa=splitArgs(cm[2]),qs=cm[3]?splitArgs(cm[3]).map(qid):aa.map(qid);if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(aa[0])]);else if(g==='CX'||g==='CZ')add(g,[qs[0]],[qs[1]]);else if(g==='CCX')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='CCZ')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='SWAP')add(g,[],qs);else add(g,[],[qs[0]]);}}
+      for(const expr0 of splitArgs(m[2])){const expr=expr0.trim().replace(/^\[(.*)\]$/,'$1');for(const operation of splitArgs(expr)){const cm=operation.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?$/);if(!cm)throw new Error('Unsupported Cirq circuit expression: '+operation);const raw=cm[1],g=cirqMap[raw]||cirqMap[raw.toLowerCase()]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const aa=splitArgs(cm[2]),qs=cm[3]?splitArgs(cm[3]).map(qid):aa.map(qid);if(g==='QFT'){add('QFT',[],qs);continue;}if(g==='UNITARY'){addMatrix(parseMatrixLiteral(aa[0]),qs);continue;}if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(aa[0])]);else if(g==='CX'||g==='CZ')add(g,[qs[0]],[qs[1]]);else if(g==='CCX')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='CCZ')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='SWAP')add(g,[],qs);else add(g,[],[qs[0]]);}}
       continue;
     }
     if(framework==='Cirq'){
@@ -487,7 +566,7 @@ function parseFrameworkCode(source) {
     }
     if(framework==='PennyLane'){
       m=line.match(/qml\.(\w+)\((.*)\)\s*$/);
-      if(m){const g=pennMap[m[1]];if(!g)throw new Error('Unsupported PennyLane operation: '+m[1]);const a=splitArgs(m[2]),wireArg=a.find(x=>/^wires\s*=/.test(x)),w=wireArg?wireList(wireArg.split('=').slice(1).join('=')):wireList(a[a.length-1]);const params=a.filter(x=>!/^wires\s*=/.test(x));if(['RX','RY','RZ','P','CRX','CRY','CRZ'].includes(g)){const angle=evalAngle(params[0]);if(['CRX','CRY','CRZ'].includes(g))add(g,[w[0]],[w[1]],[angle]);else add(g,[],[w[0]],[angle]);}else if(g==='CX'||g==='CZ'||g==='CY')add(g,[w[0]],[w[1]]);else if(g==='SWAP')add(g,[],w);else if(g==='CCX')add(g,[w[0],w[1]],[w[2]]);else if(g==='CSWAP')add(g,[w[0]],[w[1],w[2]]);else add(g,[],[w[0]]);continue;}
+      if(m){const g=pennMap[m[1]]||pennMap[m[1].toUpperCase()]||pennMap[m[1].toLowerCase()];if(!g)throw new Error('Unsupported PennyLane operation: '+m[1]);const a=splitArgs(m[2]),wireArg=a.find(x=>/^wires\s*=/.test(x)),w=wireArg?wireList(wireArg.split('=').slice(1).join('=')):wireList(a[a.length-1]);const params=a.filter(x=>!/^wires\s*=/.test(x));if(g==='QFT'){add('QFT',[],w);continue;}if(g==='UNITARY'){addMatrix(parseMatrixLiteral(params[0]),w);continue;}if(['RX','RY','RZ','P','CRX','CRY','CRZ'].includes(g)){const angle=evalAngle(params[0]);if(['CRX','CRY','CRZ'].includes(g))add(g,[w[0]],[w[1]],[angle]);else add(g,[],[w[0]],[angle]);}else if(g==='CX'||g==='CZ'||g==='CY')add(g,[w[0]],[w[1]]);else if(g==='SWAP')add(g,[],w);else if(g==='CCX')add(g,[w[0],w[1]],[w[2]]);else if(g==='CSWAP')add(g,[w[0]],[w[1],w[2]]);else add(g,[],[w[0]]);continue;}
     }
     if(/\b(?:qc|circuit|circ)\.[A-Za-z_]\w*\s*\(/.test(line)||/\bqml\.[A-Za-z_]\w*\s*\(/.test(line)||/\bcirq\.[A-Za-z_]\w*\s*\(/.test(line))throw new Error('Unsupported circuit statement: '+line);
     if(/^(?:for |while |if |with |try:|except|class )/.test(line))throw new Error('Control-flow and arbitrary Python execution are disabled. Paste a straight-line circuit definition.');
@@ -497,7 +576,7 @@ function parseFrameworkCode(source) {
   if(!gates.length)throw new Error('No supported gate operations were found. Check the selected framework syntax.');
   if(n<1)n=Math.max(...gates.flatMap(g=>g.c.concat(g.t)))+1;
   if(n>8)throw new Error('Circuit has '+n+' qubits; researcher limit is 8. No qubits were truncated.');
-  const normalized=gates.map(g=>({g:g.g,c:g.c,t:g.t,p:g.p}));
+  const normalized=gates.map(g=>({g:g.g,c:g.c,t:g.t,p:g.p,...(g.matrix?{matrix:g.matrix}:{} )}));
   return {framework,n,gates:normalized,warnings,title:framework+' imported circuit'};
 }
 /*CODE-IMPORT-END*/
@@ -712,7 +791,7 @@ $('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('moda
 $('btn-return-save').onclick = () => {
   pause();
   const payload = { type: 'QUOLAB_RESEARCH_RETURN_SAVE', source: RESEARCH_SESSION.source, returnTo: RESEARCH_SESSION.returnTo,
-    cellId: RESEARCH_SESSION.cellId, snapshot: { version: 1, savedAt: new Date().toISOString(), circuit: APP.sim ? { n: APP.sim.n, init: APP.sim.init || Array(APP.sim.n).fill('0'), gates: APP.sim.layers.flat().map(g => ({ g: g.name, c: g.c.slice(), t: g.t.slice(), p: g.params.slice() })) } : null,
+    cellId: RESEARCH_SESSION.cellId, snapshot: { version: 1, savedAt: new Date().toISOString(), circuit: APP.sim ? { n: APP.sim.n, init: APP.sim.init || Array(APP.sim.n).fill('0'), gates: APP.sim.layers.flat().map(g => ({ g: g.name, c: g.c.slice(), t: g.t.slice(), p: g.params.slice(), ...(g.matrix?{matrix:g.matrix}:{}) })) } : null,
       step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0, speed: APP.speed, state: APP.sim ? 'paused' : 'empty' } };
   try { window.parent.postMessage(payload, location.origin); } catch (_) {}
 };
@@ -797,7 +876,7 @@ window.addEventListener('message', e => {
     } catch(err){sendResearchAck(e.source,e.origin,id,false,String(err.message||err));}
   }
 });
-window.QuOLabCircuitResearcher = { version: '1.3.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState:getResearchSnapshot, buildSim, presets: PRESETS };
+window.QuOLabCircuitResearcher = { version: '1.7.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState:getResearchSnapshot, buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
   try {
