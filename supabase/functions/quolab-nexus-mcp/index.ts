@@ -116,6 +116,13 @@ function adminDb(){
  return createClient(env("SUPABASE_URL"),secret,{auth:{persistSession:false,autoRefreshToken:false}});
 }
 
+async function requireFirstPartyAdmin(clientId:string|null,userId:string){
+ if(clientId!==null)throw new Error("first_party_admin_session_required");
+ const elevated=adminDb();
+ const {data:profile,error}=await elevated.from("nexus_user_profiles").select("role,account_status").eq("user_id",userId).maybeSingle();
+ if(error||!profile||profile.role!=="admin"||profile.account_status!=="active")throw new Error("active_admin_required");
+ return elevated;
+}
 async function resolveClientAccess(db:any,userId:string):Promise<{clientId:string|null;permissions:Set<string>}>{
  const {data:rawClientId,error:clientIdError}=await db.rpc("nexus_current_oauth_client_id");
  if(clientIdError)throw new Error("oauth_client_context_unavailable");
