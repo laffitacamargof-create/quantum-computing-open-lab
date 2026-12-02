@@ -32,7 +32,7 @@ Do not connect ChatGPT/Claude OAuth to localStorage passwords or trust browser-s
 - The active project has a server-side nexus_user_api_connections table with RLS and secret_ref fields; it had zero connection rows during the audit. The new MCP connector list intentionally omits secret_ref and credential material.
 - The current AI connector policy limits the QNexusAi selection to the first eligible AI connector. The UI and routing behavior are already covered by regression tests. Do not replace this with parallel fan-out or silent model switching. A quota-aware failover policy must preserve the selected primary model and be separately designed/tested.
 - quolab-nexus-tool-connector.js is a sanitized telemetry/context bridge. It is not a stable public domain API and must not become the sole MCP execution interface.
-- The current QNexusAi action loop uses the selected large model for both reasoning and UI operation. The optional small-operator adapter added in this branch is only a contract/fallback foundation; it is not yet wired into the live agent.
+- QNexusAi continues to use the selected large model for reasoning. This branch now loads a typed browser domain adapter into the native shell and exposes its operations as validated QNexusAi action blocks. The optional small-operator planner remains unconfigured and is not connected to the live model loop; this is deliberate for the current phase.
 - Published app policies have duplicate permissive SELECT policies. Supabase advisors also report leaked-password protection disabled. These are existing project warnings, not introduced by this branch.
 - SECURITY.md says a historical Supabase secret key appeared in old repository revisions and should be considered compromised until verified revoked. This audit did not inspect or disclose secret values and cannot verify revocation.
 
@@ -43,7 +43,9 @@ Do not connect ChatGPT/Claude OAuth to localStorage passwords or trust browser-s
 - Private, expiring, per-draft capability-link token table. Only SHA-256 token hashes are stored; raw link tokens are returned once in a URL fragment, scoped to one draft, and expire after 24 hours.
 - MCP endpoint with direct tools for ecosystem discovery, user connector inventory, connector assignment proposals, public Puzzle app discovery, public Projects search, agent activity, and private Studio draft create/read/update/open-link.
 - Studio deep-link loader and save bridge for private MCP-created drafts.
-- Optional small-operator adapter contract and MCP delegation tool. The server executes only tools included in the per-request allowlist; when the small operator is not configured or fails, the large model/client receives direct mode and continues with the same tools.
+- Optional small-operator adapter with sequential plan execution, preflight validation, direct fallback before side effects, and no-replay partial-failure behavior.
+- Native browser module adapter wired to QNexusAi: Notebook and Open Lab use their inherited acknowledged action protocols; Puzzle, nested Studio, Projects, Nexus Connectors and Help use the guarded UI connector.
+- JavaScript REST/MCP client SDK with signed-in token injection and modern protocol headers.
 
 ## Not yet production complete
 
