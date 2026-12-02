@@ -39,9 +39,21 @@ check('Notebook exposes Research action on visual circuit cells', () => {
   has(files.notebook, /out\.c=\[q\];out\.t=\[q2\]/, 'Missing controlled-gate mapping');
 });
 check('Notebook preserves numeric RX/RY/RZ parameters', () => {
-  has(files.notebook, /function parseResearchAngle\(value\)/, 'Missing safe angle parser');
-  has(files.notebook, /const angle=parseResearchAngle\(m\[2\]\),target=Number\(m\[3\]\?\?m\[4\]\)/, 'Rotation target and angle are not parsed');
-  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),target,undefined,undefined,\[angle\]\)/, 'Rotation angle not preserved');
+  has(files.notebook, /function parseResearchAngle\(value,env=\{\}\)/, 'Missing safe angle parser');
+  has(files.notebook, /const angle=parseResearchAngle\(m\[2\],angleEnv\),target=Number\(m\[3\]\?\?m\[4\]\)/, 'Rotation target and angle are not parsed');
+  has(files.notebook, /add\(m\[1\]\.toUpperCase\(\),target,undefined,undefined,\[angle===null\?0:angle\]\)/, 'Rotation angle not preserved');
+});
+check('Notebook keeps symbolic RX/RY/RZ gates importable with an explicit unresolved-parameter warning',()=>{
+ const start=files.notebook.indexOf('const NB_GATE_DEFS='),end=files.notebook.indexOf('function visualCircuitCode(',start);
+ const parser=new Function(files.notebook.slice(start,end)+';return parseQiskitCircuitCode;')();
+ const source=`from qiskit import QuantumCircuit
+from qiskit.circuit import Parameter
+theta = Parameter('theta')
+qc = QuantumCircuit(1)
+qc.ry(theta, 0)`;
+ const r=parser(source),g=r.circuitData.gates[0];
+ if(!g||g.id!=='RY'||g.params[0]!==0||g.parameterResolved!==false||g.parameterExpression!=='theta')throw new Error('Symbolic RY was dropped or not marked unresolved');
+ if(!r.warnings.some(w=>w.includes('symbolic/unresolved')))throw new Error('Missing unresolved-parameter warning');
 });
 check('Notebook receives Researcher snapshots and saves them on the originating cell', () => {
   has(files.notebook, /d\.type === 'OPENQ_RESEARCH_RETURN'[\s\S]{0,900}cell\.researchSnapshot\s*=\s*JSON\.parse\(JSON\.stringify\(d\.snapshot\)\)/, 'Missing research-return receiver or cell snapshot persistence');
