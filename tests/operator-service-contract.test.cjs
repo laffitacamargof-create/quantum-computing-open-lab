@@ -5,7 +5,7 @@ for(const token of [
   "QUOLAB_OPERATOR_API_KEY","QUOLAB_OPERATOR_MODEL_BASE_URL","QUOLAB_OPERATOR_MODEL_NAME",
   "QUOLAB_OPERATOR_MODEL_API_KEY","hmac.compare_digest","operator_tool_not_allowed",
   "operator_invalid_json","operator_no_safe_plan","MAX_STEPS = 20",
-  "response_format","execution": "not_started","executes_tools": False,
+  'response_format','"execution": "not_started"','"executes_tools": False',
   "_redact(body.context)","_validate_value(arguments"
 ]) assert.ok(source.includes(token), "operator service contract missing: "+token);
 assert.match(source,/def _authorized/);
