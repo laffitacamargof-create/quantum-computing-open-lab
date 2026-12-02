@@ -6,7 +6,7 @@ const notebook=fs.readFileSync('quolab-nexus-quantum-notebook.html','utf8');
 const docs=fs.readFileSync('docs/QUOLAB_NEXUS_AI_ARCHITECTURE.md','utf8');
 const connector=fs.readFileSync('quolab-nexus-tool-connector.js','utf8');
 const app=fs.readFileSync('quolab-nexus-app-studio.html','utf8');
-assert.ok(agent.includes("const VERSION = '1.9.0'"));
+assert.ok(agent.includes("const VERSION = '1.9.1'"));
 assert.ok(connector.includes("const VERSION = '1.9.0'"));
 assert.ok(index.includes("quolab-nexus-agent.js?v=' + NEXUS_BUILD"));
 assert.ok(docs.includes('visual-circuit cells only'));
