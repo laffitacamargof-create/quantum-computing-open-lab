@@ -1,5 +1,3 @@
--- Correct special SQL expressions in quantum_submit_app.
--- COALESCE, NULLIF, GREATEST and LEAST are SQL syntax, not pg_catalog functions.
 create or replace function public.quantum_submit_app(p_app jsonb)
 returns text
 language plpgsql
