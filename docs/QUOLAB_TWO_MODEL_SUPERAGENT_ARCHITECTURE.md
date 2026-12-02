@@ -169,7 +169,7 @@ The small operator is not part of this large-model provider pool. It is a separa
 
 ## 10. Database and identity dependency boundary
 
-Thirteen additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, and secure Supabase user profiles were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; connector writes require an active secure profile; privileged Vault and share-decision implementations live in the non-exposed connector_private schema behind SECURITY INVOKER RPC wrappers. Artifact sharing has distinct read, write and execute permissions; read-only shares cannot run code. Existing user accounts and rows were not migrated or rewritten.
+Fourteen additive migrations for private drafts, workspaces, activity, connector proposals, expiring Studio capabilities, shared artifacts, Vault-backed connector secrets, and secure Supabase user profiles were applied to the active QCOL2 project on 2026-12-02. RLS is enabled on the new exposed tables; anonymous sessions are denied; connector writes require an active secure profile; privileged Vault and share-decision implementations live in the non-exposed connector_private schema behind SECURITY INVOKER RPC wrappers. Artifact sharing has distinct read, write and execute permissions; read-only shares cannot run code. Existing user accounts and rows were not migrated or rewritten.
 
 The hosted MCP Edge Function is deployed on QCOL2 at version 12. It uses in-function Supabase Auth `getUser(token)` verification and rejects anonymous users. Gateway JWT verification is disabled so the function can publish public OAuth resource metadata; all protected routes still require a verified user token, while the Studio draft-link route requires a hashed, expiring capability token. The version-12 deployment includes the remote circuit/notebook, App Studio test, Puzzle execution and native operator-plan routes. Live checks confirmed metadata returns HTTP 200 and protected REST routes reject anonymous requests with HTTP 401; authenticated end-to-end execution still requires a real signed-in user session.
 
@@ -200,7 +200,7 @@ No existing user account or connector secret was converted. Secure per-user conn
 - Artifact-backed server-side Open Lab/Notebook operations, App Studio Python draft tests and Puzzle published-Python execution are implemented in the feature branch. They depend on the OCI runtime host, which is not yet provisioned. Full HTML app preview, Puzzle review/submission, secure external API execution broker and live QPU dispatch remain pending. Browser adapters are not substitutes for remote services.
 
 ### Phase C — identity and persistence
-- Thirteen additive database migrations applied and verified in QCOL2.
+- Fourteen additive database migrations applied and verified in QCOL2.
 - RLS and share-decision ownership/recipient checks implemented.
 - Supabase user identity is verified in MCP and remote Python runtime.
 - Secure per-user connector-secret storage and the AI models health test are implemented. Broader provider-specific health/execution adapters remain pending.
