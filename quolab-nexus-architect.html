@@ -395,6 +395,7 @@ body { background:var(--bg); color:var(--tx); font-family:var(--ex); }
   <button class="bsm" id="btn-back-nb" style="display:none;background:rgba(0,255,136,.1);border-color:rgba(0,255,136,.4);color:#00ff88;font-weight:700;" onclick="returnToNotebook()">← SAVE AND RETURN</button>
   <div class="sep" id="sep-back-nb" style="display:none;"></div>
   <button class="btn-run" id="btn-run">▶ RUN</button>
+  <button class="bsm" id="btn-circuit-research" type="button" title="Inspect ideal quantum state evolution step by step" onclick="openCircuitResearcher()">⚛ RESEARCH</button>
   <button class="btn-run" id="btn-noise" type="button" title="Adjust noise: presets (superconducting, trapped ions, neutral atoms...) and parameters" aria-label="Adjust noise" style="background:linear-gradient(135deg,#7b2ff7,#ff7bd5);margin-left:.35rem;">⚙ NOISE</button><button class="btn-run" id="btn-noise-run" type="button" title="Run this circuit with noise now (uses your saved noise settings)" aria-label="Run with noise" style="background:linear-gradient(135deg,#ff7bd5,#ff9f1c);margin-left:.25rem;">🔊 ▶</button>
   <button class="bsm" id="btn-sync">⟳ SYNC</button>
   <button class="bsm" id="btn-clear">🗑 Clear</button>
@@ -3411,6 +3412,13 @@ window.loadCircuit = loadCircuit;
 window.deleteCircuit = deleteCircuit;
 window.removeFromQueue = removeFromQueue;
 
+function parseResearchAngle(value){
+ const s=String(value??'').replace(/\s+/g,'').replace(/(?:np|math)\.pi|\bpi\b/gi,'PI');
+ if(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)){const n=Number(s);return Number.isFinite(n)?n:null;}
+ const m=s.match(/^([-+]?(?:\d+(?:\.\d*)?|\.\d+)?)(?:\*)?PI(?:\/([-+]?(?:\d+(?:\.\d*)?|\.\d+)))?$/i);
+ if(!m)return null;const a=m[1]===''||m[1]==='+'?1:m[1]==='-'?-1:Number(m[1]),b=m[2]?Number(m[2]):1;
+ return Number.isFinite(a)&&Number.isFinite(b)&&b!==0?a*Math.PI/b:null;
+}
 let _notebookCellId = null;
 let _notebookMode   = false;
 
@@ -3435,6 +3443,53 @@ function updateCircuitFromCode(){
 }
 
 // ⬇⬇⬇ returnToNotebook CORREGIDO: envía código + circuitData completos ⬇⬇⬇
+function expandResearchTheoretical(g){
+ const TGL=window.QuOLabTheoreticalGates;if(!TGL||!g.tg)throw new Error('Theoretical-gate engine is unavailable.');
+ const cat=TGL.catalog(),gt=cat&&cat.get(g.tg.id),ver=gt&&cat.version(gt,g.tg.v);
+ if(!ver||ver.status==='invalid')throw new Error('Theoretical gate '+g.tg.id+' has no valid selected version.');
+ const values=Array.isArray(g.tg.params)?g.tg.params:ver.params.map(p=>p.def);
+ const flat=TGL.flatten(ver,values.map(v=>({t:'num',v:Number(v)})),cat);
+ return flat.map(op=>{
+  const id=String(op.g).toUpperCase(),qs=op.q.map(i=>Number(g.qs[i])),out={g:id,c:[],t:[]};
+  if(id==='SWAP')out.t=qs;
+  else if(id==='CSWAP'){out.c=[qs[0]];out.t=qs.slice(1);}
+  else if(id==='CCX'||id==='CCZ'){out.c=qs.slice(0,-1);out.t=[qs[qs.length-1]];}
+  else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ','CU1'].includes(id)){out.c=[qs[0]];out.t=[qs[1]];}
+  else if(qs.length===1)out.t=qs;
+  else throw new Error('Unsupported theoretical primitive '+id+' ('+qs.length+' qubits).');
+  const p=(op.p||[]).map(ast=>TGL.evalAst(ast,{}));if(p.length)out.p=p;
+  return out;
+ });
+}
+function openCircuitResearcher(){
+ try{
+  const gates=circuit.gates.flatMap(g=>{
+   if(g.tg)return expandResearchTheoretical(g);
+   if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
+   const id=String(g.id||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
+   const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
+   if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
+   else if(id==='CCX'||id==='TOFFOLI'){out.c=[q,q2];out.t=[q3];}
+   else if(id==='CSW'||id==='CSWAP'||id==='FREDKIN'){out.c=[q];out.t=[q2,q3];}
+   else if(id==='SWAP'){out.t=[q,q2];}
+   else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
+   else out.t=[q];
+   let p=g.params||g.p||g.theta||g.angle;
+   if(p===undefined&&['RX','RY','RZ'].includes(id)){
+    const code=document.getElementById('code-ta')?.value||'';
+    const re=new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(\\s*([^,]+),\\s*'+q+'\\s*\\)','i');
+    const m=code.match(re);if(m)p=parseResearchAngle(m[1]);
+    if(p===undefined||p===null)throw new Error(id+' angle could not be read exactly from the Qiskit source.');
+   }
+   if(p!==undefined&&p!==null)out.p=Array.isArray(p)?p:[p];
+   if(['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
+   return [out];
+  });
+  const n=Number(circuit.qubits||1);
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Open Lab',circuit:{n,init:Array(n).fill('0'),gates}});
+  notify('Opening Quantum Circuit Researcher...');
+ }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
+}
 function returnToNotebook(){
     if(!_notebookMode || !_notebookCellId){
         postCore('OPENQ_NAV', {screen:'home'});
