@@ -1876,7 +1876,7 @@ const QCOL_PROBE_PY = [
   '    if __qc is not None:',
   '        try:',
   "            from qiskit import transpile as __qtranspile",
-  "            __qc = __qtranspile(__qc, basis_gates=['id','x','y','z','h','s','sdg','t','tdg','sx','rx','ry','rz','p','u','cx','cy','cz','ch','crx','cry','crz','cp','swap','ccx','cswap'], optimization_level=0)",
+  "            __qc = __qtranspile(__qc, basis_gates=['x','y','z','h','s','t','sx','rx','ry','rz','cx','cz','swap'], optimization_level=0)",
   '        except Exception:',
   '            pass',
   '        __ops = []',
@@ -1987,9 +1987,11 @@ function nexusOpsToGates(ops) {
     }
     const def = findGateDef(id);
     if (!def) continue;
-    if (qs.length === 1) gates.push({ id, q: qs[0], def, uid });
-    else if (qs.length === 2) gates.push({ id, q: Math.min(qs[0], qs[1]), q2: Math.max(qs[0], qs[1]), def, uid });
-    else { const so = [...qs].sort((a, b) => a - b); gates.push({ id, q: so[0], q2: so[1], q3: so[2], def, uid }); }
+    const params = Array.isArray(o.p) ? o.p.map(Number).filter(Number.isFinite) : [];
+    const paramProps = params.length ? { params } : {};
+    if (qs.length === 1) gates.push({ id, q: qs[0], ...paramProps, def, uid });
+    else if (qs.length === 2) gates.push({ id, q: Math.min(qs[0], qs[1]), q2: Math.max(qs[0], qs[1]), ...paramProps, ...(['CX','CY','CZ','CH','CP','CRX','CRY','CRZ'].includes(id)?{controls:[qs[0]],targets:[qs[1]]}:{}), def, uid });
+    else { const so = [...qs].sort((a, b) => a - b); gates.push({ id, q: so[0], q2: so[1], q3: so[2], ...paramProps, ...(['CCX','CCZ','MCX'].includes(id)?{controls:qs.slice(0,-1),targets:[qs[qs.length-1]]}:id==='CSW'?{controls:[qs[0]],targets:qs.slice(1)}:{}), def, uid }); }
   }
   return gates;
 }
@@ -2009,7 +2011,7 @@ function nexusCanon(struct, opts) {
     const n = String(o.n || '');
     if (n === 'barrier' || n === 'delay') continue;
     if (n === 'measure') { (o.q || []).forEach(q => meas.push(q)); continue; }
-    let k = (n === 'pauli_evolution' ? 'PauliEvolution' : n).toLowerCase() + ':' + (o.q || []).join(',');
+    let k = (n === 'pauli_evolution' ? 'PauliEvolution' : n).toLowerCase() + ':' + (o.q || []).join(',') + '|p=' + (o.p || []).map(x => (+x).toFixed(10)).join(',');
     if (o.info && o.info.qtg) k += '|v' + o.info.v + '|' + (o.info.p || []).map(x => (+x).toFixed(5)).join(',');
     else if (o.info) k += '|terms=' + (o.info.terms != null ? o.info.terms : '?') + '|reps=' + (o.info.reps != null ? o.info.reps : '?') + '|t=' + (o.info.time != null ? (+o.info.time).toFixed(4) : '?');
     seq.push(k);
@@ -2470,7 +2472,7 @@ json.dumps({
         if (data.success && data.circuit_exists) {
             _errorLine = -1;
             
-            const _ops = data.gates.map(g => ({ n: g[3] || g[0], d: g[0], q: g[1], info: g[4] || null }));
+            const _ops = data.gates.map(g => ({ n: g[3] || g[0], d: g[0], q: g[1], p: g[2] || [], info: g[4] || null }));
             { const _w = nexusOverLimit(data.num_qubits, nexusCountGates(_ops)); if (_w) { nexusRefuse(_w, out); isUpdatingFromCircuit = false; return; } }
             circuit.qubits = Math.min(data.num_qubits, MAX_QUBITS);
             _pyStruct = { nq: data.num_qubits, ops: _ops }; _pyStructCode = rawCode.trim();
@@ -3477,8 +3479,9 @@ function openCircuitResearcher(){
    if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
    const id=String(g.id||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
    const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
-   if(id==='CX'||id==='CNOT'||id==='CZ'){out.c=[q];out.t=[q2];}
-   else if(id==='CCX'||id==='TOFFOLI'){out.c=[q,q2];out.t=[q3];}
+   if(Array.isArray(g.controls)&&Array.isArray(g.targets)){out.c=g.controls.map(Number);out.t=g.targets.map(Number);}
+   else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ'].includes(id)){out.c=[q];out.t=[q2];}
+   else if(['CCX','TOFFOLI','CCZ'].includes(id)){out.c=[q,q2];out.t=[q3];}
    else if(id==='CSW'||id==='CSWAP'||id==='FREDKIN'){out.c=[q];out.t=[q2,q3];}
    else if(id==='SWAP'){out.t=[q,q2];}
    else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
