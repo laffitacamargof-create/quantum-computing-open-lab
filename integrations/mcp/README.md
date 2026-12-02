@@ -1,52 +1,56 @@
 # QuOLab Nexus agent architecture and MCP
 
-This branch introduces an additive foundation. It does not replace QNexusAi, Nexus Connectors, Quantum Notebook, Quantum Open Lab, Quantum App Studio or Quantum Puzzle.
+This branch is an additive architecture and implementation proposal. It does not replace QNexusAi, Nexus Connectors, Quantum Notebook, Quantum Open Lab, Quantum App Studio or Quantum Puzzle.
 
-## Two-model operating contract
+**Canonical architecture:** [QUOLAB_TWO_MODEL_SUPERAGENT_ARCHITECTURE.md](../../docs/QUOLAB_TWO_MODEL_SUPERAGENT_ARCHITECTURE.md)
 
-- Native QNexusAi keeps the large model selected in Nexus Connectors. The small operator is an optional operational specialist, not a reasoning dependency.
-- External AI clients use their own large model for reasoning. The QuOLab small operator may later be delegated to for tool operation and ecosystem knowledge.
-- Every operator capability must also be directly callable by the large model/client. Operator failure must not block direct execution.
-- The large model handles physics, mathematics, programming and deep reasoning. The operator handles intent normalization, tool discovery, parameters, navigation, operation, monitoring and evidence collection.
-- Runtime results are evidence; the large model verifies scientific and programming correctness.
+## Three independent mechanisms
 
-## Initial implementation
+1. **QNexusAi:** native QuOLab agent. Its large reasoning model remains the AI connector selected in Nexus Connectors.
+2. **QuOLab AI API / MCP:** allows external agents such as ChatGPT and Claude to operate QuOLab directly; QNexusAi is not a mandatory proxy.
+3. **Nexus Connectors:** configures the large-model provider used by native QNexusAi. It is not the small operator or MCP authorization server.
 
-- Private app drafts and per-user RLS.
-- Agent activity audit records.
-- Versioned shared workspaces and artifacts for apps, notebooks, circuits, algorithms, projects, files and execution reports.
-- Cross-user share proposals; artifact access is not granted until the recipient explicitly approves through the protected database function.
-- Stateless JSON-RPC MCP endpoint with initialize, tools/list, tools/call, resources/list and resources/read.
-- Initial tools: ecosystem description, resources list, create/read/update private app draft and obtain direct Studio URL.
-- No publish tool is exposed; creating or editing a draft cannot publish it.
-- Optional operator delegation is exposed as quolab.operator.execute. It calls a server-side small-operator endpoint only when QUOLAB_OPERATOR_URL and QUOLAB_OPERATOR_API_KEY are configured. Without them, it immediately returns direct mode so the large model can execute the same tools itself.
-- The operator returns a bounded operation plan; the MCP host validates allowed tools and arguments, executes sequentially and returns per-step evidence. A partial failure is not automatically replayed.
-- MCP uses a signed-in Supabase user JWT and the publishable key. No service-role key or provider secret is sent to an AI client.
+## Two-model contract
 
-## Known integration gaps (must be completed before production claim)
+- The large model performs physics, mathematics, programming, algorithm design and domain-level verification.
+- The optional small model is an operational operator: intent normalization, tool discovery, parameter selection, bounded operation planning, state monitoring and evidence collection.
+- The small operator is replaceable and must not become a reasoning dependency.
+- The trusted host validates and executes operator plans. It never trusts a model-proposed tool or permission without checking it.
+- If the operator is absent, times out, fails or returns an invalid plan, the large model/client continues directly with the same tools. The selected large-model provider is not silently changed.
+- The same workspace and artifact IDs are designed for collaboration between native and external agents.
 
-1. This first MCP transport authenticates with a signed-in Supabase JWT. It is not yet a full OAuth 2.1 authorization-code + PKCE server for hosted ChatGPT/Claude connectors.
-2. The direct Studio URL uses ?nexusDraft=<uuid>. The Studio deep-link loader/save bridge still needs implementation and browser verification.
-3. This first tool set covers app drafts and ecosystem discovery only. Notebook, Open Lab, Puzzle, resources, connector assignment, runtime execution and shared workspace actions still need domain adapters.
-4. The native QNexusAi operator adapter and optional small-model service are not yet connected. Direct tool execution is intentionally implemented first.
-5. A REST/OpenAPI facade and Python/JS SDK remain to be added over the same operation contracts.
+## Implemented in this branch
 
-## Security and reliability rules
+- Stateless MCP/JSON-RPC endpoint with modern protocol discovery and legacy protocol compatibility.
+- REST facade using the same operation dispatcher.
+- Private Quantum App Studio draft operations and short-lived scoped Studio edit links.
+- Workspace/artifact operations and explicit cross-user share proposals.
+- Agent activity records.
+- Connector/resource metadata listing and staged assignment proposals; proposals do not alter live routing.
+- Public Puzzle app/resource discovery operations.
+- Optional small-operator delegation with tool allowlisting, bounded sequential execution and direct-mode fallback.
+- OpenAPI contract, operator adapter contract, security/identity migration plan, tests and CI checks.
+- Proposed SQL migration files are included in the repository branch but have **not** been applied to the active Supabase project.
 
-- Never expose provider credentials. Connector secrets remain in the server-side vault.
-- Separate read, create/update, execute, publish, connector administration and destructive scopes.
-- Require explicit consent for publish, delete, connector reassignment, paid QPU jobs and other consequential actions.
-- Use idempotency keys before exposing non-idempotent execution/job submission.
-- Every operation should return structured status, operation ID, evidence references and safe error codes.
-- Keep user artifacts, agent sessions and audit records isolated by owner and client identity.
-- The operator must be replaceable and optional; do not bake model-specific assumptions into the operation layer.
-- QNexusAi and external agents can collaborate through the same artifact IDs and versions. Cross-account access uses recipient-approved grants; same-account agents share the user's workspace under the user's identity.
+## Not production complete
 
-## Deployment order
+- The current QuOLab browser account flow is local-browser identity; it is not a secure server identity for external OAuth. Hosted ChatGPT/Claude integration still requires server-backed identity and OAuth 2.1 authorization code + PKCE, scopes, client consent, token rotation and revocation.
+- The full real domain adapters for Notebook, Open Lab, Studio runtime, Puzzle lifecycle and execution evidence are not complete. A catalog entry or static tool schema is not proof that a module operation is implemented.
+- The optional operator service is not deployed, and the adapter is not yet wired into the live native QNexusAi action loop.
+- Live Supabase schema drift must be reconciled before any migration is applied.
+- Browser E2E, OAuth/MCP client interoperability, RLS ownership and live runtime tests remain required.
 
-1. Apply the additive migration to the configured QuOLab Supabase project.
-2. Deploy supabase/functions/quolab-nexus-mcp.
-3. Implement and test Studio deep-link loading/saving for nexusDraft.
-4. Implement OAuth 2.1 + PKCE and protected-resource metadata for hosted MCP clients.
-5. Expand operation adapters, then connect QNexusAi and optional operator service.
-6. Complete the server-backed identity migration, then run browser, MCP protocol, OAuth, RLS, ownership, fallback and regression tests before production rollout.
+## Security and release boundaries
+
+- Never expose provider credentials, secret references, passwords, JWTs or session tokens to models or operator context.
+- Separate read, write, execute, publish, connector-administration and destructive permissions.
+- Publishing, deletion, connector reassignment and paid QPU jobs require explicit user approval.
+- Use idempotency keys for non-idempotent jobs before exposing them to external agents.
+- Return structured operation status, IDs, safe errors and evidence.
+- Same-user agents share artifacts under the user's permissions. Cross-user access requires recipient approval; a proposal alone grants no access.
+
+## Database and deployment status
+
+This GitHub work does not authorize or perform a production database migration, user-account conversion, credential migration or Edge Function deployment. The SQL files are proposed source changes only. Reconcile the active project's migration history and obtain explicit authorization before applying them.
+
+The PR is a published source-code proposal, not a production deployment. Do not merge or describe the integration as production-ready until the identity, domain adapters and end-to-end release criteria are complete.
