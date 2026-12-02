@@ -63,7 +63,7 @@ jobs:
       - name: Run Nexus bridge, module and shell security tests
         run: python -m unittest discover -s nexus-bridge/tests -p 'test_*.py' -v
       - name: Verify remote runtime identity and rate limits
-        run: python -m unittest tests/test_runtime_auth.py -v
+        run: python tests/test_runtime_auth.py -v
       - name: Verify Nexus connectors integration checks
         run: node tests/quolab-nexus-connectors.test.cjs
       - name: Verify QuOLab MCP operation and RLS contracts
