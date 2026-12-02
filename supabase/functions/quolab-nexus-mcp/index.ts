@@ -328,12 +328,16 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  if(new URL(req.url).pathname.endsWith("/draft-link"))return await handleDraftLink(req,origin);
  const requestUrl=new URL(req.url);
  const isRest=requestUrl.pathname.includes("/api/v1/");
- const functionPath=trimTrailingSlashes(requestUrl.pathname.split("/api/v1/")[0]);
+ const metadataSuffix="/.well-known/oauth-protected-resource";
+ const metadataRequest=requestUrl.pathname.endsWith(metadataSuffix);
+ const functionPath=metadataRequest
+  ?(requestUrl.pathname.slice(0,-metadataSuffix.length)||"/functions/v1/quolab-nexus-mcp")
+  :(isRest?requestUrl.pathname.split("/api/v1/")[0]:requestUrl.pathname);
  const resourceUrl=requestUrl.origin+functionPath;
- const metadataPath=functionPath+"/.well-known/oauth-protected-resource";
+ const metadataPath=functionPath+metadataSuffix;
  const metadataUrl=requestUrl.origin+metadataPath;
  const supabaseUrl=env("SUPABASE_URL");
- if(req.method==="GET"&&requestUrl.pathname===metadataPath){
+ if(req.method==="GET"&&metadataRequest)
   if(!supabaseUrl)return reply(503,{error:"oauth_issuer_not_configured"},origin);
   return reply(200,{
    resource:resourceUrl,
