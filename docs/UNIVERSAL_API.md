@@ -33,12 +33,12 @@ The MCP gateway implements protocol negotiation, initialization, ping, tool disc
 - The gateway rejects anonymous sessions and requires an active `nexus_user_profiles` record.
 - OAuth clients receive explicit per-client grants for `read`, `write`, `execute`, `connectors`, `share` and `operator`.
 - The database permission helper checks signed-in status, active account status and client-specific grants. RLS remains enabled on user data.
-- Runtime execution forwards the user access token to the Python service. The runtime source now independently validates the token against Supabase Auth and checks `nexus_user_profiles.account_status = active` before accepting execution. The runtime health endpoint reports degraded readiness if identity configuration is absent.
+- Runtime execution forwards the user access token to the Python service. The runtime source now independently validates the token against Supabase Auth, checks `nexus_user_profiles.account_status = active`, and calls `nexus_oauth_client_has_permission('execute')` before accepting execution. The runtime health endpoint reports degraded readiness if identity configuration is absent.
 - Configure runtime secrets server-side: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`). Never expose a service-role key in browser code.
 
 ## Runtime execution
 
-The MCP runtime tools are `quolab.runtime.status` and `quolab.runtime.execute_python`. The MCP function reads `QUOLAB_RUNTIME_URL`, checks `/health`, and forwards authenticated code to `/run`. The deployed MCP gateway now refuses execution unless the runtime health payload proves Supabase identity configuration, signed-in/active-user enforcement, and Bubblewrap sandbox readiness (`security_ready = true`).
+The MCP runtime tools are `quolab.runtime.status` and `quolab.runtime.execute_python`. The MCP function reads `QUOLAB_RUNTIME_URL`, checks `/health`, and forwards authenticated code to `/run`. The deployed MCP gateway now refuses execution unless the runtime health payload proves Supabase identity configuration, signed-in/active-user enforcement, OAuth execute permission enforcement, and Bubblewrap sandbox readiness (`security_ready = true`).
 
 The Python runtime:
 - accepts up to 20 KB of Python source;
