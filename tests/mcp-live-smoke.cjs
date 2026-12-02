@@ -5,8 +5,14 @@ const token = process.env.QUOLAB_MCP_TEST_ACCESS_TOKEN || "";
 
 async function main() {
   const origin = "https://laffitacamargof-create.github.io";
+  const metadata = await fetch(base + "/.well-known/oauth-protected-resource", { headers: { Origin: origin } });
+  assert.equal(metadata.status, 200, "MCP protected-resource metadata must be publicly discoverable");
+  const metadataBody = await metadata.json();
+  assert.equal(metadataBody.resource, base);
+  assert.ok(Array.isArray(metadataBody.authorization_servers) && metadataBody.authorization_servers.length === 1);
   const unauthRest = await fetch(base + "/api/v1/ecosystem", { headers: { Origin: origin } });
   assert.equal(unauthRest.status, 401, "REST facade must reject unauthenticated requests");
+  assert.match(unauthRest.headers.get("www-authenticate") || "", /resource_metadata=/, "REST auth challenge must advertise OAuth discovery");
 
   const unauthMcp = await fetch(base, {
     method: "POST",
@@ -14,6 +20,7 @@ async function main() {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} })
   });
   assert.equal(unauthMcp.status, 401, "MCP endpoint must reject unauthenticated requests");
+  assert.match(unauthMcp.headers.get("www-authenticate") || "", /resource_metadata=/, "MCP auth challenge must advertise OAuth discovery");
 
   const preflight = await fetch(base + "/api/v1/ecosystem", {
     method: "OPTIONS",
