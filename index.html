@@ -1524,8 +1524,10 @@ class QuOLabNexusConfigSyncReader {
       const trustedSource = e.source === (iframes.architect && iframes.architect.contentWindow) ||
         e.source === (iframes['architect-pro'] && iframes['architect-pro'].contentWindow);
       if (!trustedSource || !d.circuit || typeof d.circuit !== 'object') return;
+      const returnTo = e.source === (iframes['architect-pro'] && iframes['architect-pro'].contentWindow) ? 'architect-pro' : 'architect';
+      window.__QUOLAB_RESEARCH_RETURN = { screen: returnTo, cellId: d.cellId || null, openedAt: Date.now() };
       nav('circuit-researcher');
-      _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',circuit:d.circuit});
+      _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit});
       return;
     }
     if (d.type === 'QUOLAB_RESEARCH_RETURN_SAVE') {
