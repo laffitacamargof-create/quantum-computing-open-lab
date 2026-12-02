@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '1.9.0';
+  const VERSION = '1.9.1';
   const TOOL_CATALOG = Object.freeze({
     projects: {
       name: 'Projects',
