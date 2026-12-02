@@ -478,7 +478,7 @@ function parseFrameworkCode(source) {
     function sum(){let v=product();while(tokens[i]==='+'||tokens[i]==='-'){const op=tokens[i++],z=product();v=op==='+'?v+z:v-z;}return v;}
     const v=sum();if(i!==tokens.length||!Number.isFinite(v))throw Error('Invalid angle expression: '+expr);return v;
   };
-  const splitArgs = str => {const out=[];let cur='',depth=0,quote='';for(let i=0;i<str.length;i++){const c=str[i];if(quote){cur+=c;if(c===quote&&str[i-1]!=='\')quote='';continue;}if(c==='"'||c==="'"){quote=c;cur+=c;continue;}if('([{'.includes(c))depth++;if(')]}'.includes(c))depth--;if(c===','&&depth===0){out.push(cur.trim());cur='';}else cur+=c;}if(cur.trim())out.push(cur.trim());return out;};
+  const splitArgs = str => {const out=[];let cur='',depth=0,quote='';for(let i=0;i<str.length;i++){const c=str[i];if(quote){cur+=c;if(c===quote&&str[i-1]!=='\\')quote='';continue;}if(c==='"'||c==="'"){quote=c;cur+=c;continue;}if('([{'.includes(c))depth++;if(')]}'.includes(c))depth--;if(c===','&&depth===0){out.push(cur.trim());cur='';}else cur+=c;}if(cur.trim())out.push(cur.trim());return out;};
   const ints = expr => {const a=expr.match(/-?\d+/g);return a?a.map(Number):[];};
   const qid = expr => {const z=String(expr).trim();let m=z.match(/(?:\w+\.)?\[(\d+)\]/);if(m)return +m[1];m=z.match(/(?:LineQubit|GridQubit)\((\d+)/);if(m)return +m[1];m=z.match(/^q(\d+)$/i);if(m)return +m[1];if(qubits[z]!==undefined)return qubits[z];if(/^\d+$/.test(z))return +z;throw new Error('Cannot resolve qubit reference: '+z);};
   const wireList = expr => {const z=String(expr).trim();if(/^range\s*\(/.test(z)){const a=ints(z);return Array.from({length:Math.min(64,a[0]||0)},(_,i)=>i);}if(/^\[.*\]$/.test(z))return splitArgs(z.slice(1,-1)).map(qid);return [qid(z)];};
