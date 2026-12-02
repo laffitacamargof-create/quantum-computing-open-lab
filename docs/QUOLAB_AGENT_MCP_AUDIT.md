@@ -1,64 +1,64 @@
 # QuOLab Nexus agent and MCP security/architecture audit
 
-Audit basis: repository main at 2026-12-01, active configured Supabase project metadata and schema, current Edge Function versions, and the first additive implementation on feat/nexus-superagent-mcp-core. Static review only; no production writes or deployments were performed.
+**Current snapshot: 2026-12-02.** This document supersedes the historical 2026-12-01 audit below. Repository branch: `feat/nexus-superagent-mcp-core`. Active Supabase project: QCOL2, `rtkcfbnoqbivylejhspv`.
+
+## Current deployment state
+
+- Supabase Edge Function `quolab-nexus-mcp` is **ACTIVE, version 12**, with gateway JWT verification disabled only so public OAuth protected-resource metadata can be read. The handler independently verifies every protected bearer token with Supabase Auth `getUser(token)` and rejects anonymous users.
+- Live unauthenticated checks: protected-resource metadata returned HTTP 200; `/api/v1/resources` and `/api/v1/operator/status` returned HTTP 401.
+- Thirteen additive migrations are recorded in the active QCOL2 migration history. The workspace, artifact, artifact-share, explicit read/write/execute permission, activity, connector assignment, Vault-secret and private draft tables are present.
+- No new migration or live database mutation was part of the latest code update.
+- PR #172 remains open and draft; it is not merged to `main`. The Vercel check currently fails because of a build-rate-limit response. GitHub Actions checks were not visible for the latest commits.
+- An authenticated MCP end-to-end test has not been run because no real signed-in test-user JWT was available. Do not paste a JWT or provider secret into chat.
 
 ## Confirmed existing foundation
 
-- QNexusAi 1.9.0 already has a module tool catalog, live iframe inspection, bounded UI actions, event deltas, multi-turn task execution and evidence checks.
-- Nexus Connectors has separate AI, external API and local connector types; resource slots include CPU, QPU and storage.
-- The selected large-model connector remains a user choice in Nexus Connectors. This audit does not change that selection.
-- Quantum Notebook and Quantum Open Lab are integrated through existing module protocols.
-- Quantum App Studio has Python/HTML editing, preview, backend execution and local private projects. The normal private Studio repository is stored in browser localStorage.
-- Quantum Puzzle reads published applications and handles pending submissions. Private Studio projects are not the same thing as published or pending apps.
-- The configured Supabase URL in the repository points to project rtkcfbnoqbivylejhspv (QCOL2), which was ACTIVE_HEALTHY during the audit. The older QCOL project was INACTIVE. The branch does not target the inactive projects.
-- The active project already contains user profiles, user API connection records, published/pending app tables, resource repository tables and security-hardened RPC functions.
-- Supabase reports 17 applied migrations through 20261119200334. The GitHub repository did not contain the later database migrations 20261118231452, 20261119200318 and 20261119200334 when inspected. This is schema/migration-source drift; reconcile the missing SQL before applying new production migrations.
+- QNexusAi retains the selected large-model connector for reasoning. No silent provider switching or parallel fan-out was introduced.
+- Nexus Connectors has separate AI, external API and local connector types; server-side per-user connector credentials use Vault-backed references and private RPC wrappers.
+- The legacy QuOLab browser username/password account remains separate from the Supabase Server Vault identity. Users who need MCP, Vault and OAuth access must sign in/register a non-anonymous Server Vault account. Existing local accounts have not been deleted or silently migrated.
+- Quantum Notebook and Quantum Open Lab retain their native acknowledged browser protocols.
+- Quantum App Studio private drafts are stored server-side for MCP-created drafts; the legacy local private-project flow remains separate.
+- Quantum Puzzle published apps and pending submissions remain distinct from private Studio drafts.
+- The selected large model remains under Nexus Connectors control. The small operator does not select or replace the large model.
 
-## Critical identity finding — blocks hosted external-agent production auth
+## Implemented remote domain operations
 
-The normal QuOLab web account flow is currently client-side:
-- index.html stores users and passwords in browser localStorage and keeps the current user in openq_cur_user.
-- Registration and login compare local browser records; they do not authenticate a Supabase Auth user.
-- quolab-nexus-account.html changes passwords in that same local browser store.
-- The AI gateway separately creates an anonymous Supabase Auth session in sessionStorage under quolab_nexus_ai_auth_v1.
+- **Quantum Open Lab:** create/read/update saved Qiskit circuit artifacts in an owned workspace; optimistic version checks; isolated runtime execution; saved execution receipts.
+- **Quantum Notebook:** create/read/update versioned notebook artifacts with ordered code/Markdown cells; execute a selected code cell; persist outputs only if the notebook version has not changed.
+- **Quantum App Studio:** create/read/update private drafts, obtain scoped editor links and run bounded Python tests in the isolated runtime. Agents cannot publish drafts.
+- **Quantum Puzzle:** discover/read public published apps and run published Python source in the isolated runtime without modifying the app.
+- **Nexus Connectors:** inventory, health test and assignment proposals; connector assignments are not silently applied and provider credentials are not returned.
+- **Projects:** public resource discovery/search. Full remote repository editing and storage lifecycle are not implemented.
+- The JavaScript MCP SDK and OpenAPI document expose the new REST routes. MCP remains the shared operation contract for external agents.
 
-The active database policies for nexus_user_profiles and nexus_user_api_connections explicitly reject anonymous Supabase identities. Therefore the current local QuOLab username/role cannot be treated as a trusted MCP identity, and the anonymous AI-gateway session is not a valid substitute for an authenticated user account.
+**Boundary:** remote circuit/notebook operations persist workspace artifacts. They do not mirror or control an already-open browser tab. The OCI runtime host is not provisioned, so runtime-dependent calls cannot execute yet.
 
-Do not connect ChatGPT/Claude OAuth to localStorage passwords or trust browser-supplied roles. A production OAuth 2.1 authorization server requires a server-verifiable QuOLab identity and consent flow. The account system must be migrated to a real server-backed identity provider (preferably Supabase Auth with a deliberate username/email migration) before production MCP OAuth can be completed safely. Existing local accounts/data must not be deleted during that migration.
+## Two-model operator architecture
 
-## Other important findings
+- A separate FastAPI service in `operator_service/app.py` is implemented. It accepts only bounded tool catalogs and redacted context, authenticates with a dedicated service key, validates every proposed step against supplied JSON schemas and returns a plan. It has no Supabase credentials and cannot execute tools.
+- The OCI bootstrap is configured to run the operator beside the isolated Qiskit runtime, with a dedicated service key generated at first boot and model configuration intentionally empty.
+- Native QNexusAi now requests operator plans through the authenticated Server Vault session. The browser never receives the operator service key. The trusted shell validates and executes bounded navigation/domain actions through the native module adapter.
+- External MCP clients can use the server-side operator execution tool. The MCP host prevalidates the entire plan before the first side effect, executes sequentially, stops on failure and does not replay completed steps.
+- If the operator URL/key/model is absent or the service fails, the same large-model action path remains available. The selected large-model provider is not changed.
+- **No small model is connected.** The OCI host and operator service have not been provisioned; after deployment, adding the small model requires its HTTPS OpenAI-compatible endpoint, exact model identifier and provider key.
 
-- Nexus Connectors' browser vault encrypts secrets with AES-GCM and an IndexedDB non-extractable key, but connector records/assignments are device-local. This is not a cross-device central vault.
-- The active project has a server-side nexus_user_api_connections table with RLS and secret_ref fields; it had zero connection rows during the audit. The new MCP connector list intentionally omits secret_ref and credential material.
-- The current AI connector policy limits the QNexusAi selection to the first eligible AI connector. The UI and routing behavior are already covered by regression tests. Do not replace this with parallel fan-out or silent model switching. A quota-aware failover policy must preserve the selected primary model and be separately designed/tested.
-- quolab-nexus-tool-connector.js is a sanitized telemetry/context bridge. It is not a stable public domain API and must not become the sole MCP execution interface.
-- QNexusAi continues to use the selected large model for reasoning. This branch now loads a typed browser domain adapter into the native shell and exposes its operations as validated QNexusAi action blocks. The optional small-operator planner remains unconfigured and is not connected to the live model loop; this is deliberate for the current phase.
-- Published app policies have duplicate permissive SELECT policies. Supabase advisors also report leaked-password protection disabled. These are existing project warnings, not introduced by this branch.
-- SECURITY.md says a historical Supabase secret key appeared in old repository revisions and should be considered compromised until verified revoked. This audit did not inspect or disclose secret values and cannot verify revocation.
+## Remaining production gates
 
-## Additions in this branch
+1. **OCI deployment:** provision the Oracle Linux runtime/operator host using `deploy/oci/README.md`; then set `QUOLAB_RUNTIME_URL`, `QUOLAB_OPERATOR_URL` and `QUOLAB_OPERATOR_API_KEY` in Supabase Edge Function secrets.
+2. **OAuth 2.1:** enable Supabase's hosted OAuth Server in the QCOL2 Dashboard; publish the consent page from the default branch; register a client; test authorization-code/PKCE, refresh, denial and revocation with ChatGPT/Claude or other target clients. Metadata is live, but hosted OAuth enablement and token exchange are not verified.
+3. **Authenticated E2E:** run MCP discovery, tools/list, workspace/artifact permissions, runtime execution and operator status with a dedicated test user. Use a GitHub Actions secret for the token; never commit it or paste it into chat.
+4. **Quantum hardware:** implement and verify real provider adapters/QPU job dispatch. Local Qiskit/Aer runtime execution is not QPU execution.
+5. **App lifecycle:** full HTML/JS App Studio preview and verification; Puzzle save/duplicate/evolve, review/submission and publication approval workflows.
+6. **Broader connector operations:** live provider execution adapters and quota-aware failover, preserving the selected primary model and avoiding duplicate billing.
+7. **Collaboration:** current sharing is artifact-level with explicit read/write/execute grants and approval. Full workspace-level multi-agent collaboration and conflict resolution remain incomplete.
 
-- Private quantum_app_drafts table with per-user RLS.
-- nexus_agent_activity audit table with per-user RLS.
-- Private, expiring, per-draft capability-link token table. Only SHA-256 token hashes are stored; raw link tokens are returned once in a URL fragment, scoped to one draft, and expire after 24 hours.
-- MCP endpoint with direct tools for ecosystem discovery, user connector inventory, connector assignment proposals, public Puzzle app discovery, public Projects search, agent activity, and private Studio draft create/read/update/open-link.
-- Studio deep-link loader and save bridge for private MCP-created drafts.
-- Optional small-operator adapter with sequential plan execution, preflight validation, direct fallback before side effects, and no-replay partial-failure behavior.
-- Native browser module adapter wired to QNexusAi: Notebook and Open Lab use their inherited acknowledged action protocols; Puzzle, nested Studio, Projects, Nexus Connectors and Help use the guarded UI connector.
-- JavaScript REST/MCP client SDK with signed-in token injection and modern protocol headers.
+## Existing project warnings
 
-## Not yet production complete
+- Supabase security advisors report leaked-password protection disabled and RLS init-plan performance warnings. These are existing project settings/policies, not introduced by this branch.
+- Published-app policies have duplicate permissive SELECT policies.
+- A historical Supabase secret key appeared in old repository revisions and should be considered compromised until the owner verifies revocation. This audit did not inspect or disclose secret values.
+- Do not disable RLS or expose service-role/provider secrets to make tests pass.
 
-1. Supabase Auth identity migration and OAuth 2.1 + PKCE authorization server.
-2. MCP client compatibility tests against ChatGPT and Claude.
-3. Browser E2E test of Studio fragment link, draft load, preview and save.
-4. Full domain operations for Notebook, Open Lab, Puzzle lifecycle, resource status, connector assignments/approval, runtime jobs and verification.
-5. REST/OpenAPI facade and Python/JS SDK over the same operation contracts.
-6. Native QNexusAi integration of the optional operator while keeping the large-model selection intact.
-7. Small-operator server deployment, catalog/context packaging, monitoring and failure recovery.
-8. Shared Workspace versioning and explicit cross-agent project permissions.
-9. Provider quota-aware rotation that preserves the selected primary model and does not double-bill by parallel racing.
+## Release rule
 
-## Deployment safety
-
-No migration or Edge Function in this branch has been deployed to the active Supabase project. No production database records were modified. Do not merge/deploy this as a completed integration until the identity/OAuth blocker and listed end-to-end tests are resolved.
+The architecture is materially implemented but **not production-complete**. Keep PR #172 in draft until the OCI runtime/operator host, hosted OAuth flow, authenticated end-to-end tests and the remaining provider/app lifecycle gates are verified. Do not merge or claim that only the small model remains while those gates are still open.
