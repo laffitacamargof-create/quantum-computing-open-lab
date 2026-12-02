@@ -23,9 +23,9 @@ const toolDefs = [
  {name:"quolab.puzzle.get_published_app",description:"Read a published public Quantum Puzzle app, including its code for inspection. Does not execute or modify it.",inputSchema:{type:"object",properties:{app_id:{type:"string",maxLength:160}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.projects.search_resources",description:"Search public Projects resources such as notebooks, PDFs and videos.",inputSchema:{type:"object",properties:{query:{type:"string",maxLength:120},kind:{type:"string",enum:["nb","pdf","video"]},limit:{type:"integer",minimum:1,maximum:50}},additionalProperties:false}},
  {name:"quolab.agent.activity.list",description:"Read the authenticated user’s recent QNexusAi and external-agent activity records.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},limit:{type:"integer",minimum:1,maximum:100}},additionalProperties:false}},
- {name:"quolab.app.create_draft",description:"Create a private, unpublished Quantum App Studio draft. This tool never publishes.",inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["name"],additionalProperties:false}},
+ {name:"quolab.app.create_draft",description:"Create a private, unpublished Quantum App Studio draft. This tool never publishes.",inputSchema:{type:"object",properties:{name:{type:"string",minLength:1,maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},nexus_slot:{type:"string",enum:["cpu","qpu","storage"]},nexus_connector_id:{type:"string",maxLength:160},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["name"],additionalProperties:false}},
  {name:"quolab.app.get_draft",description:"Read a private app draft owned by the authenticated user.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}},
- {name:"quolab.app.update_draft",description:"Update an owned private app draft. Does not publish or execute it.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},name:{type:"string",maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
+ {name:"quolab.app.update_draft",description:"Update an owned private app draft. Does not publish or execute it.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"},name:{type:"string",maxLength:160},description:{type:"string",maxLength:4000},python_code:{type:"string",maxLength:500000},html_code:{type:"string",maxLength:500000},server_url:{type:"string",maxLength:2000},nexus_slot:{type:"string",enum:["cpu","qpu","storage"]},nexus_connector_id:{type:"string",maxLength:160},manifest:{type:"object"},agent:{type:"string",maxLength:80}},required:["app_id"],additionalProperties:false}},
  {name:"quolab.app.get_open_url",description:"Get the direct Quantum App Studio URL for an owned private draft.",inputSchema:{type:"object",properties:{app_id:{type:"string",format:"uuid"}},required:["app_id"],additionalProperties:false}}
 ];
 function env(k:string){return Deno.env.get(k)?.trim()||"";}
@@ -80,11 +80,11 @@ async function handleDraftLink(req:Request,origin:string|null){
  if(action==="update"){
   if(!grant.scopes.includes("update"))return reply(403,{error:"scope_denied"},origin);
   const patch:Record<string,unknown>={updated_by_agent:"studio",updated_at:new Date().toISOString()};
-  for(const [key,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000]] as const){
+  for(const [key,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000],["nexus_connector_id",160]] as const){
    if(payload[key]!==undefined){if(typeof payload[key]!=="string"||payload[key].length>max)return reply(400,{error:"invalid_"+key},origin);patch[key]=payload[key];}
   }
   if(patch.server_url&&!/^https:\\/\\//i.test(String(patch.server_url)))return reply(400,{error:"server_url_must_be_https"},origin);
-  if(payload.manifest!==undefined){if(!payload.manifest||typeof payload.manifest!=="object"||Array.isArray(payload.manifest))return reply(400,{error:"invalid_manifest"},origin);patch.manifest=payload.manifest;}
+  if(payload.manifest!==undefined){if(!payload.manifest||typeof payload.manifest!=="object"||Array.isArray(payload.manifest))return reply(400,{error:"invalid_manifest"},origin);patch.manifest=payload.manifest;}\n  if(payload.nexus_slot!==undefined){if(!["cpu","qpu","storage"].includes(payload.nexus_slot))return reply(400,{error:"invalid_nexus_slot"},origin);patch.nexus_slot=payload.nexus_slot;}\n  if(payload.nexus_connector_id!==undefined){if(typeof payload.nexus_connector_id!=="string"||payload.nexus_connector_id.length>160)return reply(400,{error:"invalid_nexus_connector_id"},origin);patch.nexus_connector_id=payload.nexus_connector_id;}
   const {data,error:e}=await admin.from("quantum_app_drafts").update(patch).eq("id",grant.draft_id).eq("owner_id",grant.owner_id).select("id,name,description,version,status,updated_at").maybeSingle();
   if(e||!data)return reply(404,{error:"draft_update_failed"},origin);
   await admin.from("nexus_agent_activity").insert({owner_id:grant.owner_id,artifact_id:grant.draft_id,actor_type:"external_ai",actor_id:"studio-capability-link",action:"app.studio_save",status:"completed",details:{fields:Object.keys(patch)}});
@@ -161,7 +161,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const description=str(a.description,"description",4000)||"";const server=str(a.server_url,"server_url",2000)||"";
   if(server&&!/^https:\/\//i.test(server))throw new Error("server_url_must_be_https");
   const manifest=obj(a.manifest);
-  const {data,error:e}=await db.from("quantum_app_drafts").insert({owner_id:userId,name:nameValue,description,python_code:py,html_code:html,server_url:server,manifest,created_by_agent:agent,updated_by_agent:agent}).select("id,name,description,version,status,created_at,updated_at").single();
+  const {data,error:e}=await db.from("quantum_app_drafts").insert({owner_id:userId,name:nameValue,description,python_code:py,html_code:html,server_url:server,nexus_slot:str(a.nexus_slot,"nexus_slot",20)||"cpu",nexus_connector_id:str(a.nexus_connector_id,"nexus_connector_id",160)||"",manifest,created_by_agent:agent,updated_by_agent:agent}).select("id,name,description,version,status,created_at,updated_at").single();
   if(e||!data)throw new Error("draft_create_failed");
   await audit(db,userId,data.id,agent,"app.create_draft",{name:nameValue});
   const editorUrl=await createEditorLink(userId,data.id);
@@ -176,7 +176,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const patch:Record<string,unknown>={updated_by_agent:agent,updated_at:new Date().toISOString()};
   for(const [k,max] of [["name",160],["description",4000],["python_code",500000],["html_code",500000],["server_url",2000]] as const){const v=str(a[k],k,max);if(v!==undefined)patch[k]=v;}
   if(patch.server_url&&!/^https:\/\//i.test(String(patch.server_url)))throw new Error("server_url_must_be_https");
-  if(a.manifest!==undefined)patch.manifest=obj(a.manifest);
+  if(a.manifest!==undefined)patch.manifest=obj(a.manifest);if(a.nexus_slot!==undefined){const slot=str(a.nexus_slot,"nexus_slot",20,true)!;if(!["cpu","qpu","storage"].includes(slot))throw new Error("invalid_nexus_slot");patch.nexus_slot=slot;}
   const {data,error:e}=await db.from("quantum_app_drafts").update(patch).eq("id",id).select("id,name,description,version,status,updated_at").maybeSingle();
   if(e||!data)throw new Error("draft_update_failed_or_not_owned");await audit(db,userId,id,agent,"app.update_draft",{fields:Object.keys(patch)});return toolResult(data);
  }
