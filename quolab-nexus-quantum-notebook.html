@@ -1905,11 +1905,11 @@ const QCOL_PROBE_PY = [
   '            __op = __ci.operation',
   "            if __op.name in ('barrier', 'delay'):",
   '                continue',
-  "            __d = {'n': __op.name, 'q': [__qc.find_bit(__q).index for __q in __ci.qubits], 'p': []}
-  try:
-   __d['p'] = [float(__x) for __x in __op.params]
-  except Exception:
-   __d['p'] = []",
+  "            __d = {'n': __op.name, 'q': [__qc.find_bit(__q).index for __q in __ci.qubits], 'p': []}",
+  '            try:',
+  "                __d['p'] = [float(__x) for __x in __op.params]",
+  '            except Exception:',
+  "                __d['p'] = []",
   "            if __op.name.startswith('qtg_'):",
   "                __lb = str(getattr(__op, 'label', '') or '')",
   "                __d['info'] = {'qtg': __op.name[4:], 'v': int(__lb.split('@')[1]) if '@' in __lb else None, 'p': [float(__x) for __x in __op.params]}",
