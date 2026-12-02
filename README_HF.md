@@ -27,6 +27,17 @@ Creado por **Franci Laffita Camargo** — Estudiante de Física Nuclear, Cuba.
 | NumPy/SciPy | latest | Matemáticas |
 | Matplotlib | latest | Gráficas |
 
+## Seguridad y configuración
+
+El servicio requiere estas variables privadas en el entorno del servidor:
+
+- `SUPABASE_URL`: URL del proyecto Supabase QCOL2.
+- `SUPABASE_PUBLISHABLE_KEY` o `SUPABASE_ANON_KEY`: clave pública del proyecto (no es una service-role key).
+
+Los endpoints `/run` y `/run/predict` exigen `Authorization: Bearer <access_token>` de un usuario Supabase autenticado y activo. El runtime valida el token contra Supabase Auth y comprueba `nexus_user_profiles.account_status = active` antes de ejecutar. Las sesiones anónimas se rechazan. El límite local es 30 ejecuciones por usuario/minuto; el gateway MCP mantiene además sus propios límites.
+
+Los endpoints `/health` y `/health/predict` solo informan del estado del sandbox y no ejecutan código.
+
 ## API para el ecosistema QuOLab Nexus
 
 **Ejecutar código Python/Qiskit:**
