@@ -23,8 +23,9 @@ const shellSource=fs.readFileSync("index.html","utf8");
  assert.equal(unloaded.ok,false);assert.match(unloaded.message,/not loaded/i);
  await assert.rejects(()=>api.execute({module:"nexus-connectors",operation:"set_code",arguments:{code:"x"}}),/operation_not_supported/);
  await assert.rejects(()=>api.execute({module:"architect-pro",operation:"set_code",arguments:{code:"x"}}),/invalid_code/);
- const notebookMissingIndex=await api.execute({module:"architect-pro",operation:"set_code",arguments:{code:"qc.h(0)"}});
- assert.equal(notebookMissingIndex.ok,false);assert.match(notebookMissingIndex.message,/not loaded/i);
+ await assert.rejects(()=>api.execute({module:"architect-pro",operation:"set_code",arguments:{code:"qc.h(0)"}}),/invalid_code/);
+ const notebookUnloaded=await api.execute({module:"architect-pro",operation:"set_code",arguments:{cellIndex:0,code:"qc.h(0)"}});
+ assert.equal(notebookUnloaded.ok,false);assert.match(notebookUnloaded.message,/not loaded/i);
  const seq=await api.executeSequence([
   {module:"quantum-puzzle",operation:"ui_action",arguments:{operation:"click",selector:"#searchInput"}},
   {module:"architect",operation:"set_code",arguments:{code:"qc.h(0)"}},
