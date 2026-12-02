@@ -158,7 +158,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  if(name==="quolab.ecosystem.describe")return toolResult({name:"QuOLab Nexus",roles:{small_operator:"Optional operational specialist; interprets requests, knows tools and performs deterministic operations. It is not the physics/programming reasoner.",large_reasoner:"Selected by native agent through Nexus Connectors, or supplied by external AI; performs deep reasoning, mathematics, physics and programming."},fallback:"If the small operator is unavailable, the large model/client calls the same operation tools directly. Native large-model selection remains independent.",modules:catalog});
  if(name==="quolab.runtime.status"||name==="quolab.runtime.execute_python"){
-  const runtime=safeEndpoint(env("QUOLAB_RUNTIME_URL"));
+  const runtime=trimTrailingSlashes(safeEndpoint(env("QUOLAB_RUNTIME_URL")));
   if(!runtime)throw new Error("runtime_not_configured");
   if(name==="quolab.runtime.status"){
    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
