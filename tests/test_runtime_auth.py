@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from app import _bearer_token, _user_is_valid, _profile_is_active
+from app import _bearer_token, _user_is_valid, _profile_is_active, _verify_supabase_user
 
 
 class RuntimeIdentityTests(unittest.TestCase):
@@ -23,6 +23,41 @@ class RuntimeIdentityTests(unittest.TestCase):
         self.assertFalse(_profile_is_active([{"account_status": "suspended"}]))
         self.assertFalse(_profile_is_active([]))
         self.assertFalse(_profile_is_active([{"account_status": "active"}, {"account_status": "active"}]))
+
+    def test_supabase_auth_and_active_profile_are_both_required(self):
+        class FakeResponse:
+            def __init__(self, payload):
+                import json
+                self.payload = json.dumps(payload).encode("utf-8")
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                return self.payload
+
+        responses = [
+            FakeResponse({"id": "user-1", "is_anonymous": False}),
+            FakeResponse([{"account_status": "active"}]),
+        ]
+        with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "public-key"}):
+            with patch("app.urllib.request.urlopen", side_effect=responses) as urlopen:
+                self.assertEqual(_verify_supabase_user("valid-token"), ("user-1", 200, "ok"))
+                self.assertEqual(urlopen.call_count, 2)
+
+    def test_anonymous_session_is_rejected_before_profile_lookup(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                return b'{"id":"anon-1","is_anonymous":true}'
+
+        with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "public-key"}):
+            with patch("app.urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
+                self.assertEqual(_verify_supabase_user("anonymous-token"), (None, 401, "signed_in_user_required"))
+                self.assertEqual(urlopen.call_count, 1)
 
 
 if __name__ == "__main__":
