@@ -12,6 +12,7 @@ const config = read("quolab-nexus-supabase-config.js");
 const requirements = read("requirements.txt");
 const docker = read("Dockerfile");
 const pages = read(".github/workflows/deploy-pages.yml");
+const oauthConsent = read("oauth/consent.html");
 
 assert.match(admin, /const origins = new Set/);
 assert.match(admin, /MAX_BODY = 2_300_000/);
@@ -56,6 +57,12 @@ assert.doesNotMatch(requirements, /^(<<<<<<<|=======|>>>>>>>)/m);
 assert.match(docker, /bubblewrap/);
 assert.match(docker, /USER 10001:10001/);
 assert.match(pages, /path: dist/);
+assert.ok(pages.includes("cp oauth/consent.html dist/oauth/consent.html"));
+assert.ok(oauthConsent.includes("getAuthorizationDetails"));
+assert.ok(oauthConsent.includes("approveAuthorization"));
+assert.ok(oauthConsent.includes("denyAuthorization"));
+assert.ok(oauthConsent.includes("textContent"));
+assert.doesNotMatch(oauthConsent, /sb_secret_|service_role/i);
 assert.match(pages, /cp quolab-nexus-\*\.js dist/);
 assert.match(pages, /test ! -e dist\/quolab_execution_sandbox\.py/);
 
