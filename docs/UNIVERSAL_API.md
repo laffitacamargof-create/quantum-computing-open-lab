@@ -38,7 +38,7 @@ The MCP gateway implements protocol negotiation, initialization, ping, tool disc
 
 ## Runtime execution
 
-The MCP runtime tools are `quolab.runtime.status` and `quolab.runtime.execute_python`. The MCP function reads `QUOLAB_RUNTIME_URL`, checks `/health`, and forwards authenticated code to `/run`. The deployed MCP gateway now refuses execution unless the runtime health payload proves Supabase identity configuration, signed-in/active-user enforcement, OAuth execute permission enforcement, and Bubblewrap sandbox readiness (`security_ready = true`).
+The MCP runtime tools are `quolab.runtime.status` and `quolab.runtime.execute_python`. The MCP function uses `QUOLAB_RUNTIME_URL` when explicitly configured; otherwise it falls back to the existing QuOLab Motor Space URL (`https://francilaffita1027-qcol-motor.hf.space`). It checks `/health` and forwards authenticated code to `/run` only when the health payload proves full security readiness. The deployed MCP gateway now refuses execution unless the runtime health payload proves Supabase identity configuration, signed-in/active-user enforcement, OAuth execute permission enforcement, and Bubblewrap sandbox readiness (`security_ready = true`).
 
 The Python runtime:
 - accepts up to 20 KB of Python source;
@@ -68,13 +68,15 @@ The QCOL2 project is active and includes migrations for user profiles, connector
 
 ## Deployment and remaining verification
 
-The Python runtime needs a reachable Docker host with Bubblewrap namespace support and the two Supabase identity variables. The MCP gateway returns `runtime_not_configured` when `QUOLAB_RUNTIME_URL` is absent. Confirm the configured value and call `quolab.runtime.status` using an authenticated user session before claiming end-to-end execution.
+The Python runtime needs a reachable Docker host with Bubblewrap namespace support and the two Supabase identity variables. The connected Hugging Face account contains an existing public Docker Space, `francilaffita1027/qcol-motor`, currently reported as RUNNING on CPU Basic. Inspection showed that its deployed `app.py` is the legacy implementation: it uses unrestricted in-process `exec`, wildcard CORS, and has no Supabase authentication or OS sandbox. It is therefore not safe for public execution. The MCP gateway now has this Space as its default candidate URL, but its security readiness check rejects the legacy health response and blocks remote execution.
 
-No QuOLab-specific Hugging Face runtime deployment was found in the connected account. An attempt to create a dedicated Space returned HTTP 402, so no Space was created and the unrelated Control System 240 Space was left untouched.
+The hardened runtime source, Dockerfile, requirements, and tests are committed in GitHub. Updating the Hugging Face Space through the connected HF tool was denied with `commit: access denied for this token`, including a pull-request attempt. The connected OAuth credential exposes `contribute-repos` but not repository write access. The separate `controlsystem240` Space was not modified. Do not expose the legacy `qcol-motor` execution API publicly; pause the Space or make it private until the hardened deployment is installed.
 
 Still outstanding for a fully production-complete platform:
-- deploy the updated Python runtime to a host that supports Bubblewrap namespaces;
-- configure `QUOLAB_RUNTIME_URL`, `SUPABASE_URL` and the publishable/anon key in that host's secret settings;
+- obtain Hugging Face Space write permission (or use another authorized Docker host) and replace the legacy `qcol-motor` files with the hardened GitHub runtime;
+- verify that the host permits Bubblewrap user namespaces; `/health` must report `sandbox.ready = true`;
+- verify the public Supabase URL and publishable key defaults in the Dockerfile or override them in host configuration;
+- confirm the MCP default host URL or explicitly set `QUOLAB_RUNTIME_URL` if a different host is used;
 - execute live authenticated runtime and circuit smoke tests;
 - implement durable job queue/worker processing, persistent usage accounting and cross-instance quotas;
 - add automated integration tests for MCP OAuth flows and each high-impact tool;
@@ -82,7 +84,7 @@ Still outstanding for a fully production-complete platform:
 
 ## Deployment smoke test
 
-After the Docker host is deployed and its Supabase environment variables are set, run the authenticated Qiskit check from a trusted local shell:
+After the hardened Docker host is deployed and reports `security_ready = true`, run the authenticated Qiskit check from a trusted local shell:
 
 ```bash
 export QUOLAB_RUNTIME_URL="https://YOUR-RUNTIME-HOST"
