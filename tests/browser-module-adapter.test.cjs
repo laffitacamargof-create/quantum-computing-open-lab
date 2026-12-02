@@ -11,8 +11,11 @@ const shellSource=fs.readFileSync("index.html","utf8");
   executeUIAction:action=>{calls.push(action);return{ok:true,message:"control activated"};}
  });
  assert.equal(api.version,"1.0.0");
- assert.match(agentSource,/browser-module-adapter\.js/);
- assert.match(agentSource,/QuOLabNexusDomainOperations/);
+ assert.match(shellSource,/browser-module-adapter\.js/);
+ assert.match(shellSource,/QuOLabNexusDomainAdapter\.create/);
+ assert.match(shellSource,/requestNativeOperatorPlan/);
+ assert.match(shellSource,/operator\\/plan/);
+ assert.match(shellSource,/case 'domain_operation'/);
  assert.match(shellSource,/domain_operation/);
  assert.match(shellSource,/adapter\.execute/);
  const modulePages=["quolab-nexus-projects.html","quolab-nexus-architect.html","quolab-nexus-quantum-notebook.html","quolab-nexus-quantum-puzzle.html","quolab-nexus-app-studio.html","quolab-nexus-connectors.html","quolab-nexus-help.html"];
