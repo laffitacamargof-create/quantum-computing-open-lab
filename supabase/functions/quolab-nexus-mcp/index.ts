@@ -304,6 +304,7 @@ Deno.serve(async(req:Request)=>{
   if(!headerVersion||headerVersion!==metaVersion)return reply(400,error(msg.id,-32020,"MCP-Protocol-Version header must match request _meta protocolVersion"),origin);
   if(req.headers.get("Mcp-Method")!==msg.method)return reply(400,error(msg.id,-32020,"Mcp-Method header must match JSON-RPC method"),origin);
   const expectedName=msg.method==="tools/call"?String(msg.params?.name||""):msg.method==="resources/read"?String(msg.params?.uri||""):"";
+  if((msg.method==="tools/call"||msg.method==="resources/read")&&!expectedName)return reply(400,error(msg.id,-32020,"Mcp-Name source value is required"),origin);
   if(expectedName&&req.headers.get("Mcp-Name")!==expectedName)return reply(400,error(msg.id,-32020,"Mcp-Name header must match request name or URI"),origin);
   const clientCapabilities=msg.params?._meta?.["io.modelcontextprotocol/clientCapabilities"];
   if(!clientCapabilities||typeof clientCapabilities!=="object"||Array.isArray(clientCapabilities))return reply(400,error(msg.id,-32600,"Modern MCP requests require clientCapabilities metadata"),origin);
