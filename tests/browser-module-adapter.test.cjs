@@ -10,7 +10,7 @@ const shellSource=fs.readFileSync("index.html","utf8");
   inspect:async()=>({active_tool:"architect",tools:[{id:"architect",loaded:true,outputs:["0.5"]},{id:"architect-pro",loaded:false}]}),
   executeUIAction:action=>{calls.push(action);return{ok:true,message:"control activated"};}
  });
- assert.equal(api.version,"1.0.0");
+ assert.equal(api.version,"1.1.0");
  assert.ok(api.modules.includes("circuit-researcher"));
  assert.ok(agentSource.includes("circuit-researcher"));
  assert.match(shellSource,/screen-circuit-researcher/);
