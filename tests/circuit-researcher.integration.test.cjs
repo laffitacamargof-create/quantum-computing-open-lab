@@ -190,10 +190,13 @@ check('Notebook structured Qiskit import retains RX/RY/RZ parameters',()=>{
  const data=convert({nq:1,ops:[
   {n:'rx',q:[0],p:[Math.PI/4]},
   {n:'ry',q:[0],p:[-Math.PI/3]},
-  {n:'rz',q:[0],p:[Math.PI/5]}
+  {n:'rz',q:[0],p:[Math.PI/5]},
+  {n:'cry',q:[1,0],p:[Math.PI/7]}
  ]});
  const expected=['RX','RY','RZ'],angles=[Math.PI/4,-Math.PI/3,Math.PI/5];
  for(let i=0;i<3;i++)if(data.gates[i].id!==expected[i]||Math.abs(data.gates[i].params[0]-angles[i])>1e-10)throw new Error(expected[i]+' structured parameter was lost');
+ const controlled=data.gates[3];
+ if(controlled.id!=='CRY'||controlled.controls[0]!==1||controlled.targets[0]!==0||Math.abs(controlled.params[0]-Math.PI/7)>1e-10)throw new Error('Controlled rotation lost control/target order or angle');
 });
 check('Notebook requests safe decomposition of custom Qiskit gates',()=>{
  const probe=files.notebook.slice(files.notebook.indexOf('const QCOL_PROBE_PY = ['),files.notebook.indexOf('].join',files.notebook.indexOf('const QCOL_PROBE_PY = [')));
