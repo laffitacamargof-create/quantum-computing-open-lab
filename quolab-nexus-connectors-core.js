@@ -855,6 +855,22 @@
       }
       return { ok: true, secretStored: typeof secretPayload === 'string' && secretPayload.length > 0 };
     },
+    async test(connectorId) {
+      const session = await this._session();
+      const response = await fetch(SERVER_SUPABASE_URL + '/functions/v1/quolab-nexus-mcp/api/v1/connectors/' + encodeURIComponent(connectorId) + '/test-ai', {
+        method: 'POST',
+        headers: { apikey: SERVER_SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: '{}',
+        cache: 'no-store'
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = String(payload.detail || payload.error || '');
+        if (response.status === 400 && detail.includes('connector_not_found')) return { notSynced: true };
+        throw NexusError('server-test', detail || ('HTTP ' + response.status));
+      }
+      return payload;
+    },
     async remove(connectorId) {
       const session = await this._session();
       const rows = await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(connectorId) + '&select=id', 'GET', undefined, session);
