@@ -132,7 +132,7 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
   <p class="mu">Paste a circuit-building snippet from Qiskit, Cirq, PennyLane or Amazon Braket. It supports rotation parameters, custom unitary matrices and QFT where expressed in the supported syntax. Interpretation runs locally on Founder CPU; no model router, cloud backend or network calls are used.</p>
   <textarea id="code-source" spellcheck="false" placeholder="from qiskit import QuantumCircuit&#10;qc = QuantumCircuit(2)&#10;qc.h(0)&#10;qc.cx(0, 1)"></textarea>
   <div class="code-meta"><span id="code-framework" class="mu">Framework: waiting for code</span><span class="sp"></span><button id="code-detect">Detect &amp; Preview</button><button id="code-run" class="on">Interpret &amp; Research</button><button id="code-close">Close</button></div>
-  <p id="code-status" class="mu">Only recognized circuit declarations, gate calls and constant angle expressions are interpreted. Unsupported executable statements are rejected instead of run.</p>
+  <p id="code-status" class="mu">The importer interprets supported gate calls, parameterized circuit functions, safe numeric expressions and literal unitary matrices. It never executes pasted Python or arbitrary control flow.</p>
  </div>
 </div>
 
@@ -505,9 +505,9 @@ function parseFrameworkCode(source) {
   const addMatrix = (matrix, targets) => {if(!targets.length)throw new Error('A unitary matrix needs target wires.');if(targets.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid unitary target wire.');n=Math.max(n,...targets.map(q=>q+1));gates.push({g:'UNITARY',c:[],t:targets,p:[],matrix});};
   const canonical = name => ({CNOT:'CX',TOFFOLI:'CCX',CCNOT:'CCX',PAULIX:'X',PAULIY:'Y',PAULIZ:'Z',HADAMARD:'H',IDENTITY:'I',PHASESHIFT:'P',ADJOINTS:'SDG'}[name.toUpperCase()]||name.toUpperCase());
   const qiskitMap={qft:'QFT',h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
-  const pennMap={QubitUnitary:'UNITARY',Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
-  const cirqMap={MatrixGate:'UNITARY',H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
-  const braketMap={unitary:'UNITARY',h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
+  const pennMap={QFT:'QFT',QubitUnitary:'UNITARY',Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
+  const cirqMap={qft:'QFT',MatrixGate:'UNITARY',H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
+  const braketMap={qft:'QFT',unitary:'UNITARY',h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
   for(const line of lines){if(functionBodyLines.has(line)||/^def\s+/.test(line))continue;const cm=line.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);if(cm){try{constants[cm[1]]=evalAngle(cm[2]);}catch(_){}}}
   const parseLines=[];
   for(const line of lines){
@@ -545,7 +545,7 @@ function parseFrameworkCode(source) {
       m=line.match(re);
       if(m&&((framework==='Qiskit'&&m[1]===circuitVar)||(framework==='Amazon Braket'&&m[1]===circuitVar))){
         const method=m[2].toLowerCase(),args=splitArgs(m[3]),g=(framework==='Qiskit'?qiskitMap:braketMap)[method];
-        if(method==='measure_all'||method==='measure'){warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;} if(method==='draw'||method==='remove_final_measurements')continue; if(method==='append'&&framework==='Qiskit'&&/^QFT\s*\(/i.test(args[0])){const qs=wireList(args[1]);add('QFT',[],qs);continue;} if(method==='append'&&framework==='Qiskit'&&/^UnitaryGate\s*\(/i.test(args[0])){const inner=args[0].slice(args[0].indexOf('(')+1,-1);addMatrix(parseMatrixLiteral(inner),wireList(args[1]));continue;} if(method==='unitary'&&framework==='Qiskit'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(g==='UNITARY'&&framework==='Amazon Braket'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(!g)throw new Error('Unsupported '+framework+' operation: '+method);
+        if(method==='measure_all'||method==='measure'){warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;} if(method==='draw'||method==='remove_final_measurements')continue; if(method==='append'&&framework==='Qiskit'&&/^QFT\s*\(/i.test(args[0])){const qs=wireList(args[1]);add('QFT',[],qs);continue;} if(method==='append'&&framework==='Qiskit'&&/^UnitaryGate\s*\(/i.test(args[0])){const inner=args[0].slice(args[0].indexOf('(')+1,-1);addMatrix(parseMatrixLiteral(inner),wireList(args[1]));continue;} if(method==='unitary'&&framework==='Qiskit'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(g==='UNITARY'&&framework==='Amazon Braket'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(g==='QFT'&&framework==='Amazon Braket'){add('QFT',[],args.map(qid));continue;} if(!g)throw new Error('Unsupported '+framework+' operation: '+method);
         if(g==='MEASURE'||g==='BARRIER'){if(g==='MEASURE')warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;}
         if(['RX','RY','RZ','P'].includes(g)){const q=framework==='Qiskit'?qid(args[1]):qid(args[0]),a=evalAngle(framework==='Qiskit'?args[0]:args[1]);add(g,[],[q],[a]);}
         else if(g==='U'){const q=qid(args[3]||args[0]);add('U',[],[q],args.slice(0,3).map(evalAngle));}
@@ -557,7 +557,7 @@ function parseFrameworkCode(source) {
     }
     if(framework==='Cirq' && (m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.Circuit\((.*)\)\s*$/))){
       circuitVar=m[1];
-      for(const expr0 of splitArgs(m[2])){const expr=expr0.trim().replace(/^\[(.*)\]$/,'$1');for(const operation of splitArgs(expr)){const cm=operation.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?$/);if(!cm)throw new Error('Unsupported Cirq circuit expression: '+operation);const raw=cm[1],g=cirqMap[raw]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const aa=splitArgs(cm[2]),qs=cm[3]?splitArgs(cm[3]).map(qid):aa.map(qid);if(g==='UNITARY'){addMatrix(parseMatrixLiteral(aa[0]),qs);continue;}if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(aa[0])]);else if(g==='CX'||g==='CZ')add(g,[qs[0]],[qs[1]]);else if(g==='CCX')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='CCZ')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='SWAP')add(g,[],qs);else add(g,[],[qs[0]]);}}
+      for(const expr0 of splitArgs(m[2])){const expr=expr0.trim().replace(/^\[(.*)\]$/,'$1');for(const operation of splitArgs(expr)){const cm=operation.match(/cirq\.(\w+)\((.*?)\)(?:\.on\((.*?)\))?$/);if(!cm)throw new Error('Unsupported Cirq circuit expression: '+operation);const raw=cm[1],g=cirqMap[raw]||cirqMap[raw.toUpperCase()];if(!g)throw new Error('Unsupported Cirq gate: '+raw);const aa=splitArgs(cm[2]),qs=cm[3]?splitArgs(cm[3]).map(qid):aa.map(qid);if(g==='QFT'){add('QFT',[],qs);continue;}if(g==='UNITARY'){addMatrix(parseMatrixLiteral(aa[0]),qs);continue;}if(['RX','RY','RZ'].includes(g))add(g,[],[qs[0]],[evalAngle(aa[0])]);else if(g==='CX'||g==='CZ')add(g,[qs[0]],[qs[1]]);else if(g==='CCX')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='CCZ')add(g,[qs[0],qs[1]],[qs[2]]);else if(g==='SWAP')add(g,[],qs);else add(g,[],[qs[0]]);}}
       continue;
     }
     if(framework==='Cirq'){
@@ -831,7 +831,7 @@ window.addEventListener('message', e => {
   try { load(e.data.circuit, { source: e.data.source || 'host', returnTo: e.data.returnTo || null, cellId: e.data.cellId || null }); if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: true }, e.origin); }
   catch (err) { if (e.source) e.source.postMessage({ type: 'QUOLAB_RESEARCH_LOADED', ok: false, error: String(err.message) }, e.origin); }
 });
-window.QuOLabCircuitResearcher = { version: '1.6.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
+window.QuOLabCircuitResearcher = { version: '1.7.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
   const m = /[#&]circuit=([^&]+)/.exec(location.hash);
