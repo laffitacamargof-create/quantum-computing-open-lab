@@ -6,6 +6,7 @@ const NEXUS_BUILD = '20261202-domain-adapters-1';
 window.NEXUS_BUILD = NEXUS_BUILD;
 document.write('<script src="quolab-nexus-core.js?v=' + NEXUS_BUILD + '"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v=' + NEXUS_BUILD + '"><\/script>');
+document.write('<script src="integrations/domain-adapters/browser-module-adapter.js?v=' + NEXUS_BUILD + '"><\/script>');
 document.write('<script defer src="quolab-nexus-agent.js?v=' + NEXUS_BUILD + '"><\/script>');
 </script>
 <meta charset="UTF-8">
@@ -2997,6 +2998,28 @@ CONTEXT (staged and size-limited): ${c}`;
     });
   }
 
+  function ensureDomainAdapter() {
+    if (window.QuOLabNexusDomainOperations || !window.QuOLabNexusDomainAdapter) return window.QuOLabNexusDomainOperations || null;
+    try {
+      window.QuOLabNexusDomainOperations = window.QuOLabNexusDomainAdapter.create({
+        getFrame(module) {
+          if (module === 'quantum-app-studio') return iframes['quantum-puzzle']?.contentDocument?.getElementById('studioIframe') || null;
+          return iframes[module] || null;
+        },
+        inspect() {
+          return window.QuOLabNexusAgent?.collectContext ? window.QuOLabNexusAgent.collectContext({}) : {tools:[]};
+        },
+        executeUIAction(action) {
+          return execAIAction(Object.assign({type:'ui_action'}, action || {}));
+        }
+      });
+      return window.QuOLabNexusDomainOperations;
+    } catch (error) {
+      console.warn('QNexusAi domain adapter initialization failed:', error);
+      return null;
+    }
+  }
+
   async function execAIAction(a) {
     if (!validAIAction(a)) return { ok: false, message: 'Invalid action.' };
     switch (a.type) {
@@ -3020,7 +3043,7 @@ CONTEXT (staged and size-limited): ${c}`;
       case 'open_app': location.hash = 'app/' + a.id; return { ok: true, message: 'Opening app ' + a.id + '.' };
       case 'add_cell': case 'open_circuit_editor': case 'set_code': case 'set_markdown': case 'run': case 'noise': return await dispatchToolCommand(a.target, a);
       case 'domain_operation': {
-        const adapter = window.QuOLabNexusDomainOperations;
+        const adapter = ensureDomainAdapter();
         if (!adapter || typeof adapter.execute !== 'function') return {ok:false,message:'The typed browser domain adapter is not loaded. Use the inherited module action bridge instead.'};
         try {
           const receipt = await adapter.execute({module:a.module,operation:a.operation,arguments:a.arguments});
@@ -3065,9 +3088,45 @@ CONTEXT (staged and size-limited): ${c}`;
     return { ok: false, message: 'Unsupported action.' };
   }
 
-  async function executeAIActionSequence(actions, ctx) {
+  async function requestNativeOperatorPlan(goal, ctx) {
+    try {
+      const vault = window.QuOLabNexusConnectors?.ServerVault;
+      if (!vault || typeof vault._session !== 'function' || typeof vault._request !== 'function') return null;
+      const session = await vault._session();
+      const context = {
+        active_tool: ctx?.active_tool || ctx?.screen || '',
+        tools: (Array.isArray(ctx?.tools) ? ctx.tools : []).slice(0,12).map(tool => ({
+          id: String(tool.id || ''),
+          loaded: tool.loaded === true,
+          title: String(tool.title || tool.name || '').slice(0,120),
+          capabilities: Array.isArray(tool.capabilities) ? tool.capabilities.slice(0,20) : []
+        })),
+        module: ctx?.module && typeof ctx.module === 'object' ? ctx.module : {}
+      };
+      const result = await vault._request(
+        '/functions/v1/quolab-nexus-mcp/api/v1/operator/plan',
+        'POST',
+        {goal:String(goal || '').slice(0,12000),context,agent:'qnexusai'},
+        session
+      );
+      if (!result || result.available !== true || result.mode !== 'operator_plan' || !Array.isArray(result.steps) || !result.steps.length || result.steps.length > 3) return null;
+      const mapped = result.steps.map(step => {
+        const args = step && step.arguments;
+        if (!step || step.tool !== 'quolab.browser.domain_operation' || !args || typeof args !== 'object' || Array.isArray(args)) throw new Error('operator_plan_step_invalid');
+        return {type:'domain_operation',module:args.module,operation:args.operation,arguments:args.arguments || {}};
+      });
+      return {mode:'operator',planId:String(result.plan_id || ''),actions:mapped};
+    } catch (error) {
+      console.info('QNexusAi optional operator unavailable; continuing in direct large-model mode:', String(error?.message || error));
+      return null;
+    }
+  }
+
+  async function executeAIActionSequence(actions, ctx, goal) {
+    const operatorPlan = await requestNativeOperatorPlan(goal, ctx);
+    const executionActions = operatorPlan ? operatorPlan.actions : actions;
     const results = [];
-    for (const action of actions) {
+    for (const action of executionActions) {
       const result = await execAIAction(action);
       results.push({ action:describeAIAction(action),ok:result.ok,message:result.message,output:result.output||'',received:result.received===true,acknowledged:result.acknowledged===true });
       if (!result.ok) break;
@@ -3084,7 +3143,7 @@ CONTEXT (staged and size-limited): ${c}`;
       });
       last.appendChild(box);
     }
-    return { ok: results.length === actions.length && results.every(item => item.ok), results };
+    return { ok: results.length === executionActions.length && results.every(item => item.ok), results, operatorMode:operatorPlan ? 'operator' : 'direct', operatorPlanId:operatorPlan?.planId || '' };
   }
 
   function taskStatus(report){const t=String(report||'');return{status:((t.match(/TASK_STATUS\s*:\s*(COMPLETED|CONTINUE|BLOCKED)/i)||[])[1]||'').toUpperCase(),evidence:((t.match(/TASK_EVIDENCE\s*:\s*([^\r\n]+)/i)||[])[1]||'').trim()};}
@@ -3126,7 +3185,7 @@ CONTEXT (staged and size-limited): ${c}`;
           finalText=finalText.replace(/^TASK_STATUS\\s*:\\s*(?:COMPLETED|CONTINUE|BLOCKED)\\s*$/gim,'').replace(/^TASK_EVIDENCE\\s*:\\s*.*$/gim,'').trim();
           if(parsed.actions.length){
             noActionTurns=0;
-            lastExecution=await executeAIActionSequence(parsed.actions,ctx);
+            lastExecution=await executeAIActionSequence(parsed.actions,ctx,msg);
             if(parsed.rejected?.length) lastExecution.results.push(...parsed.rejected.map(x=>({action:'rejected model action',ok:false,message:x.reason,output:x.raw})));
             ctx=await gatherAIContext();
             const changed=before!==JSON.stringify(ctx||{}),ack=lastExecution.ok&&lastExecution.results.length===parsed.actions.length;
