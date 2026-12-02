@@ -448,6 +448,8 @@ function parseFrameworkCode(source) {
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*QuantumCircuit\((.*)\)/))){circuitVar=m[1];const a=splitArgs(m[2]);const nums=a.map(x=>/^\d+$/.test(x)?+x:null).filter(x=>x!==null);if(nums.length)n=Math.max(n,nums.reduce((x,y)=>x+y,0));else if(a.length)n=Math.max(n,1);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:cirq\.)?(?:LineQubit|GridQubit)\((\d+)\)/))){qubits[m[1]]=+m[2];n=Math.max(n,+m[2]+1);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.LineQubit\.range\(\s*(\d+)\s*\)/))){qubits[m[1]]=0;n=Math.max(n,+m[2]);continue;}
+    if((m=line.match(/^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=\s*cirq\.LineQubit\.range\(\s*(\d+)\s*\)/))){const names=m[1].split(',').map(x=>x.trim()),count=+m[2];if(names.length!==count)throw new Error('LineQubit.range count does not match assigned qubit names.');names.forEach((name,i)=>qubits[name]=i);n=Math.max(n,count);continue;}
+    if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*cirq\.Circuit\(\s*\)/))){circuitVar=m[1];continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:qml\.)?device\([^)]*wires\s*=\s*(\d+)/i))){n=Math.max(n,+m[2]);continue;}
     if((m=line.match(/^([A-Za-z_]\w*)\s*=\s*(?:Circuit|braket\.circuits\.Circuit)\(\s*\)/))){circuitVar=m[1];continue;}
     if(/^(from |import |@|def |return\b|#)/.test(line)||/^(?:shots|dev|device|simulator|backend|qreg|creg|theta|phi|lam|wires|n_qubits)\s*=/.test(line))continue;
