@@ -115,7 +115,7 @@
       }
       return {completed:receipts.length===steps.length&&receipts.every(x=>x.status==="completed"),partial:receipts.some(x=>x.status==="completed")&&!receipts.every(x=>x.status==="completed"),receipts};
     }
-    return Object.freeze({version:"1.0.0",modules:Array.from(MODULES),inspect,execute,executeSequence});
+    return Object.freeze({version:"1.1.0",modules:Array.from(MODULES),inspect,execute,executeSequence});
   }
   const api=Object.freeze({create,version:"1.0.0"});
   if(typeof module!=="undefined"&&module.exports) module.exports=api;
