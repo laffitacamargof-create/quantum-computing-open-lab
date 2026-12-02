@@ -63,3 +63,53 @@ returns trigger language plpgsql set search_path='' as $$
 begin new.updated_at:=now();new.version:=old.version+1;return new;end;$$;
 drop trigger if exists trg_nexus_touch_agent_artifact on public.nexus_agent_artifacts;
 create trigger trg_nexus_touch_agent_artifact before update on public.nexus_agent_artifacts for each row execute function public.nexus_touch_agent_artifact();
+
+create table if not exists public.nexus_agent_artifact_shares (
+ id uuid primary key default gen_random_uuid(),
+ artifact_id uuid not null references public.nexus_agent_artifacts(id) on delete cascade,
+ owner_id uuid not null references auth.users(id) on delete cascade,
+ grantee_user_id uuid not null references auth.users(id) on delete cascade,
+ permissions text[] not null default array['read']::text[],
+ created_at timestamptz not null default now(),
+ revoked_at timestamptz,
+ unique(artifact_id,grantee_user_id)
+);
+alter table public.nexus_agent_artifact_shares enable row level security;
+drop policy if exists "Users read their artifact shares" on public.nexus_agent_artifact_shares;
+create policy "Users read their artifact shares" on public.nexus_agent_artifact_shares for select to authenticated using ((select auth.uid())=owner_id or (select auth.uid())=grantee_user_id);
+drop policy if exists "Artifact owners create shares" on public.nexus_agent_artifact_shares;
+create policy "Artifact owners create shares" on public.nexus_agent_artifact_shares for insert to authenticated with check ((select auth.uid())=owner_id);
+drop policy if exists "Artifact owners revoke shares" on public.nexus_agent_artifact_shares;
+create policy "Artifact owners revoke shares" on public.nexus_agent_artifact_shares for update to authenticated using ((select auth.uid())=owner_id) with check ((select auth.uid())=owner_id);
+grant select,insert,update on public.nexus_agent_artifact_shares to authenticated;
+
+drop policy if exists "Users manage their own agent artifacts" on public.nexus_agent_artifacts;
+create policy "Owners and shared users read agent artifacts" on public.nexus_agent_artifacts for select to authenticated
+using ((select auth.uid())=owner_id or exists(
+ select 1 from public.nexus_agent_artifact_shares s where s.artifact_id=id and s.grantee_user_id=(select auth.uid()) and s.revoked_at is null and 'read'=any(s.permissions)
+));
+create policy "Owners and shared users update agent artifacts" on public.nexus_agent_artifacts for update to authenticated
+using ((select auth.uid())=owner_id or exists(
+ select 1 from public.nexus_agent_artifact_shares s where s.artifact_id=id and s.grantee_user_id=(select auth.uid()) and s.revoked_at is null and 'write'=any(s.permissions)
+))
+with check ((select auth.uid())=owner_id or exists(
+ select 1 from public.nexus_agent_artifact_shares s where s.artifact_id=id and s.grantee_user_id=(select auth.uid()) and s.revoked_at is null and 'write'=any(s.permissions)
+));
+
+create or replace function public.nexus_approve_agent_share(p_proposal_id uuid)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare proposal public.nexus_agent_share_proposals%rowtype; share_id uuid;
+begin
+ select * into proposal from public.nexus_agent_share_proposals where id=p_proposal_id for update;
+ if not found or proposal.grantee_user_id <> (select auth.uid()) then raise exception 'share_proposal_not_owned'; end if;
+ if proposal.status <> 'proposed' then raise exception 'share_proposal_not_pending'; end if;
+ insert into public.nexus_agent_artifact_shares(artifact_id,owner_id,grantee_user_id,permissions)
+ values(proposal.artifact_id,proposal.owner_id,proposal.grantee_user_id,proposal.permissions)
+ on conflict(artifact_id,grantee_user_id) do update set permissions=excluded.permissions,revoked_at=null
+ returning id into share_id;
+ update public.nexus_agent_share_proposals set status='approved',reviewed_at=now() where id=p_proposal_id;
+ return share_id;
+end;
+$$;
+revoke all on function public.nexus_approve_agent_share(uuid) from public, anon;
+grant execute on function public.nexus_approve_agent_share(uuid) to authenticated;
