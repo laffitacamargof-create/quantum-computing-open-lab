@@ -23,6 +23,10 @@ assert.match(edge,/resultType:"complete"/);
 assert.ok(edge.includes("quolab.operator.execute"));
 assert.ok(edge.includes("quolab.runtime.execute_python"));
 assert.ok(edge.includes("quolab.runtime.status"));
+assert.ok(edge.includes("quolab.puzzle.run_published_app"));
+assert.ok(edge.includes("quolab.app.test_draft"));
+assert.match(edge,/published_app_execution_failed/);
+assert.match(edge,/draft_python_test_failed/);
 for (const name of [
   "quolab.quantum.circuit.create","quolab.quantum.circuit.get","quolab.quantum.circuit.update","quolab.quantum.circuit.run",
   "quolab.quantum.notebook.create","quolab.quantum.notebook.get","quolab.quantum.notebook.update","quolab.quantum.notebook.execute_cell"
