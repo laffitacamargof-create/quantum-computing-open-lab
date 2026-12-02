@@ -1,0 +1,65 @@
+-- Shared, versioned artifacts for collaboration between QNexusAi and external AI clients.
+create table if not exists public.nexus_agent_workspaces (
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null references auth.users(id) on delete cascade,
+ name text not null check (char_length(name) between 1 and 160),
+ description text not null default '' check (char_length(description) <= 4000),
+ status text not null default 'active' check (status in ('active','archived')),
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now()
+);
+create index if not exists nexus_agent_workspaces_owner_idx on public.nexus_agent_workspaces(owner_id,updated_at desc);
+alter table public.nexus_agent_workspaces enable row level security;
+drop policy if exists "Users manage their own agent workspaces" on public.nexus_agent_workspaces;
+create policy "Users manage their own agent workspaces" on public.nexus_agent_workspaces for all to authenticated using ((select auth.uid())=owner_id) with check ((select auth.uid())=owner_id);
+grant select,insert,update,delete on public.nexus_agent_workspaces to authenticated;
+
+create table if not exists public.nexus_agent_artifacts (
+ id uuid primary key default gen_random_uuid(),
+ workspace_id uuid not null references public.nexus_agent_workspaces(id) on delete cascade,
+ owner_id uuid not null references auth.users(id) on delete cascade,
+ artifact_type text not null check (artifact_type in ('quantum_app','quantum_notebook','quantum_circuit','algorithm','project','file','execution_report')),
+ module_id text not null check (module_id in ('architect','architect-pro','quantum-app-studio','quantum-puzzle','projects','nexus-connectors','runtime')),
+ title text not null check (char_length(title) between 1 and 200),
+ payload jsonb not null default '{}'::jsonb,
+ storage_path text not null default '',
+ status text not null default 'draft' check (status in ('draft','ready','archived')),
+ version integer not null default 1 check (version>0),
+ created_by_agent text not null default 'user' check (char_length(created_by_agent)<=80),
+ updated_by_agent text not null default 'user' check (char_length(updated_by_agent)<=80),
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now()
+);
+create index if not exists nexus_agent_artifacts_owner_idx on public.nexus_agent_artifacts(owner_id,updated_at desc);
+create index if not exists nexus_agent_artifacts_workspace_idx on public.nexus_agent_artifacts(workspace_id,updated_at desc);
+alter table public.nexus_agent_artifacts enable row level security;
+drop policy if exists "Users manage their own agent artifacts" on public.nexus_agent_artifacts;
+create policy "Users manage their own agent artifacts" on public.nexus_agent_artifacts for all to authenticated using ((select auth.uid())=owner_id) with check ((select auth.uid())=owner_id);
+grant select,insert,update,delete on public.nexus_agent_artifacts to authenticated;
+
+create table if not exists public.nexus_agent_share_proposals (
+ id uuid primary key default gen_random_uuid(),
+ owner_id uuid not null references auth.users(id) on delete cascade,
+ artifact_id uuid not null references public.nexus_agent_artifacts(id) on delete cascade,
+ grantee_user_id uuid not null references auth.users(id) on delete cascade,
+ permissions text[] not null default array['read']::text[],
+ reason text not null default '' check (char_length(reason)<=2000),
+ status text not null default 'proposed' check (status in ('proposed','approved','rejected','cancelled')),
+ created_at timestamptz not null default now(),
+ reviewed_at timestamptz
+);
+create index if not exists nexus_agent_share_proposals_owner_idx on public.nexus_agent_share_proposals(owner_id,status,created_at desc);
+alter table public.nexus_agent_share_proposals enable row level security;
+drop policy if exists "Users read their own share proposals" on public.nexus_agent_share_proposals;
+create policy "Users read their own share proposals" on public.nexus_agent_share_proposals for select to authenticated using ((select auth.uid())=owner_id or (select auth.uid())=grantee_user_id);
+drop policy if exists "Artifact owners propose shares" on public.nexus_agent_share_proposals;
+create policy "Artifact owners propose shares" on public.nexus_agent_share_proposals for insert to authenticated with check ((select auth.uid())=owner_id and exists(select 1 from public.nexus_agent_artifacts a where a.id=artifact_id and a.owner_id=(select auth.uid())));
+drop policy if exists "Users respond to share proposals" on public.nexus_agent_share_proposals;
+create policy "Users respond to share proposals" on public.nexus_agent_share_proposals for update to authenticated using ((select auth.uid())=grantee_user_id or (select auth.uid())=owner_id) with check ((select auth.uid())=grantee_user_id or (select auth.uid())=owner_id);
+grant select,insert,update on public.nexus_agent_share_proposals to authenticated;
+
+create or replace function public.nexus_touch_agent_artifact()
+returns trigger language plpgsql set search_path='' as $$
+begin new.updated_at:=now();new.version:=old.version+1;return new;end;$$;
+drop trigger if exists trg_nexus_touch_agent_artifact on public.nexus_agent_artifacts;
+create trigger trg_nexus_touch_agent_artifact before update on public.nexus_agent_artifacts for each row execute function public.nexus_touch_agent_artifact();
