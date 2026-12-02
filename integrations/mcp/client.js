@@ -77,7 +77,12 @@
       appDraft:id=>rest("GET","apps/drafts/"+encodeURIComponent(id)),
       updateAppDraft:(id,patch)=>rest("PATCH","apps/drafts/"+encodeURIComponent(id),patch),
       appStudioUrl:id=>rest("POST","apps/drafts/"+encodeURIComponent(id)+"/open-url",{}),
-      testAppDraft:(id,requestId)=>rest("POST","apps/drafts/"+encodeURIComponent(id)+"/test",{request_id:requestId})
+      testAppDraft:(id,requestId)=>rest("POST","apps/drafts/"+encodeURIComponent(id)+"/test",{request_id:requestId}),
+      submitAppDraft:(id,agent)=>rest("POST","apps/drafts/"+encodeURIComponent(id)+"/submit",{agent}),
+      appSubmission:id=>rest("GET","apps/drafts/"+encodeURIComponent(id)+"/submission"),
+      pendingPuzzleSubmissions:limit=>rest("GET","puzzle/submissions"+(limit?"?limit="+encodeURIComponent(limit):"")),
+      pendingPuzzleSubmission:id=>rest("GET","puzzle/submissions/"+encodeURIComponent(id)),
+      reviewPuzzleSubmission:(id,decision,reason)=>rest("POST","puzzle/submissions/"+encodeURIComponent(id)+"/review",{decision,reason})
     });
   }
   const api=Object.freeze({create,version:"0.2.0",protocolVersion:VERSION});
