@@ -147,5 +147,24 @@ check('All inline scripts parse without syntax errors', () => {
     }
   }
 });
+
+check('Notebook parses symbolic RX/RY/RZ angles without executing source code',()=>{
+ const start=files.notebook.indexOf('const NB_GATE_DEFS='),end=files.notebook.indexOf('function visualCircuitCode(',start);
+ if(start<0||end<0)throw new Error('Notebook circuit parser block missing');
+ const parser=new Function(files.notebook.slice(start,end)+';return parseQiskitCircuitCode;')();
+ const source=`from qiskit import QuantumCircuit
+import numpy as np
+theta = np.pi/3
+phi = 2*np.pi/5
+qc = QuantumCircuit(1)
+qc.rx(np.pi/4, 0)
+qc.ry(-theta, 0)
+qc.rz(phi/2, 0)`;
+ const r=parser(source),g=r.circuitData.gates;
+ if(g.length!==3)throw new Error('Expected three imported rotations, got '+g.length);
+ const expected=[Math.PI/4,-Math.PI/3,Math.PI/5];
+ for(let i=0;i<3;i++)if(g[i].id!==['RX','RY','RZ'][i]||Math.abs(g[i].params[0]-expected[i])>1e-10)throw new Error('Incorrect '+['RX','RY','RZ'][i]+' angle');
+ if(r.warnings.length)throw new Error('Unexpected parser warnings: '+r.warnings.join('; '));
+});
 console.log(checks.filter(x=>x.ok).length+' integration checks passed');
 if (checks.some(x=>!x.ok)) process.exitCode=1;
