@@ -140,7 +140,7 @@ async function audit(db:any,userId:string,artifactId:string|null,agent:string,ac
  const {error:e}=await db.from("nexus_agent_activity").insert({owner_id:userId,artifact_id:artifactId,actor_type:actor,actor_id:agent.slice(0,120),action,status:"completed",details:safe});
  if(e)console.warn("activity_audit_failed",e.code);
 }
-function normalizeNotebookCells(value:unknown):Array<{id:string;kind:"code"|"markdown";source:string}>{
+function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
  if(!Array.isArray(value)||value.length<1||value.length>100)throw new Error("invalid_notebook_cells");
  const ids=new Set<string>();
  return value.map((cell:any)=>{
@@ -148,7 +148,7 @@ function normalizeNotebookCells(value:unknown):Array<{id:string;kind:"code"|"mar
   const id=str(cell.id,"cell_id",80,true)!;const kind=str(cell.kind,"cell_kind",16,true)!;const source=str(cell.source,"cell_source",20000,true)!;
   if(kind!=="code"&&kind!=="markdown")throw new Error("invalid_notebook_cell_kind");
   if(ids.has(id))throw new Error("duplicate_notebook_cell_id");ids.add(id);
-  return {id,kind:kind as "code"|"markdown",source};
+  const normalized:any={id,kind:kind as "code"|"markdown",source};\n  if(preserveResults){if(typeof cell.output==="string")normalized.output=cell.output.slice(0,16000);if(cell.execution_status==="completed"||cell.execution_status==="failed")normalized.execution_status=cell.execution_status;if(typeof cell.executed_at==="string")normalized.executed_at=cell.executed_at;}\n  return normalized;
  });
 }
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string=""):Promise<any>{
@@ -250,7 +250,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   let code="";
   if(isCircuit)code=str((artifact.payload||{}).source,"qiskit_code",20000,true)!;
   else{
-   const cellId=str(a.cell_id,"cell_id",80,true)!;const cells=normalizeNotebookCells((artifact.payload||{}).cells);
+   const cellId=str(a.cell_id,"cell_id",80,true)!;const cells=normalizeNotebookCells((artifact.payload||{}).cells,true);
    const cell=cells.find((item:any)=>item.id===cellId);
    if(!cell)throw new Error("notebook_cell_not_found");
    if(cell.kind!=="code")throw new Error("notebook_cell_is_not_executable");
@@ -261,16 +261,19 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if((executionResult as any).isError)throw new Error("quantum_runtime_execution_failed");
   const execution=(executionResult as any).structuredContent?.data?.execution;
   if(!execution)throw new Error("quantum_runtime_missing_execution_receipt");
-  let persisted=true;
-  if(!isCircuit){
-   const payload={...(artifact.payload||{})};const cells=normalizeNotebookCells(payload.cells);
+  let persisted=false;
+  const payload={...(artifact.payload||{})};
+  if(isCircuit){
+   payload.execution={request_id:requestId,success:execution.success===true,output:String(execution.output||"").slice(0,16000),executed_at:new Date().toISOString()};
+  }else{
+   const cells=normalizeNotebookCells(payload.cells,true);
    const cellIndex=cells.findIndex((item:any)=>item.id===String(a.cell_id));
    if(cellIndex<0)throw new Error("notebook_cell_not_found_after_execution");
    cells[cellIndex]={...cells[cellIndex],output:String(execution.output||"").slice(0,16000),execution_status:execution.success===true?"completed":"failed",executed_at:new Date().toISOString()};
    payload.cells=cells;payload.last_execution={cell_id:String(a.cell_id),request_id:requestId,success:execution.success===true};
-   const {data:updated,error:updateError}=await db.from("nexus_agent_artifacts").update({payload,updated_by_agent:String(a.agent||"external_ai").slice(0,80)}).eq("id",id).eq("version",artifact.version).select("id,version,updated_at").maybeSingle();
-   persisted=!updateError&&!!updated;
   }
+  const {data:updated,error:updateError}=await db.from("nexus_agent_artifacts").update({payload,updated_by_agent:String(a.agent||"external_ai").slice(0,80)}).eq("id",id).eq("version",artifact.version).select("id,version,updated_at").maybeSingle();
+  persisted=!updateError&&!!updated;
   await audit(db,userId,id,String(a.agent||"external_ai").slice(0,80),isCircuit?"quantum.circuit.run":"quantum.notebook.execute_cell",{request_id:requestId,success:execution.success===true,persisted});
   return toolResult({artifact_id:id,request_id:requestId,execution,persisted,version_before_execution:artifact.version,verification_required:true});
  }
