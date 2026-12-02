@@ -10,6 +10,9 @@ Use Supabase Auth's hosted OAuth 2.1 / OpenID Connect server as the authorizatio
 - Consent UI source: `oauth/consent.html`
 - Consent page uses the existing public Supabase configuration and the current signed-in QuOLab session. It displays client name, redirect URI and requested scopes, then explicitly calls Supabase `approveAuthorization` or `denyAuthorization`. It never stores OAuth client secrets.
 
+## User identity requirement
+The legacy QuOLab local username/password profile and the separate founder session are not Supabase Auth identities. External MCP, connector Vault and OAuth consent require a non-anonymous Supabase Auth user. The Nexus Connectors page now has a **Server Vault** sign-in/register dialog that creates or signs into this secure account using email/password; it stores the session separately from QNexusAi’s anonymous session. If email confirmation is enabled, verify the email before signing in. The OAuth consent page uses this same session-storage key and same-tab flow.
+
 ## Required production setup
 The OAuth server is a Supabase Auth feature that must be enabled in the QCOL2 project dashboard. A repository commit cannot enable this hosted Auth feature by itself.
 
