@@ -69,7 +69,16 @@ def _model_configured() -> bool:
     model = _env("QUOLAB_OPERATOR_MODEL_NAME")
     key = _env("QUOLAB_OPERATOR_MODEL_API_KEY")
     parsed = urlparse(base)
-    return parsed.scheme == "https" and bool(parsed.netloc) and bool(model) and bool(key)
+    return (
+        parsed.scheme == "https"
+        and bool(parsed.netloc)
+        and not parsed.username
+        and not parsed.password
+        and not parsed.query
+        and not parsed.fragment
+        and bool(model)
+        and bool(key)
+    )
 
 
 def _authorized(authorization: str | None) -> bool:
@@ -180,7 +189,7 @@ def _request_model(payload: dict) -> str:
     model = _env("QUOLAB_OPERATOR_MODEL_NAME")
     api_key = _env("QUOLAB_OPERATOR_MODEL_API_KEY")
     parsed = urlparse(base)
-    if parsed.scheme != "https" or not parsed.netloc or not model or not api_key:
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or parsed.query or parsed.fragment or not model or not api_key:
         raise RuntimeError("operator_model_not_configured")
     endpoint = base if base.endswith("/chat/completions") else base + "/chat/completions"
     system = (
