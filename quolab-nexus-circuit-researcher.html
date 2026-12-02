@@ -773,8 +773,17 @@ window.addEventListener('message', e => {
       let result={};
       if(d.operation==='load_circuit'){
         const returnTo=['architect','architect-pro'].includes(d.sourceModule)?d.sourceModule:null;
-        load(d.circuit,{source:'QNexusAi',returnTo,cellId:String(d.sourceCellId||'').slice(0,80)||null});
+        RESEARCH_SESSION={source:'QNexusAi',returnTo,cellId:String(d.sourceCellId||'').slice(0,80)||null};
+        load(d.circuit,{source:'QNexusAi',returnTo,cellId:RESEARCH_SESSION.cellId});
         result=getResearchSnapshot();
+      } else if(d.operation==='import_code'){
+        if(typeof d.sourceCode!=='string'||d.sourceCode.length>50000)throw new Error('invalid_research_source_code');
+        const returnTo=['architect','architect-pro'].includes(d.sourceModule)?d.sourceModule:null;
+        RESEARCH_SESSION={source:'QNexusAi',returnTo,cellId:String(d.sourceCellId||'').slice(0,80)||null};
+        const parsed=parseFrameworkCode(d.sourceCode);
+        load({n:parsed.n,gates:parsed.gates,title:parsed.title},{source:parsed.framework+' · Founder CPU',returnTo,cellId:RESEARCH_SESSION.cellId});
+        if(parsed.warnings.length)APP.sim.warnings.push(...parsed.warnings);
+        result={...getResearchSnapshot(),framework:parsed.framework,warnings:parsed.warnings};
       } else if(d.operation==='set_step'){
         if(!APP.sim)throw new Error('researcher_no_circuit_loaded');
         if(!Number.isInteger(d.step)||d.step<0||d.step>APP.sim.layers.length)throw new Error('invalid_step');
@@ -790,9 +799,16 @@ window.addEventListener('message', e => {
 window.QuOLabCircuitResearcher = { version: '1.3.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState:getResearchSnapshot, buildSim, presets: PRESETS };
 (function boot() {
   let loaded = false;
-  const m = /[#&]circuit=([^&]+)/.exec(location.hash);
-  if (m) { try { load(JSON.parse(decodeURIComponent(m[1])), { source: 'link' }); loaded = true; } catch (_) {} }
-  if (!loaded) load(PRESETS['Bell state']);
+  try {
+    const hashParams=new URLSearchParams(location.hash.replace(/^#/,''));
+    const sourceCode=hashParams.get('source');
+    if(sourceCode){const parsed=parseFrameworkCode(sourceCode);load({n:parsed.n,gates:parsed.gates,title:parsed.title},{source:parsed.framework+' · Founder CPU'});if(parsed.warnings.length)APP.sim.warnings.push(...parsed.warnings);loaded=true;}
+  } catch(error) { $('meta').textContent='Import error: '+String(error.message||error).slice(0,180); }
+  if(!loaded){
+    const m = /[#&]circuit=([^&]+)/.exec(location.hash);
+    if (m) { try { load(JSON.parse(decodeURIComponent(m[1])), { source: 'link' }); loaded = true; } catch (_) {} }
+  }
+  if (!loaded && !$('meta').textContent.startsWith('Import error:')) load(PRESETS['Bell state']);
   try {
     const host = window.parent !== window ? window.parent : window.opener;
     if (host) {
