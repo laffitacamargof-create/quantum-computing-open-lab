@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from app import _bearer_token, _user_is_valid, _profile_is_active, _verify_supabase_user
+import asyncio\nfrom unittest.mock import patch\nfrom app import _bearer_token, _user_is_valid, _profile_is_active, _verify_supabase_user, health_predict_post
 
 
 class RuntimeIdentityTests(unittest.TestCase):
@@ -80,6 +80,28 @@ class RuntimeIdentityTests(unittest.TestCase):
         with patch.dict("os.environ", {"SUPABASE_URL": "https://example.supabase.co", "SUPABASE_PUBLISHABLE_KEY": "public-key"}):
             with patch("app.urllib.request.urlopen", side_effect=responses):
                 self.assertEqual(_verify_supabase_user("client-token"), (None, 403, "execute_permission_required"))
+
+
+class RuntimeHealthTests(unittest.TestCase):
+    def test_health_predict_requires_identity_and_sandbox(self):
+        degraded = {
+            "status": "degraded",
+            "identity": {"configured": False},
+            "sandbox": {"ready": True},
+        }
+        with patch("app.health_response", return_value=degraded):
+            response = asyncio.run(health_predict_post())
+        self.assertEqual(response.status_code, 503)
+
+    def test_health_predict_succeeds_only_when_fully_ready(self):
+        ready = {
+            "status": "ok",
+            "identity": {"configured": True},
+            "sandbox": {"ready": True},
+        }
+        with patch("app.health_response", return_value=ready):
+            response = asyncio.run(health_predict_post())
+        self.assertEqual(response.status_code, 200)
 
 
 if __name__ == "__main__":
