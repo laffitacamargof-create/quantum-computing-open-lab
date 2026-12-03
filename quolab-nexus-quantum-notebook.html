@@ -630,22 +630,33 @@ function parseResearchAngle(value,env={}){
  try{const v=sum();return i===tokens.length&&Number.isFinite(v)?v:null;}catch(_){return null;}
 }
 function parseQiskitCircuitCode(source){
- const code=String(source||''),decl=code.match(/QuantumCircuit\s*\(\s*(\d+)/),circuitVar=(code.match(/^\s*([A-Za-z_]\w*)\s*=\s*QuantumCircuit\s*\(/m)||[])[1]||'qc',normalizedCode=code.replace(new RegExp('\\b'+circuitVar+'\\.','g'),'qc.'),gates=[],warnings=[];
+ const code=String(source||''),decl=code.match(/QuantumCircuit\s*\(\s*(\d+)/),circuitVar=(code.match(/^\s*([A-Za-z_]\w*)\s*=\s*QuantumCircuit\s*\(/m)||[])[1]||'qc'),normalizedCode=code.replace(new RegExp('\\b'+circuitVar+'\\.','g'),'qc.'),gates=[],warnings=[];
  let qubits=decl?Math.max(1,Math.min(20,Number(decl[1]))):1;
  const add=(id,q,q2,q3,params)=>{const def=NB_GATE_DEFS[id];if(!def)return;gates.push({id,q,q2,q3,params,uid:gates.length+1,def:{bg:def.bg,sym:def.sym,code:def.code}});qubits=Math.max(qubits,q+1,(q2??-1)+1,(q3??-1)+1);};
  const angleEnv={PI:Math.PI,pi:Math.PI};
  for(let pass=0;pass<4;pass++)for(const line of normalizedCode.split(/\r?\n/)){const a=line.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.+?)\s*(?:#.*)?$/);if(!a)continue;const v=parseResearchAngle(a[2],angleEnv);if(v!==null)angleEnv[a[1]]=v;}
+ const QREF='(?:[A-Za-z_]\\w*\\s*\\[\\s*(\\d+)\\s*\\]|(\\d+))';
+ const qval=(m,a,b)=>Number(m[a]!==undefined?m[a]:m[b]);
  for(const line of normalizedCode.split(/\r?\n/)){let m;
   if((m=line.match(/\bqc\.([A-Za-z][A-Za-z0-9_]*)\s*\((.*)\)\s*(?:#.*)?$/))){const builtin=m[1].toUpperCase();if(!NB_GATE_DEFS[builtin]){const tgg=tgNbGate(m[1],m[2]);if(tgg){gates.push({...tgg,uid:gates.length+1});qubits=Math.max(qubits,...tgg.qs.map(x=>x+1));continue;}}}
-  if((m=line.match(/\bqc\.(h|x|y|z|s|t|sx)\s*\(\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[2]);continue;}
-  if((m=line.match(new RegExp('\\b'+circuitVar+'\\.(rx|ry|rz)\\s*\\(\\s*([^,]+),\\s*(?:[A-Za-z_]\\w*\\s*\\[\\s*(\\d+)\\s*\\]|(\\d+))\\s*\\)','i')))){const angle=parseResearchAngle(m[2],angleEnv),target=Number(m[3]??m[4]);add(m[1].toUpperCase(),target,undefined,undefined,[angle===null?0:angle]);if(angle===null){const gate=gates[gates.length-1];gate.parameterResolved=false;gate.parameterExpression=m[2].trim();warnings.push(m[1].toUpperCase()+' parameter "'+m[2].trim()+'" is symbolic/unresolved; imported with a temporary 0 rad placeholder. Resolve it before interpreting.');}continue;}
-  if((m=line.match(/\bqc\.(cx|cz|swap)\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add(m[1].toUpperCase(),+m[2],+m[3]);continue;}
-  if((m=line.match(/\bqc\.(ccx|cswap)\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add(m[1].toLowerCase()==='cswap'?'CSWAP':'CCX',+m[2],+m[3],+m[4]);continue;}
-  if((m=line.match(/\bqc\.measure\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)/i))){add('M',+m[1]);continue;}
+  if((m=line.match(new RegExp('\\bqc\\.(h|x|y|z|s|t|sx)\\s*\\(\\s*'+QREF+'\\s*\\)','i')))){add(m[1].toUpperCase(),qval(m,2,3));continue;}
+  if((m=line.match(new RegExp('\\bqc\\.(rx|ry|rz)\\s*\\(\\s*([^,]+),\\s*'+QREF+'\\s*\\)','i')))){const angle=parseResearchAngle(m[2],angleEnv),target=qval(m,3,4);add(m[1].toUpperCase(),target,undefined,undefined,[angle===null?0:angle]);if(angle===null){const gate=gates[gates.length-1];gate.parameterResolved=false;gate.parameterExpression=m[2].trim();warnings.push(m[1].toUpperCase()+' parameter "'+m[2].trim()+'" is symbolic/unresolved; imported with a temporary 0 rad placeholder. Resolve it before interpreting.');}continue;}
+  if((m=line.match(new RegExp('\\bqc\\.(cx|cz|swap)\\s*\\(\\s*'+QREF+'\\s*,\\s*'+QREF+'\\s*\\)','i')))){add(m[1].toUpperCase(),qval(m,2,3),qval(m,4,5));continue;}
+  if((m=line.match(new RegExp('\\bqc\\.(ccx|cswap)\\s*\\(\\s*'+QREF+'\\s*,\\s*'+QREF+'\\s*,\\s*'+QREF+'\\s*\\)','i')))){add(m[1].toLowerCase()==='cswap'?'CSWAP':'CCX',qval(m,2,3),qval(m,4,5),qval(m,6,7));continue;}
+  if((m=line.match(new RegExp('\\bqc\\.measure\\s*\\(\\s*'+QREF+'\\s*,\\s*'+QREF+'\\s*\\)','i')))){add('M',qval(m,1,2));continue;}
   if((m=line.match(/\bqc\.measure\s*\(\s*\[([^\]]+)\]\s*,\s*\[([^\]]+)\]\s*\)/i))){[...m[1].matchAll(/\d+/g)].forEach(x=>add('M',+x[0]));continue;}
   if((m=line.match(/\bqc\.measure\s*\(\s*range\(\s*(\d+)\s*\)\s*,\s*range\(\s*\d+\s*\)\s*\)/i))){for(let q=0;q<Number(m[1]);q++)add('M',q);continue;}
   if(/\bqc\.(?:barrier|measure_all)\s*\(/.test(line)){if(/measure_all/.test(line))for(let q=0;q<qubits;q++)add('M',q);continue;}
-  if(/^\s*qc\.[A-Za-z_]\w*\s*\(/.test(line))warnings.push('Unsupported operation: '+line.trim().slice(0,100));
+  const unknown=line.match(/^\s*qc\.([A-Za-z_]\w*)\s*\((.*)\)\s*(?:#.*)?$/);
+  if(unknown&&!/^(?:h|x|y|z|s|t|sx|rx|ry|rz|cx|cz|swap|ccx|cswap|measure|barrier|measure_all)$/i.test(unknown[1])){
+   const qs=[...unknown[2].matchAll(/[A-Za-z_]\w*\s*\[\s*(\d+)\s*\]/g)].map(x=>Number(x[1])).filter(Number.isInteger);
+   if(qs.length){
+    const sorted=[...new Set(qs)].sort((x,y)=>x-y),q=sorted[0],q2=sorted[sorted.length-1];
+    gates.push({id:'BLK',q,q2,qs:sorted,uid:gates.length+1,def:{bg:'#6a1b9a',sym:unknown[1]},block:{label:unknown[1],sub:'imported operation',tip:line.trim(),w:1}});
+    qubits=Math.max(qubits,q2+1);
+    warnings.push('Preserved as an opaque imported gate block: '+unknown[1]);
+   }else warnings.push('Operation retained in source; visual qubit operands could not be inferred: '+line.trim().slice(0,100));
+  }
  }
  return {circuitData:{qubits:Math.max(1,Math.min(20,qubits)),gates},warnings};
 }
