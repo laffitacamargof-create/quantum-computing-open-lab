@@ -45,7 +45,8 @@ const vm = require('node:vm');
     render: () => {},
     loading: true,
     items: [],
-    loadError: null
+    loadError: null,
+    loadWatchdog: null
   });
   vm.runInContext(projects.slice(applyStart, applyEnd) + '\napplyRows(null, new Error("network down"));', stateContext);
   assert.equal(stateContext.loading, false, 'Failed cloud response must clear the loading state');
