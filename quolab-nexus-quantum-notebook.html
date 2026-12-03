@@ -2096,8 +2096,8 @@ function persistNotebookCloud(entry,id){
   const next=_cloudSaveQueue.then(run,run);_cloudSaveQueue=next.catch(()=>{});return next;
 }
 function saveCurrentNb(showNotify=true){
-  if(_expositionMode)return;
-  if(!curUser)return;
+  if(_expositionMode)return Promise.resolve({local:false,cloud:false,disabled:true});
+  if(!curUser)return Promise.resolve({local:false,cloud:false,unauthenticated:true});
   cells.forEach(c=>{
     const ta=document.getElementById('ta-'+c.id);
     const mta=document.getElementById('mta-'+c.id);
