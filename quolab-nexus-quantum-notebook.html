@@ -630,7 +630,7 @@ function parseResearchAngle(value,env={}){
  try{const v=sum();return i===tokens.length&&Number.isFinite(v)?v:null;}catch(_){return null;}
 }
 function parseQiskitCircuitCode(source){
- const code=String(source||''),decl=code.match(/QuantumCircuit\s*\(\s*(\d+)/),circuitVar=(code.match(/^\s*([A-Za-z_]\w*)\s*=\s*QuantumCircuit\s*\(/m)||[])[1]||'qc'),normalizedCode=code.replace(new RegExp('\\b'+circuitVar+'\\.','g'),'qc.'),gates=[],warnings=[];
+ const code=String(source||''),decl=code.match(/QuantumCircuit\s*\(\s*(\d+)/),circuitVar=(code.match(/^\s*([A-Za-z_]\w*)\s*=\s*QuantumCircuit\s*\(/m)||[])[1]||'qc',normalizedCode=code.replace(new RegExp('\\b'+circuitVar+'\\.','g'),'qc.'),gates=[],warnings=[];
  let qubits=decl?Math.max(1,Math.min(20,Number(decl[1]))):1;
  const add=(id,q,q2,q3,params)=>{const def=NB_GATE_DEFS[id];if(!def)return;gates.push({id,q,q2,q3,params,uid:gates.length+1,def:{bg:def.bg,sym:def.sym,code:def.code}});qubits=Math.max(qubits,q+1,(q2??-1)+1,(q3??-1)+1);};
  const angleEnv={PI:Math.PI,pi:Math.PI};
