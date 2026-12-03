@@ -227,7 +227,8 @@ function normalizeGate(raw, n, warnings) {
   const all = c.concat(t);
   if (!all.every(q => Number.isInteger(q) && q >= 0 && q < n)) throw new Error(nameRaw + ': qubit index out of range 0..' + (n - 1));
   if (new Set(all).size !== all.length) throw new Error(nameRaw + ': a qubit is used twice');
-  let params = toArr(raw.p ?? raw.params ?? raw.theta ?? raw.angle ?? raw.phi).map(Number);
+  const parameterValue = [raw.p, raw.params, raw.theta, raw.angle, raw.phi, raw.parameter, raw.rotation, raw.lambda].find(v => v !== undefined && v !== null && (!Array.isArray(v) || v.length > 0));
+  let params = toArr(parameterValue).map(Number);
   const np = NPARAM[def.b] || 0;
   if (params.length < np || params.slice(0, np).some(x => !Number.isFinite(x))) throw new Error(nameRaw + ' needs ' + np + ' numeric parameter(s)');
   return { name: nameRaw, base: def.b, c, t, params: params.slice(0, np), layer: raw.layer };
