@@ -78,8 +78,8 @@ assert.match(ui, /Assign it to a tool later using the selector on its connector 
 assert.match(core, /mistral: \{ label: 'Mistral', url: 'https:\/\/api\.mistral\.ai\/v1\/chat\/completions'/);
 assert.match(core, /openai: \{ label: 'OpenAI', url: 'https:\/\/api\.openai\.com\/v1\/chat\/completions'/);
 assert.match(core, /openrouter: \{ label: 'OpenRouter', url: 'https:\/\/openrouter\.ai\/api\/v1\/chat\/completions'/);
-assert.match(core, /huggingface: \{ label: 'Hugging Face', url: 'https:\/\/router\.huggingface\.co\/v1\/chat\/completions', model: 'Qwen\/Qwen2\.5-7B-Instruct' \}/);
-assert.match(ui, /option value="huggingface"/);
+assert.match(core, /huggingface: \{ label: 'Hugging Face', url: 'https:\/\/router\.huggingface\.co\/v1\/chat\/completions', model: 'meta-llama\/Llama-3\.1-8B-Instruct' \}/);
+assert.match(core, /whoami-v2/);\nassert.match(ui, /bHFPreset/);\nassert.match(ui, /https:\/\/huggingface\.co\/api/);\nassert.match(ui, /option value="huggingface"/);
 assert.match(ui, /Inference Providers/);
 assert.match(ui, /ChatGPT.*OAuth token is not shared with this browser app/);
 assert.match(ui, /option value="mistral"/);
