@@ -160,9 +160,9 @@ function fromRow(r){
 function getP(){return items;}
 function applyRows(rows,err){
   loading=false;
-  if(err){
-    loadError=err;
-    if(!items.length){const c=RepoSync.getCached();if(c&&c.length)items=c.map(fromRow);}
+  if(err || !Array.isArray(rows)){
+    loadError=err || new Error('Invalid project list response');
+    if(!items.length){const c=RepoSync.getCached();if(Array.isArray(c)&&c.length)items=c.map(fromRow);}
   }else{
     loadError=null;
     items=rows.map(fromRow);
