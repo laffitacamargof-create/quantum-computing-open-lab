@@ -50,7 +50,7 @@
     var requestBody = isRpc ? { action:path.slice(4), params:opts.body || {} } : opts.body;
     var method = opts.method || 'GET';
     // Read-only requests tolerate unstable mobile links; mutations are never replayed.
-    var attempts = method === 'GET' ? 5 : 1;
+    var attempts = method === 'GET' ? 2 : 1;
     var lastError = null;
     for (var attempt = 0; attempt < attempts; attempt++) {
       var ctrl = new AbortController();
@@ -159,7 +159,7 @@
       } catch (error) {
         if (error && (error.message === 'not_found' || (error.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429))) throw error;
         attempt++;
-        if (cached && Array.isArray(cached.content) && attempt >= 2) return cached;
+        if (cached && Array.isArray(cached.content) && attempt >= 1) return cached;
         if (typeof onRetry === 'function') { try { onRetry(error, attempt); } catch (e) {} }
         var wait = Math.min(1500 * Math.pow(2, Math.min(attempt - 1, 5)), 30000);
         await new Promise(function (resolve) {
