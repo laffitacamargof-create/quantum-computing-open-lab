@@ -50,6 +50,7 @@ const rotationAlias = normalize({g:'RY',targets:[0],rotation:Math.PI/4},1,[]);
 assert(Math.abs(rotationAlias.params[0] - Math.PI/4) < 1e-12, 'RY rotation aliases must be preserved');
 assert(researcher.includes("$('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none';"), 'Researcher must expose Return & Save when a caller context exists');
 assert(researcher.includes("returnTo:e.data.returnTo||null"), 'Researcher must preserve the caller return route');
-assert(idx.includes("type:'QUOLAB_RESEARCH_CIRCUIT'") && idx.includes("returnTo,cellId:d.cellId||null"), 'Shell must pass the return route into Researcher');
+const shell = fs.readFileSync('index.html', 'utf8');
+assert(shell.includes("type:'QUOLAB_RESEARCH_CIRCUIT'") && shell.includes('returnTo,cellId:d.cellId||null'), 'Shell must pass the return route into Researcher');
 
 console.log('PASS: RX/RY/RZ import, non-empty rotation parameter fallback, Researcher return-route visibility, CX register import, opaque custom gates, and unknown-gate identity');
