@@ -234,6 +234,13 @@ function normalizeGate(raw, n, warnings) {
   let params = toArr(parameterValue).map(Number);
   // U2/CU2 = U(π/2, φ, λ); normalized snapshots may already contain all three parameters.
   if ((nameRaw === 'U2' || nameRaw === 'CU2') && params.length === 2) params = [Math.PI / 2, ...params];
+  // Qiskit's controlled-U carries a fourth global-phase parameter. Once controlled,
+  // that phase is observable, so preserve it by folding it into the 2x2 target matrix.
+  if (nameRaw === 'CU' && params.length === 4 && params.every(Number.isFinite)) {
+    const baseMatrix=BASE.U(params.slice(0,3)), phase=cexp(params[3]);
+    const matrix=baseMatrix.map(row=>row.map(z=>[z[0]*phase[0]-z[1]*phase[1],z[0]*phase[1]+z[1]*phase[0]]));
+    return {name:nameRaw,base:'MATRIX',c,t,params:[],matrix,layer:raw.layer};
+  }
   const np = NPARAM[def.b] || 0;
   if (params.length < np || params.slice(0, np).some(x => !Number.isFinite(x))) throw new Error(nameRaw + ' needs ' + np + ' numeric parameter(s)');
   return { name: nameRaw, base: def.b, c, t, params: params.slice(0, np), layer: raw.layer };
@@ -562,8 +569,12 @@ function parseFrameworkCode(source) {
         else if(g==='U2'){const q=qid(args[2]);add('U2',[],[q],args.slice(0,2).map(evalAngle));}
         else if(g==='U3'){const q=qid(args[3]||args[0]);add('U3',[],[q],args.slice(0,3).map(evalAngle));}
         else if(g==='U'){const q=qid(args[3]||args[0]);add('U',[],[q],args.slice(0,3).map(evalAngle));}
-        else if(['CX','CY','CZ','CH','CP','CRX','CRY','CRZ','SWAP','CCX','CCZ','CSWAP'].includes(g)){
-          const qs=['CP','CRX','CRY','CRZ'].includes(g)?args.slice(1,3).map(qid):args.map(qid);const k=({CX:1,CY:1,CZ:1,CH:1,CP:1,CRX:1,CRY:1,CRZ:1,SWAP:0,CCX:2,CCZ:2,CSWAP:2})[g];const tar=g==='SWAP'?qs:qs.slice(k+0);if(['CP','CRX','CRY','CRZ'].includes(g)){add(g,[qs[0]],[qs[1]],[evalAngle(args[0])]);}else add(g,qs.slice(0,k),tar,g==='SWAP'?[]:[]);
+        else if(['CX','CY','CZ','CH','CP','CU1','CU2','CU3','CU','CRX','CRY','CRZ','SWAP','CCX','CCZ','CSWAP'].includes(g)){
+          const paramCount=({CP:1,CU1:1,CU2:2,CU3:3,CU:4,CRX:1,CRY:1,CRZ:1})[g]||0;
+          const qs=paramCount?args.slice(paramCount,paramCount+2).map(qid):args.map(qid);
+          const k=({CX:1,CY:1,CZ:1,CH:1,CP:1,CU1:1,CU2:1,CU3:1,CU:1,CRX:1,CRY:1,CRZ:1,SWAP:0,CCX:2,CCZ:2,CSWAP:2})[g];
+          const tar=g==='SWAP'?qs:qs.slice(k);
+          if(paramCount)add(g,[qs[0]],[qs[1]],args.slice(0,paramCount).map(evalAngle));else add(g,qs.slice(0,k),tar,g==='SWAP'?[]:[]);
         } else add(g,[],[qid(args[0])]);
         continue;
       }
