@@ -132,7 +132,7 @@ textarea.fi{resize:vertical;min-height:70px;line-height:1.6;}
 <script>
 let curUser=null,isAdmin=false,isFounder=false,cfg={},filt='all';
 let editingProjId=null;
-let items=[],loading=true,loadError=null,refreshFn=null;
+let items=[],loading=true,loadError=null,refreshFn=null,loadWatchdog=null;
 
 function postCore(t,d={}){const name=String(t||'').replace(/^(?:OPENQ|QCOL|NEXUS)_/,'');window.parent.postMessage({type:'NEXUS_'+name,protocol:'QUOLAB_NEXUS_V1',...d},location.origin);}
 function notify(msg){const n=document.getElementById('notif');n.textContent=msg;n.classList.add('show');clearTimeout(n._t);n._t=setTimeout(()=>n.classList.remove('show'),3000);postCore('OPENQ_NOTIFY',{msg});}
@@ -159,6 +159,7 @@ function fromRow(r){
 }
 function getP(){return items;}
 function applyRows(rows,err){
+  if(loadWatchdog){clearTimeout(loadWatchdog);loadWatchdog=null;}
   loading=false;
   if(err || !Array.isArray(rows)){
     loadError=err || new Error('Invalid project list response');
@@ -428,7 +429,18 @@ document.getElementById('edit-modal').addEventListener('click',e=>{if(e.target==
 window.render=render;
 render();
 if(window.RepoSync){
-  refreshFn=RepoSync.startPolling(applyRows,30000);
+  loadWatchdog=setTimeout(()=>{
+    if(loading){
+      loading=false;
+      loadError=new Error('Projects did not finish loading within 20 seconds');
+      render();
+    }
+  },20000);
+  try{
+    refreshFn=RepoSync.startPolling(applyRows,30000);
+  }catch(error){
+    applyRows(null,error);
+  }
 }else{
   loading=false;loadError=new Error('quolab-nexus-repo-sync.js not loaded');render();
 }
