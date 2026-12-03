@@ -31,6 +31,7 @@ jobs:
           for file in quolab-nexus-*.js; do node --check "$file"; done
           node tests/quantum-gate-import.test.js
           node tests/nexus-projects-loading.test.cjs
+          node tests/nexus-notebook-edit-routing.test.cjs
       - name: Assemble static site without backend or database files
         run: |
           rm -rf dist
