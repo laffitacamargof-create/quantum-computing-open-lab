@@ -2,7 +2,7 @@
 <html lang="en" id="root">
 <head>
 <script>
-const NEXUS_BUILD = '20261202-notebook-research-import-11';
+const NEXUS_BUILD = '20261203-gate-import-projects-cachefix-1';
 window.NEXUS_BUILD = NEXUS_BUILD;
 document.write('<script src="quolab-nexus-core.js?v=' + NEXUS_BUILD + '"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v=' + NEXUS_BUILD + '"><\/script>');
@@ -1477,10 +1477,29 @@ class QuOLabNexusConfigSyncReader {
       if (topLevelModule) { const frame = Object.values(iframes).find(item => item && item.contentWindow === e.source); if (frame) frame.dataset.nexusBuildSeen = '1'; }
       if (nestedStudio) studio.dataset.nexusBuildSeen = '1';
       if (relayedStudio && studio) studio.dataset.nexusBuildSeen = '1';
+      const sourceFrame = Object.values(iframes).find(frame => frame && frame.contentWindow === e.source);
       if (String(d.build || '') !== NEXUS_BUILD) {
-        notify('Nexus module build mismatch: ' + String(d.module || 'module') + '. Reloading the current version.');
-        try { e.source.postMessage({ type:'NEXUS_BUILD_MISMATCH', build:NEXUS_BUILD, module:d.module || '' }, location.origin); } catch (_) {}
+        if (sourceFrame && sourceFrame.dataset.nexusBuildRetry === '1') {
+          let shellReloaded = false;
+          try {
+            const retryKey = 'quolab_nexus_build_shell_reload';
+            if (!sessionStorage.getItem(retryKey)) {
+              sessionStorage.setItem(retryKey, '1');
+              const next = new URL(location.href);
+              next.searchParams.set('nexus_cb', String(Date.now()));
+              location.replace(next.href);
+              shellReloaded = true;
+            }
+          } catch (_) {}
+          if (!shellReloaded) notify('Version mismatch persists in ' + String(d.module || 'module') + '. Close and reopen QuOLab Nexus to refresh the complete application.');
+        } else {
+          if (sourceFrame) sourceFrame.dataset.nexusBuildRetry = '1';
+          notify('Nexus module build mismatch: ' + String(d.module || 'module') + '. Refreshing the module, then the shell if needed.');
+          try { e.source.postMessage({ type:'NEXUS_BUILD_MISMATCH', build:NEXUS_BUILD, module:d.module || '' }, location.origin); } catch (_) {}
+        }
       } else {
+        if (sourceFrame) delete sourceFrame.dataset.nexusBuildRetry;
+        try { sessionStorage.removeItem('quolab_nexus_build_shell_reload'); } catch (_) {}
         try { e.source.postMessage({ type:'NEXUS_BUILD_OK', build:NEXUS_BUILD }, location.origin); } catch (_) {}
       }
       return;
@@ -2117,7 +2136,7 @@ class QuOLabNexusConfigSyncReader {
     // broker identifies senders through this map, so waiting for onload drops
     // early connector registration messages on slower desktop connections.
     iframes[screen] = iframe;
-    iframe.src = file + '?v=' + NEXUS_BUILD;
+    iframe.src = file + '?v=' + encodeURIComponent(NEXUS_BUILD) + '&cb=' + Date.now();
     iframe.onload = () => {
       attachKeys(iframe);
       setTimeout(() => {

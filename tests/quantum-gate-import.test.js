@@ -1,0 +1,36 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const notebook = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
+const ns = notebook.indexOf('const NB_GATE_DEFS={');
+const ne = notebook.indexOf('function visualCircuitCode(data){', ns);
+assert(ns >= 0 && ne > ns, 'Notebook gate parser source is present');
+const parserSource = notebook.slice(ns, ne) + '\nglobalThis.parseQiskitCircuitCode = parseQiskitCircuitCode;';
+const parserContext = {};
+vm.runInNewContext('function tgNbGate(){return null;}\n' + parserSource, parserContext, { timeout: 1000 });
+const parse = parserContext.parseQiskitCircuitCode;
+function gate(src, id, q) {
+  const data = parse(src);
+  const found = data.circuitData.gates.find(g => g.id === id);
+  assert(found, 'Missing ' + id + ' for ' + src);
+  assert.equal(found.q, q);
+  return found;
+}
+gate('qc = QuantumCircuit(2,2)\nqc.ry(np.pi/2, q[0])', 'RY', 0);
+const ry = gate('circuit = QuantumCircuit(3,3)\ntheta = np.pi/2\ncircuit.ry(theta, qr[2])', 'RY', 2);
+assert(Math.abs(ry.params[0] - Math.PI/2) < 1e-12, 'RY parameter must survive import');
+gate('circuit = QuantumCircuit(3,3)\ncircuit.rx(theta, q[1])', 'RX', 1);
+gate('circuit = QuantumCircuit(3,3)\ncircuit.rz(theta, qreg[0])', 'RZ', 0);
+const cx = parse('circuit = QuantumCircuit(3,3)\ncircuit.cx(q[0], qr[2])').circuitData.gates[0];
+assert.equal(cx.id, 'CX'); assert.equal(cx.q, 0); assert.equal(cx.q2, 2);
+const custom = parse('qc = QuantumCircuit(3,3)\nqc.custom_gate(theta, q[0], q[2])').circuitData.gates[0];
+assert.equal(custom.id, 'BLK'); assert.equal(custom.q, 0); assert.equal(custom.q2, 2);
+assert.equal(custom.block.label, 'custom_gate');
+const architect = fs.readFileSync('quolab-nexus-architect.html', 'utf8');
+const mapperMatch = architect.match(/function mapOpNameToGateId\(opName\) \{[\s\S]*?\n\}/);
+assert(mapperMatch, 'Open Lab operation mapper is present');
+const mapper = new Function(mapperMatch[0] + '; return mapOpNameToGateId;')();
+assert.equal(mapper('ry'), 'RY');
+assert.equal(mapper('custom_gate'), null, 'Unknown gates must not be mislabeled as Hadamard');
+console.log('PASS: RX/RY/RZ across register aliases, parameter preservation, CX register import, opaque custom gates, and unknown-gate identity');

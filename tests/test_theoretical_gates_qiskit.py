@@ -1,13 +1,13 @@
 """Cross-check: theoretical-gate prelude and U-synthesis output against real Qiskit. Skipped if qiskit/node are missing.
 Run: python3 tests/test_theoretical_gates_qiskit.py"""
-import json, os, subprocess, sys
+import json, os, subprocess, sys, unittest
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here)
 try:
     import numpy as np
     from qiskit import QuantumCircuit
     from qiskit.quantum_info import Operator
 except Exception as e:
-    print('SKIP (qiskit not installed):', e); sys.exit(0)
+    raise unittest.SkipTest('Optional Qiskit integration dependency unavailable: ' + str(e)) from e
 js = r"""
 const T=require(process.argv[1]+'/quolab-nexus-theoretical-gates.js'), U=require(process.argv[1]+'/quolab-nexus-u-synthesis.js');
 const s={m:{},getItem(k){return this.m[k]||null},setItem(k,v){this.m[k]=v}}; const c=new T.Catalog(s);
