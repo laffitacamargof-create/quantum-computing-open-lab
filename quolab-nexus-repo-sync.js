@@ -53,7 +53,7 @@
     var lastError = null;
     for (var attempt = 0; attempt < attempts; attempt++) {
       var ctrl = new AbortController();
-      var timeout = opts.timeout || 8000;
+      var timeout = opts.timeout || 12000;
       var timer = setTimeout(function (controller) { return function () { controller.abort(); }; }(ctrl), timeout);
       try {
         var res = await fetch(url, {
