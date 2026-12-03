@@ -2078,7 +2078,7 @@ function setSbRun(r,msg='',st=''){const dot=document.getElementById('sb-dot');co
 function updateStatus(){const el=document.getElementById('sb-cells-info');if(el)el.textContent=cells.length+' cells';}
 
 // ── SAVE ──────────────────────────────────────────────────
-async let _cloudSaveQueue=Promise.resolve();
+let _cloudSaveQueue=Promise.resolve();
 function persistNotebookCloud(entry,id){
   const run=async()=>{
     if(!window.RepoSync||!RepoSync.hasOwnKey(id))throw new Error('No edit permission for the linked cloud notebook.');
