@@ -50,5 +50,24 @@ const vm = require('node:vm');
   vm.runInContext(projects.slice(applyStart, applyEnd) + '\napplyRows(null, new Error("network down"));', stateContext);
   assert.equal(stateContext.loading, false, 'Failed cloud response must clear the loading state');
   assert(stateContext.loadError, 'Failed cloud response must expose an error state');
-  console.log('PASS: project retry, per-attempt timeout, and loading-state recovery simulations');
+
+  const watchdogStart = projects.indexOf('function armLoadWatchdog()');
+  const watchdogEnd = projects.indexOf('function reload()', watchdogStart);
+  assert(watchdogStart >= 0 && watchdogEnd > watchdogStart, 'Projects loading watchdog must exist');
+  let watchdogCallback = null, watchdogDelay = 0, rendered = 0;
+  const watchdogContext = vm.createContext({
+    loading: true, loadError: null, loadWatchdog: null,
+    setTimeout: (fn, ms) => { watchdogCallback = fn; watchdogDelay = ms; return 7; },
+    clearTimeout: () => {},
+    render: () => { rendered++; }
+  });
+  vm.runInContext(projects.slice(watchdogStart, watchdogEnd) + '\\narmLoadWatchdog();', watchdogContext);
+  assert.equal(watchdogDelay, 20000, 'Watchdog should allow the bounded network retries to finish');
+  assert.equal(typeof watchdogCallback, 'function');
+  watchdogCallback();
+  assert.equal(watchdogContext.loading, false, 'Watchdog must clear the loading state even if callback never arrives');
+  assert(watchdogContext.loadError, 'Watchdog must expose a timeout error');
+  assert.equal(rendered, 1, 'Watchdog must render the recovery state');
+
+  console.log('PASS: project retry, per-attempt timeout, callback failure, and watchdog recovery simulations');
 })().catch(error => { console.error(error); process.exitCode = 1; });
