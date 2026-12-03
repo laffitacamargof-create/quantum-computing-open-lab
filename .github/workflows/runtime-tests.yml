@@ -31,3 +31,15 @@ jobs:
         run: python -m py_compile app.py quolab_execution_sandbox.py scripts/smoke_test_runtime.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate browser-side interoperability
+        run: |
+          for file in quolab-nexus-*.js; do node --check "$file"; done
+          node tests/quantum-gate-import.test.js
+          node tests/nexus-projects-loading.test.cjs
+          node tests/nexus-notebook-edit-routing.test.cjs
+          node tests/nexus-researcher-handoff.test.cjs
+          node tests/nexus-researcher-gate-interop.test.cjs
+          node tests/quolab-nexus-connectors.test.cjs
