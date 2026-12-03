@@ -295,7 +295,7 @@ async function execProj(id) {
   if (p.type === 'nb') {
     notify('⏳ Loading notebook...');
     try{
-      const row = await RepoSync.getContent(id);
+      const row = await RepoSync.getContent(id,(err,n)=>notify('⚠️ Connection unstable — recovering notebook ('+n+')…',5000));
       const cells = Array.isArray(row.content) ? row.content : [];
       const nb = {
         id: id,
@@ -361,7 +361,7 @@ async function editProj(id){
   if(proj.type === 'nb'){
     notify('⏳ Opening notebook editor...');
     try{
-      const row = await RepoSync.getContent(id);
+      const row = await RepoSync.getContent(id,(err,n)=>notify('⚠️ Connection unstable — recovering notebook ('+n+')…',5000));
       const cells = Array.isArray(row.content) ? row.content : [];
       const nb = {
         title: row.title || 'Untitled',
