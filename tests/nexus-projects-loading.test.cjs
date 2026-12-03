@@ -1,0 +1,54 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+(async () => {
+  const sync = fs.readFileSync('quolab-nexus-repo-sync.js', 'utf8');
+  const start = sync.indexOf('async function request(path, opts)');
+  const end = sync.indexOf('function checkSize', start);
+  assert(start >= 0 && end > start, 'RepoSync request function must exist');
+  const requestSource = sync.slice(start, end) + '\nglobalThis.testRequest = request;';
+  let calls = 0;
+  const context = vm.createContext({
+    CFG: { url: 'https://example.invalid', key: 'test-key' },
+    AbortController, setTimeout, clearTimeout,
+    fetch: async () => {
+      calls++;
+      return calls === 1
+        ? { status: 503, ok: false, text: async () => '{}' }
+        : { status: 200, ok: true, text: async () => '[{"id":"project-1"}]' };
+    }
+  });
+  vm.runInContext(requestSource, context, { timeout: 1000 });
+  const rows = await context.testRequest('repo_items', { timeout: 1000 });
+  assert.equal(calls, 2, 'GET should retry a transient 503 exactly once');
+  assert.equal(rows[0].id, 'project-1');
+
+  let timeoutCalls = 0;
+  context.fetch = (_url, options) => new Promise((_resolve, reject) => {
+    timeoutCalls++;
+    options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  });
+  let timeoutError;
+  try { await context.testRequest('repo_items', { timeout: 10 }); } catch (error) { timeoutError = error; }
+  assert.match(timeoutError && timeoutError.message, /timed out/i);
+  assert.equal(timeoutCalls, 2, 'Each retry must use a fresh AbortController and bounded timeout');
+
+  const projects = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
+  const applyStart = projects.indexOf('function applyRows(rows,err)');
+  const applyEnd = projects.indexOf('function reload()', applyStart);
+  assert(applyStart >= 0 && applyEnd > applyStart, 'Projects applyRows handler must exist');
+  const stateContext = vm.createContext({
+    RepoSync: { getCached: () => [] },
+    fromRow: row => row,
+    render: () => {},
+    loading: true,
+    items: [],
+    loadError: null
+  });
+  vm.runInContext(projects.slice(applyStart, applyEnd) + '\napplyRows(null, new Error("network down"));', stateContext);
+  assert.equal(stateContext.loading, false, 'Failed cloud response must clear the loading state');
+  assert(stateContext.loadError, 'Failed cloud response must expose an error state');
+  console.log('PASS: project retry, per-attempt timeout, and loading-state recovery simulations');
+})().catch(error => { console.error(error); process.exitCode = 1; });
