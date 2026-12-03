@@ -49,37 +49,39 @@
     var url = isRpc ? CFG.url + '/functions/v1/quolab-nexus-admin' : CFG.url + '/rest/v1/' + path;
     var requestBody = isRpc ? { action:path.slice(4), params:opts.body || {} } : opts.body;
     var method = opts.method || 'GET';
-    var attempts = method === 'GET' ? 2 : 1;
+    // Read-only requests tolerate unstable mobile links; mutations are never replayed.
+    var attempts = method === 'GET' ? 5 : 1;
     var lastError = null;
     for (var attempt = 0; attempt < attempts; attempt++) {
       var ctrl = new AbortController();
-      var timeout = opts.timeout || 12000;
+      var timeout = opts.timeout || 20000;
       var timer = setTimeout(function (controller) { return function () { controller.abort(); }; }(ctrl), timeout);
       try {
         var res = await fetch(url, {
           method:method, cache:'no-store',
-          headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key, 'Content-Type':'application/json' },
+          // A publishable key is an API key, not a user session JWT. Send it as apikey only.
+          headers:{ apikey:CFG.key, 'Content-Type':'application/json' },
           body:requestBody ? JSON.stringify(requestBody) : undefined,
           signal:ctrl.signal
         });
-        if ((res.status >= 500 || res.status === 408 || res.status === 429) && attempt < attempts - 1) {
-          lastError = new Error('HTTP ' + res.status);
-          await new Promise(function (resolve) { setTimeout(resolve, 400); });
-          continue;
-        }
         var text = await res.text(), data = null;
         try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
         if (!res.ok) {
           var err = new Error(data && (data.error || data.message) || ('HTTP ' + res.status));
           err.status = res.status;
-          throw err;
+          if (method !== 'GET' || (res.status < 500 && res.status !== 408 && res.status !== 429)) throw err;
+          lastError = err;
+        } else {
+          return isRpc ? data.data : data;
         }
-        return isRpc ? data.data : data;
       } catch (e) {
         lastError = e && e.name === 'AbortError' ? new Error('Supabase request timed out after ' + timeout + ' ms') : e;
+        if (e && e.status && e.status < 500 && e.status !== 408 && e.status !== 429) throw e;
         if (attempt >= attempts - 1) throw lastError;
-        await new Promise(function (resolve) { setTimeout(resolve, 400); });
       } finally { clearTimeout(timer); }
+      if (attempt < attempts - 1) {
+        await new Promise(function (resolve) { setTimeout(resolve, Math.min(1000 * Math.pow(2, attempt), 12000)); });
+      }
     }
     throw lastError || new Error('Supabase request failed');
   }
@@ -136,10 +138,38 @@
                              '&select=' + (cols || LIST_COLS) + '&limit=1');
     return rows && rows[0] ? rows[0] : null;
   }
-  async function getContent(id) {
-    var row = await getOne(id, 'id,title,description,content');
-    if (!row) throw new Error('not_found');
-    return row;
+  async function getContent(id, onRetry) {
+    var cacheKey = 'qcol_repo_content_' + String(id);
+    var cached = lsGet(cacheKey, null);
+    var attempt = 0;
+    // If the browser knows it is offline, open the last complete snapshot immediately.
+    if (!navigator.onLine && cached && Array.isArray(cached.content)) return cached;
+    // Keep trying transient failures until the cloud notebook arrives. If a prior
+    // complete snapshot exists, use it after two failed rounds rather than showing an empty notebook.
+    while (true) {
+      try {
+        var row = await getOne(id, 'id,title,description,content');
+        if (!row) throw new Error('not_found');
+        var content = row.content;
+        if (typeof content === 'string') { try { content = JSON.parse(content); } catch (e) { content = null; } }
+        if (!Array.isArray(content)) throw new Error('Notebook content is not a valid cell array');
+        row.content = content;
+        lsSet(cacheKey, row);
+        return row;
+      } catch (error) {
+        if (error && (error.message === 'not_found' || (error.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429))) throw error;
+        attempt++;
+        if (cached && Array.isArray(cached.content) && attempt >= 2) return cached;
+        if (typeof onRetry === 'function') { try { onRetry(error, attempt); } catch (e) {} }
+        var wait = Math.min(1500 * Math.pow(2, Math.min(attempt - 1, 5)), 30000);
+        await new Promise(function (resolve) {
+          var done = false;
+          var timer = setTimeout(function () { if (!done) { done = true; window.removeEventListener('online', online); resolve(); } }, wait);
+          function online() { if (!done) { done = true; clearTimeout(timer); window.removeEventListener('online', online); resolve(); } }
+          window.addEventListener('online', online, { once:true });
+        });
+      }
+    }
   }
 
   /* ---------- escritura (siempre vía funciones SQL) ---------- */
