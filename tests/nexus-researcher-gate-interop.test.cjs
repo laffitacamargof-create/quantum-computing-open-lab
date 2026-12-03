@@ -34,6 +34,8 @@ assert(Math.abs(u2.params[0] - Math.PI / 2) < 1e-12);
 assert.equal(u2.params.length, 3);
 const u2Snapshot = normalizeGate({ g: 'U2', t: [0], p: [Math.PI / 2, 0, 0] }, 1, []);
 assert(Math.abs(u2Snapshot.params[0] - Math.PI / 2) < 1e-12, 'A normalized U2 snapshot must not receive a second default angle');
+const u3Run = buildSim({ n: 1, gates: [{ g: 'U3', t: [0], p: [Math.PI, 0, Math.PI] }] });
+assert(Math.abs(u3Run.states.at(-1).re[1] - 1) < 1e-12, 'U3 must execute the general three-parameter unitary');
 
 const cu2 = normalizeGate({ g: 'CU2', c: [0], t: [1], p: [0, 0] }, 2, []);
 assert.equal(cu2.base, 'U');
@@ -42,6 +44,8 @@ assert(Math.abs(cu2.params[0] - Math.PI / 2) < 1e-12);
 const cu3 = normalizeGate({ g: 'CU3', c: [0], t: [1], p: [Math.PI / 3, 0, 0] }, 2, []);
 assert.equal(cu3.base, 'U');
 assert.equal(cu3.c.length, 1);
+const cu3Run = buildSim({ n: 2, init: ['1', '0'], gates: [{ g: 'CU3', c: [0], t: [1], p: [Math.PI, 0, Math.PI] }] });
+assert(Math.abs(cu3Run.states.at(-1).re[3] - 1) < 1e-12, 'Controlled U3 must act only when the control is one');
 const cu = normalizeGate({ g: 'CU', c: [0], t: [1], p: [0, 0, 0, Math.PI / 2] }, 2, []);
 assert.equal(cu.base, 'MATRIX', 'Controlled-U must preserve Qiskit global phase as a controlled 2x2 matrix');
 
