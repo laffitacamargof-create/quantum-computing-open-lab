@@ -77,7 +77,7 @@ check('Notebook receives Researcher snapshots and saves them on the originating 
 });
 check('Notebook sends both original source and structured circuit fallback to Researcher', () => {
   has(files.notebook, /const gates=data\.gates\.flatMap\(g=>/, 'Structured gates are discarded when source code is present');
-  has(files.notebook, /sourceCode:sourceCode\|\|null,circuit:\{n,init:Array\(n\)\.fill\('0'\),gates\}/, 'Research handoff lacks source and structured circuit');
+  has(files.notebook, /sourceCode:sourceCode\|\|null,importWarnings:warnings\.slice\(\),circuit:\{n,init:Array\(n\)\.fill\('0'\),gates\}/, 'Research handoff lacks source and structured circuit');
 });
 check('Notebook forwards unresolved parameter diagnostics to Researcher',()=>{
  if(!/importWarnings:warnings\.slice\(\)/.test(files.notebook))throw new Error('Notebook does not send import warnings');
@@ -212,8 +212,8 @@ check('Notebook structured Qiskit import retains RX/RY/RZ parameters',()=>{
  if(!nb.includes("Array.isArray(d._struct.ops) && d._struct.ops.length"))throw new Error('Notebook ignores structured output unless composite gates exist');
  const start=nb.indexOf('function nexusStructToData('),end=nb.indexOf('async function runCell(',start);
  if(start<0||end<0)throw new Error('Structured conversion function missing');
- const map={rx:'RX',ry:'RY',rz:'RZ'},colors={RX:'#0077c2',RY:'#005f6a',RZ:'#5e35b1'};
- const convert=new Function('_QOP_MAP','_QOP_CLR','tgNbFromOp',nb.slice(start,end)+';return nexusStructToData;')(map,colors,()=>null);
+ const map={rx:'RX',ry:'RY',rz:'RZ',cry:'CRY'},colors={RX:'#0077c2',RY:'#005f6a',RZ:'#5e35b1'};
+ const convert=new Function('_QOP_MAP','_QOP_CLR','tgNbFromOp','nexusBlockLabel',nb.slice(start,end)+';return nexusStructToData;')(map,colors,()=>null,o=>({label:String(o.n),sub:'',tip:''}));
  const data=convert({nq:1,ops:[
   {n:'rx',q:[0],p:[Math.PI/4]},
   {n:'ry',q:[0],p:[-Math.PI/3]},
@@ -232,7 +232,7 @@ check('Notebook requests safe decomposition of custom Qiskit gates',()=>{
 });
 
 check('Quantum Open Lab preserves rotation parameters when converting Qiskit operations',()=>{
- const arch=files.architect;
+ const arch=files.openLab;
  if(!arch.includes("__d['p'] = [float(__x) for __x in __op.params]"))throw new Error('Server probe does not export gate parameters');
  if(!arch.includes("p: g[2] || []"))throw new Error('Pyodide conversion drops operation parameters');
  const start=arch.indexOf('function nexusOpsToGates('),end=arch.indexOf('function nexusApplyStruct(',start);
