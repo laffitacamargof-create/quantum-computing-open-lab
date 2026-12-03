@@ -170,6 +170,16 @@ function applyRows(rows,err){
   }
   render();
 }
+function armLoadWatchdog(){
+  if(loadWatchdog)clearTimeout(loadWatchdog);
+  loadWatchdog=setTimeout(()=>{
+    if(loading){
+      loading=false;
+      loadError=new Error('Projects did not finish loading within 20 seconds');
+      render();
+    }
+  },20000);
+}
 function reload(){ if(refreshFn) return refreshFn(); }
 
 // ==================== FILTERS ====================
@@ -429,13 +439,7 @@ document.getElementById('edit-modal').addEventListener('click',e=>{if(e.target==
 window.render=render;
 render();
 if(window.RepoSync){
-  loadWatchdog=setTimeout(()=>{
-    if(loading){
-      loading=false;
-      loadError=new Error('Projects did not finish loading within 20 seconds');
-      render();
-    }
-  },20000);
+  armLoadWatchdog();
   try{
     refreshFn=RepoSync.startPolling(applyRows,30000);
   }catch(error){
