@@ -704,7 +704,12 @@ function expandResearchTheoretical(g){
   else if(id==='CCX'||id==='CCZ'){out.c=qs.slice(0,-1);out.t=[qs[qs.length-1]];}
   else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ','CU1'].includes(id)){out.c=[qs[0]];out.t=[qs[1]];}
   else if(qs.length===1)out.t=qs;
-  else throw new Error('Unsupported theoretical primitive '+id+' ('+qs.length+' qubits).');
+  else {out.g='OPAQUE';out.t=qs;out.label=id;out.reason='The theoretical-gate decomposition contains a multi-qubit primitive without a supported matrix or decomposition.';}
+  if(op.matrix||op.unitary||op.operator){out.g='UNITARY';out.t=qs;out.matrix=JSON.parse(JSON.stringify(op.matrix||op.unitary||op.operator));}
+  else if(!['I','X','Y','Z','H','S','SDG','T','TDG','SX','RX','RY','RZ','P','U','U1','U2','U3','CX','CNOT','CY','CZ','CH','CP','CU1','CRX','CRY','CRZ','SWAP','CCX','TOFFOLI','CCZ','CSWAP','BARRIER','MEASURE','M'].includes(id)){
+   if(!qs.length)throw new Error('Theoretical primitive '+id+' has no qubit operands.');
+   out.g='OPAQUE';out.t=qs;out.label=id;out.reason='The theoretical-gate decomposition contains a primitive without a supported matrix or decomposition.';
+  }
   const p=(op.p||[]).map(ast=>TGN.evalAst(ast,{}));if(p.length)out.p=p;
   return out;
  });
@@ -731,11 +736,16 @@ function openCircuitResearch(cellId){
   // statement is outside its safe parser's supported syntax.
   const gates=data.gates.flatMap(g=>{
    if(g.tg)return expandResearchTheoretical(g);
-   if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
    const out={g:id==='CSW'?'CSWAP':id,t:[],c:[]};
    const controls=g.controls||g.c,targets=g.targets||g.t;
-   if(g.matrix){out.g='UNITARY';out.t=Array.isArray(targets)?targets.map(Number):(Number.isInteger(q)?[q]:[]);if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);out.matrix=JSON.parse(JSON.stringify(g.matrix));}
+   const suppliedMatrix=g.matrix||g.unitary||g.operator||g.block?.matrix||g.block?.unitary||null;
+   if(g.block&&!suppliedMatrix){
+    const qs=Array.isArray(g.qs)?g.qs.map(Number):[q,q2,q3].filter(Number.isInteger);
+    if(!qs.length)throw new Error('Composite gate '+String(g.block.label||id||'unknown')+' has no recoverable qubit operands.');
+    return [{g:'OPAQUE',t:qs,label:String(g.block.label||id||'composite gate'),reason:'The visual block contains metadata only; provide its gate definition or unitary matrix to simulate it.'}];
+   }
+   if(suppliedMatrix){out.g='UNITARY';out.t=Array.isArray(targets)?targets.map(Number):(Array.isArray(g.qs)?g.qs.map(Number):(Number.isInteger(q)?[q]:[]));if(!out.t.length&&Number.isInteger(q2))out.t.push(q2);out.matrix=JSON.parse(JSON.stringify(suppliedMatrix));}
    else if(Array.isArray(controls)&&Array.isArray(targets)){out.c=controls.map(Number);out.t=targets.map(Number);}
    else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ'].includes(id)){out.c=[q];out.t=[q2];}
    else if(['CCX','TOFFOLI','CCZ'].includes(id)){out.c=[q,q2];out.t=[q3];}
@@ -753,7 +763,8 @@ function openCircuitResearch(cellId){
     if(p===undefined){const defCode=String(g.def?.code||NB_GATE_DEFS[id]?.code||'');const dm=defCode.match(/\.(?:rx|ry|rz)\s*\(\s*([^,]+),/i);if(dm){const angle=parseResearchAngle(dm[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}}
    }
    if(p!==undefined)out.p=Array.isArray(p)?p:[p];
-   if(!g.matrix&&['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
+   if(g.parameterResolved===false||g.resolved===false){out.g='OPAQUE';out.label=id;out.reason='Unresolved symbolic parameter: '+String(g.parameterExpression||'parameter');return [out];}
+   if(!suppliedMatrix&&['RX','RY','RZ','P','U','U2','U3','CU','CU2','CU3'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
    if(!g.matrix&&Array.isArray(g.t)&&g.t.length>1&&!out.c.length)out.t=g.t.map(Number);
    return [out];
   });
@@ -2067,18 +2078,22 @@ function setSbRun(r,msg='',st=''){const dot=document.getElementById('sb-dot');co
 function updateStatus(){const el=document.getElementById('sb-cells-info');if(el)el.textContent=cells.length+' cells';}
 
 // ── SAVE ──────────────────────────────────────────────────
-async function persistNotebookCloud(entry,id){
-  if(!window.RepoSync||!RepoSync.hasOwnKey(id))throw new Error('No edit permission for the linked cloud notebook.');
-  const fields={title:entry.name,cell_count:entry.cells.length,content:entry.cells.map(c=>({
-    type:c.type,code:c.code||'',hiddenCode:c.hiddenCode||'',circuitData:c.circuitData||null,
-    noiseCfg:c.noiseCfg||null,researchSnapshot:c.researchSnapshot||null
-  }))};
-  let lastError;
-  for(let attempt=0;attempt<3;attempt++){
-    try{return await RepoSync.update(id,RepoSync.ownKey(id),fields);}
-    catch(err){lastError=err;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*Math.pow(2,attempt)));}
-  }
-  throw lastError||new Error('Cloud notebook save failed.');
+let _cloudSaveQueue=Promise.resolve();
+function persistNotebookCloud(entry,id){
+  const run=async()=>{
+    if(!window.RepoSync||!RepoSync.hasOwnKey(id))throw new Error('No edit permission for the linked cloud notebook.');
+    const fields={title:entry.name,cell_count:entry.cells.length,content:entry.cells.map(c=>({
+      type:c.type,code:c.code||'',hiddenCode:c.hiddenCode||'',circuitData:c.circuitData||null,
+      noiseCfg:c.noiseCfg||null,researchSnapshot:c.researchSnapshot||null
+    }))};
+    let lastError;
+    for(let attempt=0;attempt<3;attempt++){
+      try{return await RepoSync.update(id,RepoSync.ownKey(id),fields);}
+      catch(err){lastError=err;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*Math.pow(2,attempt)));}
+    }
+    throw lastError||new Error('Cloud notebook save failed.');
+  };
+  const next=_cloudSaveQueue.then(run,run);_cloudSaveQueue=next.catch(()=>{});return next;
 }
 function saveCurrentNb(showNotify=true){
   if(_expositionMode)return;
@@ -2096,23 +2111,28 @@ function saveCurrentNb(showNotify=true){
   const entry={name,cells:JSON.parse(JSON.stringify(cells)),saved:new Date().toISOString()};
   if(existing>=0)nbs[existing]=entry;else nbs.unshift(entry);
   localStorage.setItem(key,JSON.stringify(nbs.slice(0,50)));
-  // Cloud persistence: update an already-owned database notebook without silently publishing private drafts.
+  // Local persistence is immediate; cloud status is only reported after the server confirms the update.
   const cloudId=window.__QNEXUS_CLOUD_NOTEBOOK_ID||(window.RepoSync&&RepoSync.getLinked(name));
-  if(cloudId&&window.RepoSync&&RepoSync.hasOwnKey(cloudId)){
-    const status=document.getElementById('sb-save-status');if(status)status.textContent='☁ Saving…';
-    persistNotebookCloud(entry,cloudId).then(()=>{
-      const s=document.getElementById('sb-save-status');if(s)s.textContent='☁ Saved';
-    }).catch(err=>{
-      const s=document.getElementById('sb-save-status');if(s)s.textContent='⚠ Cloud retry needed';
-      console.warn('Notebook cloud save failed; local copy remains safe:',err);
-      if(showNotify)notify('Local copy saved; cloud save failed: '+(RepoSync.friendlyError?RepoSync.friendlyError(err):err.message),5000);
-    });
-  }
   lastSaveTime=Date.now();
   const ss=document.getElementById('sb-save-status');
-  if(ss)ss.textContent='💾 Saved';
-  setTimeout(()=>{const s=document.getElementById('sb-save-status');if(s)s.textContent='✓';},2500);
-  if(showNotify)notify('💾 Saved: '+name);
+  if(cloudId&&window.RepoSync&&RepoSync.hasOwnKey(cloudId)){
+    if(ss)ss.textContent='☁ Saving…';
+    if(showNotify)notify('💾 Local copy saved; synchronizing with cloud…');
+    return persistNotebookCloud(entry,cloudId).then(()=>{
+      const status=document.getElementById('sb-save-status');if(status)status.textContent='☁ Saved';
+      if(showNotify)notify('☁ Notebook saved to cloud: '+name);
+      return {local:true,cloud:true};
+    }).catch(err=>{
+      const status=document.getElementById('sb-save-status');if(status)status.textContent='⚠ Cloud retry needed';
+      console.warn('Notebook cloud save failed; local copy remains safe:',err);
+      if(showNotify)notify('Local copy saved; cloud save failed: '+(RepoSync.friendlyError?RepoSync.friendlyError(err):err.message),5000);
+      return {local:true,cloud:false,error:String(err&&err.message||err)};
+    });
+  }
+  if(ss)ss.textContent='💾 Local saved';
+  setTimeout(()=>{const status=document.getElementById('sb-save-status');if(status&&status.textContent==='💾 Local saved')status.textContent='✓';},2500);
+  if(showNotify)notify('💾 Saved locally: '+name);
+  return Promise.resolve({local:true,cloud:false,unlinked:true});
 }
 function downloadNb(){
   if(_expositionMode){notify('👁 Exposition mode — download disabled');return;}
@@ -2730,8 +2750,10 @@ window.addEventListener('message',e=>{
     cell.errorLine = null;
     renderCells();
     focusCell(cellId);
-    saveCurrentNb(false);
-    notify('Research result saved to the original Quantum Notebook cell.');
+    saveCurrentNb(false).then(result=>{
+      if(result&&result.cloud)notify('Research result saved to the original cell and confirmed in cloud.');
+      else notify('Research result saved locally; cloud synchronization is not confirmed.',5000);
+    });
     return;
   }
 
