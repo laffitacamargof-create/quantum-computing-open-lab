@@ -750,7 +750,7 @@ function openCircuitResearch(cellId){
     const codeLine=sourceCode.split(/\r?\n/).find(line=>new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(').test(line))||'';
     const match=codeLine.match(new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(\\s*([^,]+),\\s*(?:[A-Za-z_]\\w*\\s*\\[\\s*'+q+'\\s*\\]|'+q+')\\s*\\)','i'));
     if(match){const angle=parseResearchAngle(match[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}
-    if(p===undefined){const defCode=String(g.def?.code||NB_GATE_DEFS[id]?.code||'');const dm=defCode.match(/\\.(?:rx|ry|rz)\\s*\\(\\s*([^,]+),/i);if(dm){const angle=parseResearchAngle(dm[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}}
+    if(p===undefined){const defCode=String(g.def?.code||NB_GATE_DEFS[id]?.code||'');const dm=defCode.match(/\.(?:rx|ry|rz)\s*\(\s*([^,]+),/i);if(dm){const angle=parseResearchAngle(dm[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}}
    }
    if(p!==undefined)out.p=Array.isArray(p)?p:[p];
    if(!g.matrix&&['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
