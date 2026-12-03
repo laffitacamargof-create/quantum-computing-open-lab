@@ -124,7 +124,9 @@ assert.match(sql, /set search_path = ''/);
 assert.match(sql, /enable row level security/i);
 assert.doesNotMatch(workflow, /quolab-nexus-library\.html/);
 
-const shellBuild = read('index.html').match(/const NEXUS_BUILD = '([^']+)'/);\nassert.ok(shellBuild, 'index.html must declare the active shell build');\nconst sharedBuild = shellBuild[1];
+const shellBuild = read('index.html').match(/const NEXUS_BUILD = '([^']+)'/);
+assert.ok(shellBuild, 'index.html must declare the active shell build');
+const sharedBuild = shellBuild[1];
 for (const page of [
   'index.html',
   'quolab-nexus-projects.html',
