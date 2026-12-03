@@ -45,6 +45,7 @@
     mistral: { label: 'Mistral', url: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-large-latest' },
     openai: { label: 'OpenAI', url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openai/gpt-4o-mini' },
+    huggingface: { label: 'Hugging Face', url: 'https://router.huggingface.co/v1/chat/completions', model: 'Qwen/Qwen2.5-7B-Instruct' },
     other: { label: 'Other (compatible URL)', url: '', model: '' },
   };
   // third-party packages a COMMUNITY connector may ask for (everything else needs an official connector)
