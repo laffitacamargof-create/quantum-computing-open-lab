@@ -45,7 +45,6 @@
     mistral: { label: 'Mistral', url: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-large-latest' },
     openai: { label: 'OpenAI', url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openai/gpt-4o-mini' },
-    huggingface: { label: 'Hugging Face', url: 'https://router.huggingface.co/v1/chat/completions', model: 'meta-llama/Llama-3.1-8B-Instruct' },
     other: { label: 'Other (compatible URL)', url: '', model: '' },
   };
   // third-party packages a COMMUNITY connector may ask for (everything else needs an official connector)
@@ -432,10 +431,11 @@
     },
     async test(id) { // does not consume "once"
       const rec = Store.get(id); if (!rec) throw NexusError('missing', 'Connector not found');
-      const isHuggingFaceHub = (() => { try { return new URL(rec.ext.baseUrl).hostname === 'huggingface.co' && new URL(rec.ext.baseUrl).pathname.split('/').filter(Boolean).join('/') === '/api'; } catch (_) { return false; } })();
-      const t0 = performance.now(); const r = await this._do(rec, { method: 'GET', path: isHuggingFaceHub ? 'whoami-v2' : '', timeout: 15000 });
+      const isQcolMotor = (() => { try { return new URL(rec.ext.baseUrl).hostname.toLowerCase() === 'francilaffita1027-qcol-motor.hf.space' && rec.ext.category === 'classical'; } catch (_) { return false; } })();
+      const t0 = performance.now(); const r = await this._do(rec, { method: 'GET', path: isQcolMotor ? 'health' : '', timeout: 15000 });
       const payload = r.json ? r.json() : null;
-      return { ok: isHuggingFaceHub ? r.status >= 200 && r.status < 300 : r.status < 500, status: r.status, ms: Math.round(performance.now() - t0), account: isHuggingFaceHub && payload ? (payload.name || payload.user || payload.username || '') : '' };
+      const engineReady = isQcolMotor && payload && String(payload.status || '').toLowerCase() === 'ok';
+      return { ok: isQcolMotor ? (r.status >= 200 && r.status < 300 && !!engineReady) : r.status < 500, status: r.status, ms: Math.round(performance.now() - t0), engine: isQcolMotor ? (payload && payload.engine || '') : '', libs: isQcolMotor ? (payload && payload.libs || []) : [] };
     },
   };
 
