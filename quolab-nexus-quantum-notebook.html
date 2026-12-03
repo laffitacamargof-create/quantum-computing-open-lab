@@ -743,7 +743,16 @@ function openCircuitResearch(cellId){
    else if(id==='SWAP'){out.t=[q,q2];}
    else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
    else out.t=[q];
-   const p=[g.params,g.p,g.theta,g.angle,g.parameter,g.rotation,g.phi].find(v=>v!==undefined&&v!==null&&(!Array.isArray(v)||v.length>0));if(p!==undefined)out.p=Array.isArray(p)?p:[p];
+   let p=[g.params,g.p,g.theta,g.angle,g.parameter,g.rotation,g.phi].find(v=>v!==undefined&&v!==null&&(!Array.isArray(v)||v.length>0));
+   // Some visual-gate records contain the exact parameter only in their source snippet.
+   // Recover that value before considering the palette's documented default expression.
+   if(p===undefined&&['RX','RY','RZ'].includes(id)){
+    const codeLine=sourceCode.split(/\r?\n/).find(line=>new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(').test(line))||'';
+    const match=codeLine.match(new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(\\s*([^,]+),\\s*(?:[A-Za-z_]\\w*\\s*\\[\\s*'+q+'\\s*\\]|'+q+')\\s*\\)','i'));
+    if(match){const angle=parseResearchAngle(match[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}
+    if(p===undefined){const defCode=String(g.def?.code||NB_GATE_DEFS[id]?.code||'');const dm=defCode.match(/\\.(?:rx|ry|rz)\\s*\\(\\s*([^,]+),/i);if(dm){const angle=parseResearchAngle(dm[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}}
+   }
+   if(p!==undefined)out.p=Array.isArray(p)?p:[p];
    if(!g.matrix&&['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
    if(!g.matrix&&Array.isArray(g.t)&&g.t.length>1&&!out.c.length)out.t=g.t.map(Number);
    return [out];
