@@ -704,7 +704,7 @@ function expandResearchTheoretical(g){
   else if(id==='CCX'||id==='CCZ'){out.c=qs.slice(0,-1);out.t=[qs[qs.length-1]];}
   else if(['CX','CNOT','CY','CZ','CH','CP','CRX','CRY','CRZ','CU1'].includes(id)){out.c=[qs[0]];out.t=[qs[1]];}
   else if(qs.length===1)out.t=qs;
-  else throw new Error('Unsupported theoretical primitive '+id+' ('+qs.length+' qubits).');
+  else {out.g='OPAQUE';out.t=qs;out.label=id;out.reason='The theoretical-gate decomposition contains a multi-qubit primitive without a supported matrix or decomposition.';}
   if(op.matrix||op.unitary||op.operator){out.g='UNITARY';out.t=qs;out.matrix=JSON.parse(JSON.stringify(op.matrix||op.unitary||op.operator));}
   else if(!['I','X','Y','Z','H','S','SDG','T','TDG','SX','RX','RY','RZ','P','U','U1','U2','U3','CX','CNOT','CY','CZ','CH','CP','CU1','CRX','CRY','CRZ','SWAP','CCX','TOFFOLI','CCZ','CSWAP','CSWAP','BARRIER','MEASURE','M'].includes(id)){
    if(!qs.length)throw new Error('Theoretical primitive '+id+' has no qubit operands.');
