@@ -45,54 +45,43 @@
   /* ---------- petición HTTP a Supabase ---------- */
   async function request(path, opts) {
     opts = opts || {};
-    var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, opts.timeout || 25000);
-    try {
-      var isRpc = path.indexOf('rpc/') === 0;
-      var url = isRpc
-        ? CFG.url + '/functions/v1/quolab-nexus-admin'
-        : CFG.url + '/rest/v1/' + path;
-      var requestBody = isRpc
-        ? { action: path.slice(4), params: opts.body || {} }
-        : opts.body;
-      var res;
-      var attempts = (opts.method || 'GET') === 'GET' ? 3 : 1;
-      for (var attempt = 0; attempt < attempts; attempt++) {
-        try {
-          res = await fetch(url, {
-        method: opts.method || 'GET',
-        cache: 'no-store',
-        headers: {
-          'apikey': CFG.key,
-          'Authorization': 'Bearer ' + CFG.key,
-          'Content-Type': 'application/json'
-        },
-        body: requestBody ? JSON.stringify(requestBody) : undefined,
-        signal: ctrl.signal
-          });
-          if (res.status < 500 && res.status !== 408 && res.status !== 429) break;
-          if (attempt === attempts - 1) break;
-        } catch (networkError) {
-          if (attempt === attempts - 1 || attempts === 1) throw networkError;
+    var isRpc = path.indexOf('rpc/') === 0;
+    var url = isRpc ? CFG.url + '/functions/v1/quolab-nexus-admin' : CFG.url + '/rest/v1/' + path;
+    var requestBody = isRpc ? { action:path.slice(4), params:opts.body || {} } : opts.body;
+    var method = opts.method || 'GET';
+    var attempts = method === 'GET' ? 2 : 1;
+    var lastError = null;
+    for (var attempt = 0; attempt < attempts; attempt++) {
+      var ctrl = new AbortController();
+      var timeout = opts.timeout || 8000;
+      var timer = setTimeout(function (controller) { return function () { controller.abort(); }; }(ctrl), timeout);
+      try {
+        var res = await fetch(url, {
+          method:method, cache:'no-store',
+          headers:{ apikey:CFG.key, Authorization:'Bearer '+CFG.key, 'Content-Type':'application/json' },
+          body:requestBody ? JSON.stringify(requestBody) : undefined,
+          signal:ctrl.signal
+        });
+        if ((res.status >= 500 || res.status === 408 || res.status === 429) && attempt < attempts - 1) {
+          lastError = new Error('HTTP ' + res.status);
+          await new Promise(function (resolve) { setTimeout(resolve, 400); });
+          continue;
         }
-        await new Promise(function (resolve) { setTimeout(resolve, 800 * Math.pow(2, attempt)); });
-      }
-      var text = await res.text();
-      var data = null;
-      try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
-      if (!res.ok) {
-        var msg = (data && (data.error || data.message)) ? (data.error || data.message) : ('HTTP ' + res.status);
-        var err = new Error(msg);
-        err.status = res.status;
-        throw err;
-      }
-      return isRpc ? data.data : data;
-    } catch (e) {
-      if (e && e.name === 'AbortError') throw new Error('Request timed out');
-      throw e;
-    } finally {
-      clearTimeout(timer);
+        var text = await res.text(), data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+        if (!res.ok) {
+          var err = new Error(data && (data.error || data.message) || ('HTTP ' + res.status));
+          err.status = res.status;
+          throw err;
+        }
+        return isRpc ? data.data : data;
+      } catch (e) {
+        lastError = e && e.name === 'AbortError' ? new Error('Supabase request timed out after ' + timeout + ' ms') : e;
+        if (attempt >= attempts - 1) throw lastError;
+        await new Promise(function (resolve) { setTimeout(resolve, 400); });
+      } finally { clearTimeout(timer); }
     }
+    throw lastError || new Error('Supabase request failed');
   }
 
   function checkSize(content) {
@@ -130,7 +119,7 @@
   /* ---------- lectura ---------- */
   async function list() {
     try {
-      var rows = await request('repo_items?select=' + LIST_COLS + '&order=created_at.desc&limit=1000');
+      var rows = await request('repo_items?select=' + LIST_COLS + '&order=created_at.desc&limit=1000', { timeout: 8000 });
       rows = rows || [];
       lsSet(LS_CACHE, rows);
       return rows;
@@ -202,15 +191,22 @@
   }
 
   /* ---------- actualización automática (ligera) ---------- */
-  var pollTimer = null, lastSig = '', visHandler = null;
+  var pollTimer = null, lastSig = '', visHandler = null, pollInFlight = false, queuedRefresh = false;
   function startPolling(cb, ms) {
     stopPolling();
     async function tick(force) {
+      if (pollInFlight) { queuedRefresh = queuedRefresh || !!force; return; }
+      pollInFlight = true;
       try {
         var rows = await list();
         var sig = JSON.stringify(rows);
         if (force || sig !== lastSig) { lastSig = sig; cb(rows, null); }
-      } catch (e) { cb(null, e); }
+      } catch (e) {
+        cb(null, e);
+      } finally {
+        pollInFlight = false;
+        if (queuedRefresh) { queuedRefresh = false; tick(true); }
+      }
     }
     tick(true);
     pollTimer = setInterval(function () { if (!document.hidden) tick(false); }, ms || 30000);
