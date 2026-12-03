@@ -1606,6 +1606,31 @@ class QuOLabNexusConfigSyncReader {
       return;
     }
 
+    // Route existing Projects notebooks into Quantum Notebook edit mode.
+    if (d.type === 'OPENQ_OPEN_NB_EDIT' && d.nb && typeof d.nb === 'object') {
+      const nb = Object.assign({}, d.nb);
+      const repoId = d.repoId || nb.repoId || nb.id || nb.repo_id || nb.nbId;
+      if (repoId) { nb.id = repoId; nb.repo_id = repoId; }
+      nav('architect-pro');
+      const sendEdit = () => {
+        const frame = iframes['architect-pro'];
+        if (frame && frame.contentWindow && frame.contentDocument &&
+            frame.contentDocument.readyState === 'complete') {
+          try {
+            frame.contentWindow.postMessage({ type:'OPENQ_LOAD_NB', nb:nb, expositionMode:false }, location.origin);
+            return true;
+          } catch (err) { return false; }
+        }
+        return false;
+      };
+      let attempts = 0;
+      const retry = setInterval(() => {
+        attempts++;
+        if (sendEdit() || attempts > 80) clearInterval(retry);
+      }, 250);
+      return;
+    }
+
     if (d.type === 'OPENQ_OPEN_ARCHITECT_EDIT') {
       nav('architect');
       const sendToArchitect = () => {
