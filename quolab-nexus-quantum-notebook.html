@@ -743,7 +743,7 @@ function openCircuitResearch(cellId){
    else if(id==='SWAP'){out.t=[q,q2];}
    else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
    else out.t=[q];
-   const p=g.params||g.p||g.theta||g.angle;if(p!==undefined)out.p=Array.isArray(p)?p:[p];
+   const p=[g.params,g.p,g.theta,g.angle,g.parameter,g.rotation,g.phi].find(v=>v!==undefined&&v!==null&&(!Array.isArray(v)||v.length>0));if(p!==undefined)out.p=Array.isArray(p)?p:[p];
    if(!g.matrix&&['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
    if(!g.matrix&&Array.isArray(g.t)&&g.t.length>1&&!out.c.length)out.t=g.t.map(Number);
    return [out];
