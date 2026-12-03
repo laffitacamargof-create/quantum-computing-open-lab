@@ -836,6 +836,9 @@ window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data || e.data.type !== 'QUOLAB_RESEARCH_CIRCUIT') return;
   try {
     const opts={source:e.data.source||'host',returnTo:e.data.returnTo||null,cellId:e.data.cellId||null};
+    // Keep the return path visible even if one importer rejects the incoming source; the structured fallback can still be loaded.
+    RESEARCH_SESSION = { source:opts.source, returnTo:opts.returnTo, cellId:opts.cellId };
+    $('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none';
     let imported = null, sourceError = null;
     if(typeof e.data.sourceCode==='string'&&e.data.sourceCode.trim()){
       try { imported = parseFrameworkCode(e.data.sourceCode); }
