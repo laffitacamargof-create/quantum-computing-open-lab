@@ -432,7 +432,7 @@
     },
     async test(id) { // does not consume "once"
       const rec = Store.get(id); if (!rec) throw NexusError('missing', 'Connector not found');
-      const isHuggingFaceHub = (() => { try { return new URL(rec.ext.baseUrl).hostname === 'huggingface.co' && new URL(rec.ext.baseUrl).pathname.replace(/\\/$/, '') === '/api'; } catch (_) { return false; } })();
+      const isHuggingFaceHub = (() => { try { return new URL(rec.ext.baseUrl).hostname === 'huggingface.co' && new URL(rec.ext.baseUrl).pathname.split('/').filter(Boolean).join('/') === '/api'; } catch (_) { return false; } })();
       const t0 = performance.now(); const r = await this._do(rec, { method: 'GET', path: isHuggingFaceHub ? 'whoami-v2' : '', timeout: 15000 });
       const payload = r.json ? r.json() : null;
       return { ok: isHuggingFaceHub ? r.status >= 200 && r.status < 300 : r.status < 500, status: r.status, ms: Math.round(performance.now() - t0), account: isHuggingFaceHub && payload ? (payload.name || payload.user || payload.username || '') : '' };
