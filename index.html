@@ -1541,9 +1541,13 @@ class QuOLabNexusConfigSyncReader {
 
     if (d.type === 'OPENQ_OPEN_CIRCUIT_RESEARCH') {
       // Allow any registered QuOLab tool iframe to launch research and receive its result.
-      const returnTo = Object.keys(iframes).find(name => name !== 'circuit-researcher' &&
-        iframes[name] && iframes[name].contentWindow === e.source);
-      if (!returnTo || !d.circuit || typeof d.circuit !== 'object') return;
+      const requestedReturn = String(d.returnTo || '');
+      const directReturn = requestedReturn && iframes[requestedReturn] && iframes[requestedReturn].contentWindow === e.source
+        ? requestedReturn : null;
+      const returnTo = directReturn || Object.keys(iframes).find(name => name !== 'circuit-researcher' &&
+        iframes[name] && iframes[name].contentWindow === e.source) || moduleOf(e.source);
+      if (!returnTo || returnTo === 'circuit-researcher' || !iframes[returnTo] ||
+          !d.circuit || typeof d.circuit !== 'object') return;
       window.__QUOLAB_RESEARCH_RETURN = { screen: returnTo, cellId: d.cellId || null, openedAt: Date.now() };
       nav('circuit-researcher');
       _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit,sourceCode:typeof d.sourceCode==='string'?d.sourceCode:null,importWarnings:Array.isArray(d.importWarnings)?d.importWarnings:[]});
