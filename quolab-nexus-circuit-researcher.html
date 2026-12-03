@@ -167,11 +167,13 @@ const ALIAS = {
   SX: { b: 'SX', k: 0 }, RX: { b: 'RX', k: 0 }, RY: { b: 'RY', k: 0 }, RZ: { b: 'RZ', k: 0 },
   P: { b: 'P', k: 0 }, PHASE: { b: 'P', k: 0 }, U1: { b: 'P', k: 0 }, U: { b: 'U', k: 0 }, U3: { b: 'U', k: 0 },
   CX: { b: 'X', k: 1 }, CNOT: { b: 'X', k: 1 }, CY: { b: 'Y', k: 1 }, CZ: { b: 'Z', k: 1 }, CH: { b: 'H', k: 1 },
+  U2: { b: 'U', k: 0 }, U3: { b: 'U', k: 0 },
   CP: { b: 'P', k: 1 }, CPHASE: { b: 'P', k: 1 }, CU1: { b: 'P', k: 1 },
-  CRX: { b: 'RX', k: 1 }, CRY: { b: 'RY', k: 1 }, CRZ: { b: 'RZ', k: 1 },
-  CCX: { b: 'X', k: 2 }, TOFFOLI: { b: 'X', k: 2 }, CCZ: { b: 'Z', k: 2 },
+  CU: { b: 'U', k: 1 }, CU2: { b: 'U', k: 1 }, CU3: { b: 'U', k: 1 },
+  CRX: { b: 'RX', k: 1 }, CRY: { b: 'RY', k: 1 }, CRZ: { b: 'RZ', k: 1 }, CSX: { b: 'SX', k: 1 },
+  CCX: { b: 'X', k: 2 }, TOFFOLI: { b: 'X', k: 2 }, CCZ: { b: 'Z', k: 2 }, MCX: { b: 'X', k: 1 }, MCZ: { b: 'Z', k: 1 },
   SWAP: { b: 'SWAP', k: 0 }, CSWAP: { b: 'SWAP', k: 1 }, FREDKIN: { b: 'SWAP', k: 1 },
-  BARRIER: { skip: true }, MEASURE: { skip: true, warn: true }, M: { skip: true, warn: true }
+  OPAQUE: { skip: true, warn: true }, BARRIER: { skip: true }, MEASURE: { skip: true, warn: true }, M: { skip: true, warn: true }
 };
 const toArr = v => v === undefined || v === null ? [] : Array.isArray(v) ? v : [v];
 
@@ -207,7 +209,8 @@ function normalizeGate(raw, n, warnings) {
   const suppliedMatrix = raw.matrix || raw.unitary || raw.operator;
   if (!def && (suppliedMatrix || nameRaw === 'QFT' || nameRaw === 'FOURIER')) def = { b: 'MATRIX', k: 0 };
   if (!def) throw new Error('Unsupported gate: ' + (nameRaw || '(empty)'));
-  if (def.skip) { if (def.warn && warnings) warnings.push(nameRaw + ' ignored: the researcher shows ideal unitary evolution.'); return null; }
+  if (raw.parameterResolved === false || raw.resolved === false) { if (warnings) warnings.push((raw.label || nameRaw) + ' not simulated: unresolved symbolic parameter ' + String(raw.parameterExpression || 'unknown') + '. Resolve it to a numeric value or provide a unitary definition.'); return null; }
+  if (def.skip) { if (def.warn && warnings) warnings.push(nameRaw === 'OPAQUE' ? ((raw.label || 'Composite gate') + ' preserved but not simulated: ' + String(raw.reason || 'provide its decomposition or unitary matrix.')) : nameRaw + ' ignored: the researcher shows ideal unitary evolution.'); return null; }
   let c = toArr(raw.c ?? raw.controls ?? raw.control).map(Number);
   let t = toArr(raw.t ?? raw.targets ?? raw.target).map(Number);
   const qs = toArr(raw.q ?? raw.qubits ?? raw.qubit ?? raw.wires).map(Number);
@@ -229,6 +232,9 @@ function normalizeGate(raw, n, warnings) {
   if (new Set(all).size !== all.length) throw new Error(nameRaw + ': a qubit is used twice');
   const parameterValue = [raw.p, raw.params, raw.theta, raw.angle, raw.phi, raw.parameter, raw.rotation, raw.lambda].find(v => v !== undefined && v !== null && (!Array.isArray(v) || v.length > 0));
   let params = toArr(parameterValue).map(Number);
+  // Qiskit U2/CU2 are the U(π/2, φ, λ) specialization. Accept both native two-parameter
+  // calls and normalized three-parameter snapshots without applying the default twice.
+  if ((nameRaw === 'U2' || nameRaw === 'CU2') && params.length === 2) params = [Math.PI / 2, ...params];
   const np = NPARAM[def.b] || 0;
   if (params.length < np || params.slice(0, np).some(x => !Number.isFinite(x))) throw new Error(nameRaw + ' needs ' + np + ' numeric parameter(s)');
   return { name: nameRaw, base: def.b, c, t, params: params.slice(0, np), layer: raw.layer };
@@ -510,7 +516,7 @@ function parseFrameworkCode(source) {
   const add = (name, controls, targets, params=[]) => {const all=[...controls,...targets];if(!all.length||all.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid qubit index in '+name);n=Math.max(n,...all.map(q=>q+1));gates.push({g:name,c:controls,t:targets,p:params});};
   const addMatrix = (matrix, targets) => {if(!targets.length)throw new Error('A unitary matrix needs target wires.');if(targets.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid unitary target wire.');n=Math.max(n,...targets.map(q=>q+1));gates.push({g:'UNITARY',c:[],t:targets,p:[],matrix});};
   const canonical = name => ({CNOT:'CX',TOFFOLI:'CCX',CCNOT:'CCX',PAULIX:'X',PAULIY:'Y',PAULIZ:'Z',HADAMARD:'H',IDENTITY:'I',PHASESHIFT:'P',ADJOINTS:'SDG'}[name.toUpperCase()]||name.toUpperCase());
-  const qiskitMap={qft:'QFT',h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
+  const qiskitMap={qft:'QFT',h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',u1:'P',u2:'U2',u3:'U3',cu:'CU',cu1:'CU1',cu2:'CU2',cu3:'CU3',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
   const pennMap={QFT:'QFT',QubitUnitary:'UNITARY',Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
   const cirqMap={qft:'QFT',MatrixGate:'UNITARY',H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
   const braketMap={qft:'QFT',unitary:'UNITARY',h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
@@ -554,6 +560,8 @@ function parseFrameworkCode(source) {
         if(method==='measure_all'||method==='measure'){warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;} if(method==='draw'||method==='remove_final_measurements')continue; if(method==='append'&&framework==='Qiskit'&&/^QFT\s*\(/i.test(args[0])){const qs=wireList(args[1]);add('QFT',[],qs);continue;} if(method==='append'&&framework==='Qiskit'&&/^UnitaryGate\s*\(/i.test(args[0])){const inner=args[0].slice(args[0].indexOf('(')+1,-1);addMatrix(parseMatrixLiteral(inner),wireList(args[1]));continue;} if(method==='unitary'&&framework==='Qiskit'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(g==='UNITARY'&&framework==='Amazon Braket'){addMatrix(parseMatrixLiteral(args[0]),wireList(args[1]));continue;} if(g==='QFT'&&framework==='Amazon Braket'){add('QFT',[],args.map(qid));continue;} if(!g)throw new Error('Unsupported '+framework+' operation: '+method);
         if(g==='MEASURE'||g==='BARRIER'){if(g==='MEASURE')warnings.push('Measurement statements were not simulated (unitary evolution only).');continue;}
         if(['RX','RY','RZ','P'].includes(g)){const q=framework==='Qiskit'?qid(args[1]):qid(args[0]),a=evalAngle(framework==='Qiskit'?args[0]:args[1]);add(g,[],[q],[a]);}
+        else if(g==='U2'){const q=qid(args[2]);add('U2',[],[q],args.slice(0,2).map(evalAngle));}
+        else if(g==='U3'){const q=qid(args[3]||args[0]);add('U3',[],[q],args.slice(0,3).map(evalAngle));}
         else if(g==='U'){const q=qid(args[3]||args[0]);add('U',[],[q],args.slice(0,3).map(evalAngle));}
         else if(['CX','CY','CZ','CH','CP','CRX','CRY','CRZ','SWAP','CCX','CCZ','CSWAP'].includes(g)){
           const qs=['CP','CRX','CRY','CRZ'].includes(g)?args.slice(1,3).map(qid):args.map(qid);const k=({CX:1,CY:1,CZ:1,CH:1,CP:1,CRX:1,CRY:1,CRZ:1,SWAP:0,CCX:2,CCZ:2,CSWAP:2})[g];const tar=g==='SWAP'?qs:qs.slice(k+0);if(['CP','CRX','CRY','CRZ'].includes(g)){add(g,[qs[0]],[qs[1]],[evalAngle(args[0])]);}else add(g,qs.slice(0,k),tar,g==='SWAP'?[]:[]);
@@ -848,12 +856,15 @@ window.addEventListener('message', e => {
     // Prefer the normalized structured circuit supplied by a QuOLab tool. It preserves
     // exact gate identities, qubit operands and parameters (including RY/RX/RZ) and is
     // independent of the Researcher's framework-specific source parser.
-    if(hasStructured){
-      load(e.data.circuit,opts);
-      if(sourceError||imported?.warnings?.length)APP.sim.warnings.push('Some source text was not recognized; the complete normalized circuit from the calling tool was loaded instead: '+(sourceError||imported.warnings.join('; ')));
-    }else if(imported){
+    if(imported){
+      // The source importer can expand framework-defined gates (including U/U2/U3 and
+      // custom functions). Prefer it when parsing succeeds; the structured payload is
+      // the fallback for syntax the safe source parser cannot fully interpret.
       load({n:imported.n,init:Array(imported.n).fill('0'),gates:imported.gates,title:imported.title},opts);
       if(imported.warnings.length)APP.sim.warnings.push(...imported.warnings);
+    }else if(hasStructured){
+      load(e.data.circuit,opts);
+      if(sourceError)APP.sim.warnings.push('Source parser could not expand every operation; the structured fallback was loaded: '+sourceError);
       if(Array.isArray(e.data.importWarnings))APP.sim.warnings.push(...e.data.importWarnings.map(String));
     }else if(sourceError) throw new Error(sourceError);
     else throw new Error('The host did not provide a readable source or structured circuit.');
