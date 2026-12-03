@@ -8,7 +8,7 @@ const researcher = fs.readFileSync('quolab-nexus-circuit-researcher.html', 'utf8
 const shell = fs.readFileSync('index.html', 'utf8');
 
 function compileLastInlineScript(html, label) {
-  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1].trim()).filter(Boolean);
+  const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(match => match[1].trim()).filter(Boolean);
   assert(scripts.length, label + ' must contain an inline application script');
   new vm.Script(scripts[scripts.length - 1], { filename: label + '.inline.js' });
 }
