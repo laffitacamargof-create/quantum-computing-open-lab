@@ -62,7 +62,7 @@ const vm = require('node:vm');
     clearTimeout: () => {},
     render: () => { rendered++; }
   });
-  vm.runInContext(projects.slice(watchdogStart, watchdogEnd) + '\\narmLoadWatchdog();', watchdogContext);
+  vm.runInContext(projects.slice(watchdogStart, watchdogEnd) + String.fromCharCode(10) + 'armLoadWatchdog();', watchdogContext);
   assert.equal(watchdogDelay, 20000, 'Watchdog should allow the bounded network retries to finish');
   assert.equal(typeof watchdogCallback, 'function');
   watchdogCallback();
