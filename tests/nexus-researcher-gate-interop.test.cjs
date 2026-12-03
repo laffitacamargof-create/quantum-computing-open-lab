@@ -42,10 +42,14 @@ assert(Math.abs(cu2.params[0] - Math.PI / 2) < 1e-12);
 const cu3 = normalizeGate({ g: 'CU3', c: [0], t: [1], p: [Math.PI / 3, 0, 0] }, 2, []);
 assert.equal(cu3.base, 'U');
 assert.equal(cu3.c.length, 1);
+const cu = normalizeGate({ g: 'CU', c: [0], t: [1], p: [0, 0, 0, Math.PI / 2] }, 2, []);
+assert.equal(cu.base, 'MATRIX', 'Controlled-U must preserve Qiskit global phase as a controlled 2x2 matrix');
 
 const controlled = buildSim({ n: 2, init: ['1', '0'], gates: [{ g: 'CU2', c: [0], t: [1], p: [0, 0] }] });
 assert(Math.abs(controlled.states.at(-1).re[2] - Math.SQRT1_2) < 1e-12);
 assert(Math.abs(controlled.states.at(-1).re[3] - Math.SQRT1_2) < 1e-12);
+const controlledPhase = buildSim({ n: 2, init: ['1', '0'], gates: [{ g: 'CU', c: [0], t: [1], p: [0, 0, 0, Math.PI / 2] }] });
+assert(Math.abs(controlledPhase.states.at(-1).im[2] - 1) < 1e-12, 'Controlled-U global phase must not be discarded');
 
 const matrixX = [[0, 1], [1, 0]];
 const matrixRun = buildSim({ n: 1, gates: [{ g: 'UNITARY', t: [0], matrix: matrixX }] });
