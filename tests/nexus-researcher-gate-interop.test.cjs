@@ -7,6 +7,15 @@ const notebook = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
 const researcher = fs.readFileSync('quolab-nexus-circuit-researcher.html', 'utf8');
 const shell = fs.readFileSync('index.html', 'utf8');
 
+function compileLastInlineScript(html, label) {
+  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(match => match[1].trim()).filter(Boolean);
+  assert(scripts.length, label + ' must contain an inline application script');
+  new vm.Script(scripts[scripts.length - 1], { filename: label + '.inline.js' });
+}
+compileLastInlineScript(notebook, 'Quantum Notebook');
+compileLastInlineScript(researcher, 'Circuit Researcher');
+compileLastInlineScript(shell, 'Nexus shell');
+
 const coreStart = researcher.indexOf('/*CORE-START*/');
 const coreEnd = researcher.indexOf('/*CORE-END*/', coreStart);
 assert(coreStart >= 0 && coreEnd > coreStart, 'Researcher simulator core boundaries must exist');
