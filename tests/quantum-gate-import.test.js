@@ -38,7 +38,7 @@ const researcher = fs.readFileSync('quolab-nexus-circuit-researcher.html', 'utf8
 const rs = researcher.indexOf('const EPS =');
 const re = researcher.indexOf('function newState(n)', rs);
 assert(rs >= 0 && re > rs, 'Researcher gate normalization source is present');
-const normalizeSource = researcher.slice(rs, re) + '\\nglobalThis.normalizeResearchGate = normalizeGate;';
+const normalizeSource = researcher.slice(rs, re) + '\nglobalThis.normalizeResearchGate = normalizeGate;';
 const researcherContext = {};
 vm.runInNewContext(normalizeSource, researcherContext, { timeout: 1000 });
 const normalize = researcherContext.normalizeResearchGate;
