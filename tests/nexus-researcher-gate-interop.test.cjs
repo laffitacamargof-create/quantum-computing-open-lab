@@ -61,6 +61,7 @@ const ryy = buildSim({ n: 2, gates: [{ g: 'RYY', t: [0, 1], p: [Math.PI] }] });
 assert(Math.abs(ryy.states.at(-1).im[3] - 1) < 1e-12);
 const rzz = buildSim({ n: 2, gates: [{ g: 'RZZ', t: [0, 1], p: [Math.PI] }] });
 assert(Math.abs(rzz.states.at(-1).im[0] + 1) < 1e-12);
+assert.throws(() => normalizeGate({ g: 'RXX', t: [0, 1] }, 2, []), /needs one finite angle parameter/);
 
 const matrixX = [[0, 1], [1, 0]];
 const matrixRun = buildSim({ n: 1, gates: [{ g: 'UNITARY', t: [0], matrix: matrixX }] });
@@ -98,6 +99,8 @@ assert.match(researcher, /CU2:\s*\{\s*b:\s*'U',\s*k:\s*1\s*\}/, 'Researcher must
 assert.match(researcher, /RXX:\s*\{\s*b:\s*'RXX'/, 'Researcher must support RXX');
 assert.match(researcher, /RYY:\s*\{\s*b:\s*'RYY'/, 'Researcher must support RYY');
 assert.match(researcher, /RZZ:\s*\{\s*b:\s*'RZZ'/, 'Researcher must support RZZ');
+assert.match(researcher, /rxx:'RXX',ryy:'RYY',rzz:'RZZ'/, 'Framework importer must recognize XX/YY/ZZ rotations');
+assert.match(researcher, /iswap:'ISWAP'/, 'Framework importer must recognize iSWAP');
 assert.match(researcher, /if\(imported\)\{[\s\S]*?else if\(hasStructured\)/,
   'A successfully parsed framework source must be preferred over a lossy visual-block fallback');
 assert.match(shell, /QUOLAB_RESEARCH_RETURN_SAVE[\s\S]*?OPENQ_RESEARCH_RETURN/,
