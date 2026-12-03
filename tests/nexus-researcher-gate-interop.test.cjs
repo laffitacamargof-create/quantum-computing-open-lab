@@ -51,6 +51,17 @@ assert(Math.abs(controlled.states.at(-1).re[3] - Math.SQRT1_2) < 1e-12);
 const controlledPhase = buildSim({ n: 2, init: ['1', '0'], gates: [{ g: 'CU', c: [0], t: [1], p: [0, 0, 0, Math.PI / 2] }] });
 assert(Math.abs(controlledPhase.states.at(-1).im[2] - 1) < 1e-12, 'Controlled-U global phase must not be discarded');
 
+const sxDg = buildSim({ n: 1, gates: [{ g: 'SXDG', t: [0] }] });
+assert(Math.abs(sxDg.states.at(-1).im[0] + 0.5) < 1e-12 && Math.abs(sxDg.states.at(-1).im[1] - 0.5) < 1e-12);
+const iswap = buildSim({ n: 2, init: ['0', '1'], gates: [{ g: 'ISWAP', t: [0, 1] }] });
+assert(Math.abs(iswap.states.at(-1).im[2] - 1) < 1e-12);
+const rxx = buildSim({ n: 2, gates: [{ g: 'RXX', t: [0, 1], p: [Math.PI] }] });
+assert(Math.abs(rxx.states.at(-1).im[3] + 1) < 1e-12);
+const ryy = buildSim({ n: 2, gates: [{ g: 'RYY', t: [0, 1], p: [Math.PI] }] });
+assert(Math.abs(ryy.states.at(-1).im[3] - 1) < 1e-12);
+const rzz = buildSim({ n: 2, gates: [{ g: 'RZZ', t: [0, 1], p: [Math.PI] }] });
+assert(Math.abs(rzz.states.at(-1).im[0] + 1) < 1e-12);
+
 const matrixX = [[0, 1], [1, 0]];
 const matrixRun = buildSim({ n: 1, gates: [{ g: 'UNITARY', t: [0], matrix: matrixX }] });
 assert(Math.abs(matrixRun.states.at(-1).re[1] - 1) < 1e-12, 'Arbitrary unitary matrix must be simulated');
@@ -75,6 +86,8 @@ assert.match(notebook, /const suppliedMatrix=g\.matrix\|\|g\.unitary\|\|g\.opera
   'Notebook must pass matrix/unitary/operator representations to Researcher');
 assert.match(notebook, /out\.g='OPAQUE'/,
   'Unresolved composite gates must be represented explicitly rather than silently relabelled');
+assert.match(notebook, /'ISWAP','RXX','RYY','RZZ'/,
+  'Theoretical two-qubit interaction primitives must be mapped to Researcher targets');
 assert.match(notebook, /return persistNotebookCloud\(entry,cloudId\)\.then/,
   'Cloud save must return a promise so callers can wait for server confirmation');
 assert(!notebook.includes("if(ss)ss.textContent='💾 Saved';"),
@@ -82,6 +95,9 @@ assert(!notebook.includes("if(ss)ss.textContent='💾 Saved';"),
 
 assert.match(researcher, /U2:\s*\{\s*b:\s*'U'/, 'Researcher must support U2');
 assert.match(researcher, /CU2:\s*\{\s*b:\s*'U',\s*k:\s*1\s*\}/, 'Researcher must support controlled U2');
+assert.match(researcher, /RXX:\s*\{\s*b:\s*'RXX'/, 'Researcher must support RXX');
+assert.match(researcher, /RYY:\s*\{\s*b:\s*'RYY'/, 'Researcher must support RYY');
+assert.match(researcher, /RZZ:\s*\{\s*b:\s*'RZZ'/, 'Researcher must support RZZ');
 assert.match(researcher, /if\(imported\)\{[\s\S]*?else if\(hasStructured\)/,
   'A successfully parsed framework source must be preferred over a lossy visual-block fallback');
 assert.match(shell, /QUOLAB_RESEARCH_RETURN_SAVE[\s\S]*?OPENQ_RESEARCH_RETURN/,
