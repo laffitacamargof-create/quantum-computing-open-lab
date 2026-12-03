@@ -33,4 +33,23 @@ assert(mapperMatch, 'Open Lab operation mapper is present');
 const mapper = new Function(mapperMatch[0] + '; return mapOpNameToGateId;')();
 assert.equal(mapper('ry'), 'RY');
 assert.equal(mapper('custom_gate'), null, 'Unknown gates must not be mislabeled as Hadamard');
-console.log('PASS: RX/RY/RZ across register aliases, parameter preservation, CX register import, opaque custom gates, and unknown-gate identity');
+
+const researcher = fs.readFileSync('quolab-nexus-circuit-researcher.html', 'utf8');
+const rs = researcher.indexOf('const EPS =');
+const re = researcher.indexOf('function newState(n)', rs);
+assert(rs >= 0 && re > rs, 'Researcher gate normalization source is present');
+const normalizeSource = researcher.slice(rs, re) + '\\nglobalThis.normalizeResearchGate = normalizeGate;';
+const researcherContext = {};
+vm.runInNewContext(normalizeSource, researcherContext, { timeout: 1000 });
+const normalize = researcherContext.normalizeResearchGate;
+const normalizedRY = normalize({g:'RY',t:[0],params:[],p:[Math.PI/3]},1,[]);
+assert.equal(normalizedRY.name, 'RY');
+assert.equal(normalizedRY.base, 'RY');
+assert(Math.abs(normalizedRY.params[0] - Math.PI/3) < 1e-12, 'An empty params array must not hide the non-empty p parameter');
+const rotationAlias = normalize({g:'RY',targets:[0],rotation:Math.PI/4},1,[]);
+assert(Math.abs(rotationAlias.params[0] - Math.PI/4) < 1e-12, 'RY rotation aliases must be preserved');
+assert(researcher.includes("$('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none';"), 'Researcher must expose Return & Save when a caller context exists');
+assert(researcher.includes("returnTo:e.data.returnTo||null"), 'Researcher must preserve the caller return route');
+assert(idx.includes("type:'QUOLAB_RESEARCH_CIRCUIT'") && idx.includes("returnTo,cellId:d.cellId||null"), 'Shell must pass the return route into Researcher');
+
+console.log('PASS: RX/RY/RZ import, non-empty rotation parameter fallback, Researcher return-route visibility, CX register import, opaque custom gates, and unknown-gate identity');
