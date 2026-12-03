@@ -123,4 +123,26 @@ assert.match(sql, /security definer/i);
 assert.match(sql, /set search_path = ''/);
 assert.match(sql, /enable row level security/i);
 assert.doesNotMatch(workflow, /quolab-nexus-library\.html/);
+
+const sharedBuild = '20261203-unified-runtime-build-1';
+for (const page of [
+  'index.html',
+  'quolab-nexus-projects.html',
+  'quolab-nexus-architect.html',
+  'quolab-nexus-quantum-notebook.html',
+  'quolab-nexus-connectors.html',
+  'quolab-nexus-account.html',
+  'quolab-nexus-founder.html',
+  'quolab-nexus-help.html',
+  'quolab-nexus-quantum-puzzle.html',
+  'quolab-nexus-app-studio.html',
+]) {
+  const html = read(page);
+  assert.ok(html.includes(sharedBuild), page + ' must use the unified shared runtime build');
+  assert.doesNotMatch(html, /quolab-nexus-(?:core|connectors-core|tool-connector)\.js\?v=[^'"]*(?:gate-import-projects-cachefix|hf-hub-account|notebook-edit-route-fix)/,
+    page + ' must not load a stale shared runtime generation');
+}
+assert.doesNotMatch(read('quolab-nexus-quantum-notebook.html'), /brokerfix=/,
+  'Quantum Notebook must use the same tool connector asset version as other modules');
+
 console.log('QuOLab Nexus connectors checks passed.');
