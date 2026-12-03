@@ -1846,7 +1846,7 @@ function mapOpNameToGateId(opName) {
         'swap': 'SWAP', 'ccx': 'CCX', 'toffoli': 'CCX', 'ccz': 'CCZ', 'cswap': 'CSW', 'mcx': 'CCX',
         'measure': 'M'
     };
-    return map[opName] || 'H';
+    return Object.prototype.hasOwnProperty.call(map, opName) ? map[opName] : null;
 }
 
 
