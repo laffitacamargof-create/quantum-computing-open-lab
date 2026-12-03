@@ -1,0 +1,26 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+const shell = fs.readFileSync('index.html', 'utf8');
+const notebook = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
+const researcher = fs.readFileSync('quolab-nexus-circuit-researcher.html', 'utf8');
+
+assert.match(notebook, /function openCircuitResearch\(cellId\)[\s\S]*?postCore\('OPENQ_OPEN_CIRCUIT_RESEARCH'/,
+  'Quantum Notebook must use the central research handoff');
+assert.match(notebook, /if\(p!==undefined\)out\.p=Array\.isArray\(p\)\?p:\[p\]/,
+  'Notebook must preserve gate parameters when creating the structured research payload');
+assert.match(researcher, /RY:\s*\{\s*b:\s*'RY'/,
+  'Researcher must recognize RY as a supported gate');
+assert.match(researcher, /if\(hasStructured\)\{\s*load\(e\.data\.circuit,opts\)/,
+  'Researcher must prioritize the complete normalized circuit over its partial source parser');
+assert.match(researcher, /\$\('btn-return-save'\)\.style\.display\s*=\s*RESEARCH_SESSION\.returnTo\s*\?\s*''\s*:\s*'none'/,
+  'Return & Save must be shown when a calling tool is registered');
+assert.match(shell, /const requestedReturn = String\(d\.returnTo \|\| ''\)[\s\S]*?\|\| moduleOf\(e\.source\)/,
+  'Shell must resolve the calling tool for the researcher return route');
+assert.match(shell, /if \(d\.type === 'QUOLAB_RESEARCH_RETURN_SAVE'\)[\s\S]*?OPENQ_RESEARCH_RETURN/,
+  'Shell must save the research snapshot and send it back to the originating tool');
+assert.match(notebook, /cell\.researchSnapshot=d\.snapshot;[\s\S]*?saveCurrentNb\(false\)/,
+  'Notebook must persist the returned research snapshot on its originating cell');
+
+console.log('PASS: Notebook -> Researcher structured RY import, Return & Save routing, and snapshot persistence');
