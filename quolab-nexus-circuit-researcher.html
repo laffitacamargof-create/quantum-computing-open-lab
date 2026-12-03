@@ -244,6 +244,7 @@ function normalizeGate(raw, n, warnings) {
     return {name:nameRaw,base:'MATRIX',c,t,params:[],matrix,layer:raw.layer};
   }
   if (['ISWAP','RXX','RYY','RZZ'].includes(nameRaw)) {
+    if(nameRaw!=='ISWAP'&&(params.length!==1||!Number.isFinite(params[0])))throw new Error(nameRaw+' needs one finite angle parameter.');
     const z=C(0), theta=params[0]||0, co=Math.cos(theta/2), si=Math.sin(theta/2);
     let matrix;
     if(nameRaw==='ISWAP') matrix=[[C(1),z,z,z],[z,z,C(0,1),z],[z,C(0,1),z,z],[z,z,z,C(1)]];
