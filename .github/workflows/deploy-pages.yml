@@ -32,6 +32,7 @@ jobs:
           node tests/quantum-gate-import.test.js
           node tests/nexus-projects-loading.test.cjs
           node tests/nexus-notebook-edit-routing.test.cjs
+          node tests/nexus-researcher-handoff.test.cjs
           node tests/quolab-nexus-connectors.test.cjs
       - name: Assemble static site without backend or database files
         run: |
