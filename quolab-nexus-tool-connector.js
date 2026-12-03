@@ -149,26 +149,43 @@
       return { slot: requestedSlot, connector:requestedConnector, module:requestedModule, path: url.pathname + url.search, method, headers: cleanHeaders, body: init && init.body, timeout: init && init.timeout };
     } catch (_) { return null; }
   }
-  function installNexusAPI() {
-    const filename = global.location.pathname.split('/').pop();
+  async function installNexusAPI() {
+    const filename = String(global.location.pathname || '').split('/').filter(Boolean).pop() || '';
     const modules = {
-      'quolab-nexus-architect.html': { slots:['cpu','qpu','storage'], tool:'architect' },
-      'quolab-nexus-quantum-notebook.html': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
-      'quolab-nexus-quantum-puzzle.html': { slots:['cpu','qpu'], tool:'quantum-puzzle' },
-      'quolab-nexus-app-studio.html': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' }
+      'architect': { slots:['cpu','qpu','storage'], tool:'architect' },
+      'architect-pro': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
+      'notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
+      'quantum-notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
+      'quantum-puzzle': { slots:['cpu','qpu'], tool:'quantum-puzzle' },
+      'app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' },
+      'quantum-app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' }
     };
-    const config = modules[filename];
-    if (!config || !global.QuOLabNexusCore || !global.QuOLabNexusCore.api) return Promise.resolve(null);
-    const api = global.QuOLabNexusCore.api;
+    const fileToTool = {
+      'quolab-nexus-architect.html':'architect',
+      'quolab-nexus-quantum-notebook.html':'architect-pro',
+      'quolab-nexus-quantum-puzzle.html':'quantum-puzzle',
+      'quolab-nexus-app-studio.html':'quantum-app-studio'
+    };
+    const explicitTool = String(global.__QUOLAB_NEXUS_TOOL || '').trim();
+    const tool = modules[explicitTool] ? modules[explicitTool].tool : (fileToTool[filename] || (modules[filename] && modules[filename].tool));
+    const config = tool ? modules[tool] : null;
+    if (!config) return null;
+    let api = null;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      api = global.QuOLabNexusCore && global.QuOLabNexusCore.api;
+      if (api && typeof api.register === 'function' && typeof api.getRoutes === 'function' && typeof api.request === 'function') break;
+      api = null;
+      await new Promise(resolve => global.setTimeout(resolve, 100));
+    }
+    if (!api) throw new Error('QuOLab Nexus core API did not initialize in this module. Check the core script load and refresh the module.');
     global.__QUOLAB_NEXUS_MODULE = config.tool;
     global.QuOLabNexusAPI = api;
-    return new Promise(resolve => global.setTimeout(async () => {
-      config.slots.forEach(slot => api.register(slot, config.tool + ' · ' + slot.toUpperCase(), slot === 'cpu' ? 'engine' : ''));
-      try { await api.getRoutes(); } catch (_) {}
-      resolve(api);
-    }, 450));
+    config.slots.forEach(slot => api.register(slot, config.tool + ' · ' + slot.toUpperCase(), slot === 'cpu' ? 'engine' : '', config.tool));
+    try { await api.getRoutes(config.tool); }
+    catch (error) { send('broker_route_check_failed', { module:config.tool, message:String(error && error.message || error) }); }
+    return api;
   }
-  global.QuOLabNexusReady = installNexusAPI();
+  global.QuOLabNexusReady = global.QuOLabNexusReady || installNexusAPI();
 
   if (typeof global.fetch === 'function') {
     const originalFetch = global.fetch.bind(global);
