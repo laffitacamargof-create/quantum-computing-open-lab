@@ -152,6 +152,7 @@ const BASE = {
   T:  () => [[C(1), C(0)], [C(0), cexp(Math.PI / 4)]],
   TDG:() => [[C(1), C(0)], [C(0), cexp(-Math.PI / 4)]],
   SX: () => [[C(.5, .5), C(.5, -.5)], [C(.5, -.5), C(.5, .5)]],
+  SXDG: () => [[C(.5, -.5), C(.5, .5)], [C(.5, .5), C(.5, -.5)]],
   RX: p => { const c = Math.cos(p[0] / 2), s = Math.sin(p[0] / 2); return [[C(c), C(0, -s)], [C(0, -s), C(c)]]; },
   RY: p => { const c = Math.cos(p[0] / 2), s = Math.sin(p[0] / 2); return [[C(c), C(-s)], [C(s), C(c)]]; },
   RZ: p => [[cexp(-p[0] / 2), C(0)], [C(0), cexp(p[0] / 2)]],
@@ -160,11 +161,11 @@ const BASE = {
     return [[C(c), [-s * e1[0], -s * e1[1]]], [[s * e2[0], s * e2[1]], [c * e3[0], c * e3[1]]]]; },
   SWAP: null
 };
-const NPARAM = { RX: 1, RY: 1, RZ: 1, P: 1, U: 3 };
+const NPARAM = { RX: 1, RY: 1, RZ: 1, P: 1, U: 3, RXX: 1, RYY: 1, RZZ: 1 };
 const ALIAS = {
   I: { b: 'I', k: 0 }, ID: { b: 'I', k: 0 }, X: { b: 'X', k: 0 }, Y: { b: 'Y', k: 0 }, Z: { b: 'Z', k: 0 }, H: { b: 'H', k: 0 },
   S: { b: 'S', k: 0 }, SDG: { b: 'SDG', k: 0 }, SDAG: { b: 'SDG', k: 0 }, T: { b: 'T', k: 0 }, TDG: { b: 'TDG', k: 0 }, TDAG: { b: 'TDG', k: 0 },
-  SX: { b: 'SX', k: 0 }, RX: { b: 'RX', k: 0 }, RY: { b: 'RY', k: 0 }, RZ: { b: 'RZ', k: 0 },
+  SX: { b: 'SX', k: 0 }, SXDG: { b: 'SXDG', k: 0 }, RX: { b: 'RX', k: 0 }, RY: { b: 'RY', k: 0 }, RZ: { b: 'RZ', k: 0 },
   P: { b: 'P', k: 0 }, PHASE: { b: 'P', k: 0 }, U1: { b: 'P', k: 0 }, U: { b: 'U', k: 0 }, U3: { b: 'U', k: 0 },
   CX: { b: 'X', k: 1 }, CNOT: { b: 'X', k: 1 }, CY: { b: 'Y', k: 1 }, CZ: { b: 'Z', k: 1 }, CH: { b: 'H', k: 1 },
   U2: { b: 'U', k: 0 },
@@ -172,6 +173,7 @@ const ALIAS = {
   CU: { b: 'U', k: 1 }, CU2: { b: 'U', k: 1 }, CU3: { b: 'U', k: 1 },
   CRX: { b: 'RX', k: 1 }, CRY: { b: 'RY', k: 1 }, CRZ: { b: 'RZ', k: 1 }, CSX: { b: 'SX', k: 1 },
   CCX: { b: 'X', k: 2 }, TOFFOLI: { b: 'X', k: 2 }, CCZ: { b: 'Z', k: 2 }, MCX: { b: 'X', k: 1 }, MCZ: { b: 'Z', k: 1 },
+  ISWAP: { b: 'ISWAP', k: 0 }, RXX: { b: 'RXX', k: 0 }, RYY: { b: 'RYY', k: 0 }, RZZ: { b: 'RZZ', k: 0 },
   SWAP: { b: 'SWAP', k: 0 }, CSWAP: { b: 'SWAP', k: 1 }, FREDKIN: { b: 'SWAP', k: 1 },
   OPAQUE: { skip: true, warn: true }, BARRIER: { skip: true }, MEASURE: { skip: true, warn: true }, M: { skip: true, warn: true }
 };
@@ -224,7 +226,7 @@ function normalizeGate(raw, n, warnings) {
     return { name: nameRaw, base: 'MATRIX', c, t, params: [], matrix, layer: raw.layer };
   }
   if (!t.length && qs.length) { if (!c.length) { c = qs.slice(0, def.k); t = qs.slice(def.k); } else t = qs; }
-  const need = def.b === 'SWAP' ? 2 : 1;
+  const need = (def.b === 'SWAP' || ['ISWAP','RXX','RYY','RZZ'].includes(nameRaw)) ? 2 : 1;
   if (t.length !== need) throw new Error(nameRaw + ' needs ' + need + ' target qubit(s)');
   if (c.length < def.k) throw new Error(nameRaw + ' needs ' + def.k + ' control qubit(s)');
   const all = c.concat(t);
@@ -239,6 +241,15 @@ function normalizeGate(raw, n, warnings) {
   if (nameRaw === 'CU' && params.length === 4 && params.every(Number.isFinite)) {
     const baseMatrix=BASE.U(params.slice(0,3)), phase=cexp(params[3]);
     const matrix=baseMatrix.map(row=>row.map(z=>[z[0]*phase[0]-z[1]*phase[1],z[0]*phase[1]+z[1]*phase[0]]));
+    return {name:nameRaw,base:'MATRIX',c,t,params:[],matrix,layer:raw.layer};
+  }
+  if (['ISWAP','RXX','RYY','RZZ'].includes(nameRaw)) {
+    const z=C(0), theta=params[0]||0, co=Math.cos(theta/2), si=Math.sin(theta/2);
+    let matrix;
+    if(nameRaw==='ISWAP') matrix=[[C(1),z,z,z],[z,z,C(0,1),z],[z,C(0,1),z,z],[z,z,z,C(1)]];
+    else if(nameRaw==='RXX') matrix=[[C(co),z,z,C(0,-si)],[z,C(co),C(0,-si),z],[z,C(0,-si),C(co),z],[C(0,-si),z,z,C(co)]];
+    else if(nameRaw==='RYY') matrix=[[C(co),z,z,C(0,si)],[z,C(co),C(0,-si),z],[z,C(0,-si),C(co),z],[C(0,si),z,z,C(co)]];
+    else matrix=[[cexp(-theta/2),z,z,z],[z,cexp(theta/2),z,z],[z,z,cexp(theta/2),z],[z,z,z,cexp(-theta/2)]];
     return {name:nameRaw,base:'MATRIX',c,t,params:[],matrix,layer:raw.layer};
   }
   const np = NPARAM[def.b] || 0;
@@ -522,7 +533,7 @@ function parseFrameworkCode(source) {
   const add = (name, controls, targets, params=[]) => {const all=[...controls,...targets];if(!all.length||all.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid qubit index in '+name);n=Math.max(n,...all.map(q=>q+1));gates.push({g:name,c:controls,t:targets,p:params});};
   const addMatrix = (matrix, targets) => {if(!targets.length)throw new Error('A unitary matrix needs target wires.');if(targets.some(q=>!Number.isInteger(q)||q<0))throw new Error('Invalid unitary target wire.');n=Math.max(n,...targets.map(q=>q+1));gates.push({g:'UNITARY',c:[],t:targets,p:[],matrix});};
   const canonical = name => ({CNOT:'CX',TOFFOLI:'CCX',CCNOT:'CCX',PAULIX:'X',PAULIY:'Y',PAULIZ:'Z',HADAMARD:'H',IDENTITY:'I',PHASESHIFT:'P',ADJOINTS:'SDG'}[name.toUpperCase()]||name.toUpperCase());
-  const qiskitMap={qft:'QFT',h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',u1:'P',u2:'U2',u3:'U3',cu:'CU',cu1:'CU1',cu2:'CU2',cu3:'CU3',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
+  const qiskitMap={qft:'QFT',h:'H',x:'X',y:'Y',z:'Z',s:'S',sdg:'SDG',t:'T',tdg:'TDG',sx:'SX',rx:'RX',ry:'RY',rz:'RZ',p:'P',u:'U',u1:'P',u2:'U2',u3:'U3',cu:'CU',cu1:'CU1',cu2:'CU2',cu3:'CU3',sxdg:'SXDG',iswap:'ISWAP',rxx:'RXX',ryy:'RYY',rzz:'RZZ',cx:'CX',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',cp:'CP',crx:'CRX',cry:'CRY',crz:'CRZ',swap:'SWAP',ccx:'CCX',toffoli:'CCX',ccz:'CCZ',cswap:'CSWAP',measure:'MEASURE',barrier:'BARRIER'};
   const pennMap={QFT:'QFT',QubitUnitary:'UNITARY',Hadamard:'H',PauliX:'X',PauliY:'Y',PauliZ:'Z',S:'S',T:'T',Identity:'I',RX:'RX',RY:'RY',RZ:'RZ',PhaseShift:'P',CNOT:'CX',CZ:'CZ',CY:'CY',CRX:'CRX',CRY:'CRY',CRZ:'CRZ',SWAP:'SWAP',Toffoli:'CCX',CSWAP:'CSWAP'};
   const cirqMap={qft:'QFT',MatrixGate:'UNITARY',H:'H',X:'X',Y:'Y',Z:'Z',S:'S',T:'T',rx:'RX',ry:'RY',rz:'RZ',CNOT:'CX',CX:'CX',CZ:'CZ',SWAP:'SWAP',CCX:'CCX',TOFFOLI:'CCX',CCZ:'CCZ'};
   const braketMap={qft:'QFT',unitary:'UNITARY',h:'H',x:'X',y:'Y',z:'Z',i:'I',s:'S',si:'SDG',t:'T',ti:'TDG',v:'SX',rx:'RX',ry:'RY',rz:'RZ',phaseshift:'P',cnot:'CX',cy:'CY',cz:'CZ',ch:'CH',ccnot:'CCX',swap:'SWAP',cswap:'CSWAP'};
@@ -569,6 +580,9 @@ function parseFrameworkCode(source) {
         else if(g==='U2'){const q=qid(args[2]);add('U2',[],[q],args.slice(0,2).map(evalAngle));}
         else if(g==='U3'){const q=qid(args[3]||args[0]);add('U3',[],[q],args.slice(0,3).map(evalAngle));}
         else if(g==='U'){const q=qid(args[3]||args[0]);add('U',[],[q],args.slice(0,3).map(evalAngle));}
+        else if(g==='SXDG'){add('SXDG',[],[qid(args[0])]);}
+        else if(g==='ISWAP'){add('ISWAP',[],args.map(qid));}
+        else if(['RXX','RYY','RZZ'].includes(g)){add(g,[],args.slice(1,3).map(qid),[evalAngle(args[0])]);}
         else if(['CX','CY','CZ','CH','CP','CU1','CU2','CU3','CU','CRX','CRY','CRZ','SWAP','CCX','CCZ','CSWAP'].includes(g)){
           const paramCount=({CP:1,CU1:1,CU2:2,CU3:3,CU:4,CRX:1,CRY:1,CRZ:1})[g]||0;
           const qs=paramCount?args.slice(paramCount,paramCount+2).map(qid):args.map(qid);
