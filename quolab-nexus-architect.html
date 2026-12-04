@@ -3474,6 +3474,12 @@ function expandResearchTheoretical(g){
 }
 function openCircuitResearcher(){
  try{
+  /*OL-ANGLE-QUEUE*/
+  const researchWarnings=[],researchAngleQueue={};
+  try{const codeText=document.getElementById('code-ta')?.value||'';
+   const re=/\bqc\.(rx|ry|rz)\s*\(\s*([^,]+?)\s*,\s*(?:[A-Za-z_]\w*\s*\[\s*(\d+)\s*\]|(\d+))\s*\)/gi;let mm;
+   while((mm=re.exec(codeText))){const a=parseResearchAngle(mm[2]);if(a!==null){const k=mm[1].toUpperCase()+':'+Number(mm[3]??mm[4]);(researchAngleQueue[k]=researchAngleQueue[k]||[]).push(a);}}
+  }catch(_){}
   const gates=circuit.gates.flatMap(g=>{
    if(g.tg)return expandResearchTheoretical(g);
    if(g.block)throw new Error('Composite blocks must be opened and decomposed into primitive gates before research.');
@@ -3486,19 +3492,23 @@ function openCircuitResearcher(){
    else if(id==='SWAP'){out.t=[q,q2];}
    else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
    else out.t=[q];
-   let p=g.params||g.p||g.theta||g.angle;
-   if(p===undefined&&['RX','RY','RZ'].includes(id)){
-    const code=document.getElementById('code-ta')?.value||'';
-    const re=new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(\\s*([^,]+),\\s*'+q+'\\s*\\)','i');
-    const m=code.match(re);if(m)p=parseResearchAngle(m[1]);
-    if(p===undefined||p===null)throw new Error(id+' angle could not be read exactly from the Qiskit source.');
+   /*OL-ANGLE-RECOVERY*/
+   let p=g.params??g.p??g.theta??g.angle;
+   if(['RX','RY','RZ'].includes(id)){
+    const queued=researchAngleQueue[id+':'+q]&&researchAngleQueue[id+':'+q].length?researchAngleQueue[id+':'+q].shift():undefined;
+    if((p===undefined||p===null||(Array.isArray(p)&&!p.length))&&queued!==undefined)p=[queued];
+    if(p===undefined||p===null||(Array.isArray(p)&&!p.length)){
+     const dc=String(g.def?.code||''),dm=dc.match(/\.(?:rx|ry|rz)\s*\(\s*([^,]+),/i),a=dm?parseResearchAngle(dm[1]):null;
+     if(a!==null){p=[a];researchWarnings.push(id+' on q'+q+': its angle was not stored, so the palette default ('+dm[1].trim()+') was used.');}
+     else throw new Error(id+' on q'+q+': its angle is not stored and could not be read from the Qiskit source.');
+    }
    }
    if(p!==undefined&&p!==null)out.p=Array.isArray(p)?p:[p];
    if(['RX','RY','RZ','P','U'].includes(out.g)&&!out.p)throw new Error(id+' is missing its exact gate parameter.');
    return [out];
   });
   const n=Number(circuit.qubits||1);
-  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{source:'Quantum Open Lab',circuit:{n,init:Array(n).fill('0'),gates}});
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{/*OL-WARNINGS*/source:'Quantum Open Lab',importWarnings:researchWarnings,circuit:{n,init:Array(n).fill('0'),gates}});
   notify('Opening Quantum Circuit Researcher...');
  }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
 }
@@ -3684,7 +3694,7 @@ window.addEventListener('message', e => {
 });
 
 window.addEventListener('message', e => {
-    const d = e.data || {};
+    const d = Object.assign({}, e.data || {}); /*OL-NO-MUTATE*/
     if (typeof d.type === 'string') {
         if (d.type.startsWith('OPENQ_')) d.type = 'QCOL_' + d.type.slice(6);
     }
@@ -3879,7 +3889,7 @@ try { tgMountPanel(); renderCircuit(); } catch (e) { console.error(e); }
 <script>
 window.addEventListener('message',e=>{
  if(e.source!==window.parent||e.origin!==location.origin)return;
- const d=e.data||{};if(d.type!=='OPENQ_RESEARCH_RETURN'||!d.snapshot)return;
+ const d=e.data||{};if((d.type!=='OPENQ_RESEARCH_RETURN'&&d.type!=='QCOL_RESEARCH_RETURN'/*OL-ACCEPT-BOTH*/)||!d.snapshot)return;
  try{
   const user=window.curUser||null, key='qcol_research_sessions_'+(user&&user.username||'local');
   const rows=JSON.parse(localStorage.getItem(key)||'[]');rows.unshift(d.snapshot);localStorage.setItem(key,JSON.stringify(rows.slice(0,50)));
