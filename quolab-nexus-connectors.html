@@ -110,6 +110,29 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
 .tool-picker{display:flex;flex-wrap:wrap;gap:.35rem;margin:.55rem 0}.ai .seg{grid-template-columns:repeat(2,1fr)}.ai .seg button.on[data-v="always"]{background:var(--pu)}.ai .seg button.on[data-v="off"]{background:var(--rd);color:#fff}.tool-picker button{border:1px solid var(--b2);background:transparent;color:var(--mu);border-radius:99px;padding:.28rem .55rem;font:.58rem var(--mono);cursor:pointer}.tool-picker button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,221,.08)}
 </style>
 <script defer src="quolab-nexus-keyboard.js?v=20261125-keyboard-1"></script>
+<script>
+/* NEXUS_BUILD_SYNC: every embedded tool reports its shell build before initialization. */
+(function nexusBuildHandshake(){
+  const host = window.parent !== window ? window.parent : window.opener;
+  if (!host) return;
+  const params = new URLSearchParams(location.search);
+  const build = params.get('v') || window.NEXUS_MODULE_BUILD || '';
+  const module = location.pathname.split('/').pop() || 'quolab-module';
+  try { host.postMessage({ type:'NEXUS_MODULE_BUILD', build, module }, location.origin); } catch (_) {}
+  window.addEventListener('message', function onNexusBuildMessage(event) {
+    if (event.source !== host || event.origin !== location.origin) return;
+    const data = event.data || {};
+    if (data.type === 'NEXUS_BUILD_OK') {
+      window.removeEventListener('message', onNexusBuildMessage);
+    } else if (data.type === 'NEXUS_BUILD_MISMATCH') {
+      const url = new URL(location.href);
+      url.searchParams.set('v', String(data.build || build));
+      url.searchParams.set('cb', String(Date.now()));
+      location.replace(url.href);
+    }
+  });
+})();
+</script>
 </head>
 <body>
 <header>
