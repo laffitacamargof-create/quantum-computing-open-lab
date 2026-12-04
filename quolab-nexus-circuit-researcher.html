@@ -81,7 +81,7 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
   <span class="badge" title="No gate errors, decoherence or measurement noise">IDEAL · NOISE OFF</span>
   <span class="sub" id="meta">no circuit</span>
   <span class="sp"></span>
-  <button id="btn-import-code" type="button">Paste / Import Code</button><button id="btn-return-save" type="button" style="display:none" title="Save this research session and return to the calling tool">↩ Return &amp; Save</button><button id="btn-load">Load circuit</button>
+  <button id="btn-import-code" type="button">Paste / Import Code</button><button id="btn-return-save" type="button" style="display:none" title="Save this research session and return to the calling tool">↩ Return &amp; Save</button><!--RS-BACK-BTN--><button id="btn-return-back" type="button" style="display:none" title="Return to the calling tool without saving">← Back</button><button id="btn-load">Load circuit</button>
 </header>
 <main>
   <section class="panel">
@@ -806,7 +806,7 @@ const PRESETS = {
 };
 function load(input, opts = {}) {
   if (opts && (opts.source || opts.returnTo || opts.cellId)) RESEARCH_SESSION = { source: opts.source || RESEARCH_SESSION.source, returnTo: opts.returnTo || RESEARCH_SESSION.returnTo, cellId: opts.cellId || RESEARCH_SESSION.cellId };
-  $('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none';
+  $('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none'; $('btn-return-back').style.display = RESEARCH_SESSION.returnTo ? '' : 'none'; /*RS-BACK-SHOW*/
   const sim = buildSim(typeof input === 'string' ? JSON.parse(input) : input);
   pause(); APP.sim = sim; APP.step = 0; APP.anim = null;
   $('meta').textContent = (sim.title ? sim.title + ' · ' : '') + sim.n + ' qubit' + (sim.n > 1 ? 's' : '') + ' · ' + sim.layers.length + ' step' + (sim.layers.length === 1 ? '' : 's') + (opts.source ? ' · from ' + opts.source : '');
@@ -834,6 +834,7 @@ $('btn-return-save').onclick = () => {
       step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0, speed: APP.speed, state: APP.sim ? 'paused' : 'empty' } };
   try { window.parent.postMessage(payload, location.origin); } catch (_) {}
 };
+/*RS-BACK-HANDLER*/$('btn-return-back').onclick = () => { pause(); try { window.parent.postMessage({ type: 'QUOLAB_RESEARCH_BACK' }, location.origin); } catch (_) {} };
 $('btn-import-code').onclick = () => { $('code-dialog').classList.add('open'); $('code-status').textContent='Paste code, then detect or interpret it.'; };
 $('code-close').onclick = () => $('code-dialog').classList.remove('open');
 $('code-source').addEventListener('input', () => { const v=$('code-source').value.trim(); if(!v){$('code-framework').textContent='Framework: waiting for code';return;} try{const r=parseFrameworkCode(v);$('code-framework').textContent='Detected: '+r.framework+' · '+r.n+' qubits · '+r.gates.length+' gates';}catch(e){$('code-framework').textContent='Detecting framework / incomplete code…';} });
@@ -871,7 +872,7 @@ window.addEventListener('message', e => {
     const opts={source:e.data.source||'host',returnTo:e.data.returnTo||null,cellId:e.data.cellId||null};
     // Keep the return path visible even if one importer rejects the incoming source; the structured fallback can still be loaded.
     RESEARCH_SESSION = { source:opts.source, returnTo:opts.returnTo, cellId:opts.cellId };
-    $('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none';
+    $('btn-return-save').style.display = RESEARCH_SESSION.returnTo ? '' : 'none'; $('btn-return-back').style.display = RESEARCH_SESSION.returnTo ? '' : 'none'; /*RS-BACK-SHOW*/
     let imported = null, sourceError = null;
     if(typeof e.data.sourceCode==='string'&&e.data.sourceCode.trim()){
       try { imported = parseFrameworkCode(e.data.sourceCode); }
@@ -893,7 +894,7 @@ window.addEventListener('message', e => {
     }else if(sourceError) throw new Error(sourceError);
     else throw new Error('The host did not provide a readable source or structured circuit.');
     if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true,sourceFallback:!!sourceError},e.origin);
-  }catch(err){if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:false,error:String(err.message)},e.origin);}
+  }catch(err){/*RS-LOAD-ERROR*/$('meta').textContent='⚠ Could not load the circuit sent by '+(e.data.source||'the host')+': '+String(err.message).slice(0,200);if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:false,error:String(err.message)},e.origin);}
 });
 window.QuOLabCircuitResearcher = { version: '1.7.0', executionProfile: RESEARCH_EXECUTION_PROFILE, parseFrameworkCode, load, setStep, play, pause, getState: () => ({ step: APP.step, steps: APP.sim ? APP.sim.layers.length : 0 }), buildSim, presets: PRESETS };
 (function boot() {
