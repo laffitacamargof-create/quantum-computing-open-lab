@@ -79,18 +79,18 @@ async function waitForPyCall(frame,iframeId){
     // Quantum Open Lab: invoke the same runServerCode function wired to its RUN button.
     await openModule(page,MODULES[0]);
     const open=await findFrame(page,MODULES[0].file);
-    await open.waitForFunction(()=>engineURL==='https://nexus-connectors.invalid'&&engineOK===true,{timeout:12000});
+    await open.waitForFunction(()=>document.getElementById('eng-badge')?.textContent.includes('NEXUS CONNECTOR ACTIVE'),undefined,{timeout:12000});
     report.open_lab=await open.evaluate(async()=>{
       document.getElementById('code-ta').value='from qiskit import QuantumCircuit\nqc = QuantumCircuit(1, 1)\nqc.h(0)\nqc.measure(0, 0)';
       await runServerCode();
-      return {output:document.getElementById('out-body').innerText,engineURL,engineOK};
+      return {output:document.getElementById('out-body').innerText,engineStatus:document.getElementById('eng-badge')?.textContent||''};
     });
     if(!report.open_lab.output.includes('EXECUTED_A'))report.status='failed';
 
     // Quantum Notebook: run an actual circuit cell, not a direct broker probe.
     await openModule(page,MODULES[1]);
     const notebook=await findFrame(page,MODULES[1].file);
-    await notebook.waitForFunction(()=>engineURL==='https://nexus-connectors.invalid'&&engineOK===true,{timeout:15000});
+    await notebook.waitForFunction(()=>document.getElementById('eng-badge')?.textContent.includes('NEXUS CONNECTOR ACTIVE'),undefined,{timeout:15000});
     report.notebook=await notebook.evaluate(async()=>{
       if(!cells.length)addCellAt(-1,'circuit');
       const cell=cells[0];cell.type='circuit';
@@ -98,7 +98,7 @@ async function waitForPyCall(frame,iframeId){
       cell.circuitData={qubits:1,gates:[]};
       renderCells();
       await runCell(cell.id);
-      return {output:document.getElementById('out-'+cell.id)?.innerText||'',engineURL,engineOK,cellId:cell.id};
+      return {output:document.getElementById('out-'+cell.id)?.innerText||'',engineStatus:document.getElementById('eng-badge')?.textContent||'',cellId:cell.id};
     });
     if(!report.notebook.output.includes('EXECUTED_B'))report.status='failed';
 
