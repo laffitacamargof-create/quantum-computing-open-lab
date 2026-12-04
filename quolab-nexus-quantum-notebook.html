@@ -2776,6 +2776,10 @@ window.addEventListener('message',e=>{
     }
     // Persist the complete researcher session on the originating cell, not only in the portal.
     cell.researchSnapshot = JSON.parse(JSON.stringify(d.snapshot));
+    if (d.circuitData && Array.isArray(d.circuitData.gates)) {
+      cell.circuitData = JSON.parse(JSON.stringify(d.circuitData));
+      cell.circuitData.qubits = Number(cell.circuitData.qubits) || Number(d.snapshot.circuit?.n) || 1;
+    }
     cell.output = '';
     cell.exec_count = null;
     cell.errorLine = null;
@@ -3014,6 +3018,7 @@ window.addEventListener('message',e=>{
  const cell=cells.find(c=>c.id===cellId);
  if(!cell||cell.type!=='circuit'){notify('Research returned, but its originating circuit cell was not found.',5000);return;}
  cell.researchSnapshot=d.snapshot;
+ if(d.circuitData&&Array.isArray(d.circuitData.gates))cell.circuitData=JSON.parse(JSON.stringify(d.circuitData));
  _editingCellId=cell.id;
  saveCurrentNb(false);
  renderCells();
