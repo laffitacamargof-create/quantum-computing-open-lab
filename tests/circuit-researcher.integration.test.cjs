@@ -83,6 +83,21 @@ check('Notebook forwards unresolved parameter diagnostics to Researcher',()=>{
  if(!/importWarnings:warnings\.slice\(\)/.test(files.notebook))throw new Error('Notebook does not send import warnings');
  if(!/e\.data\.importWarnings\)\)APP\.sim\.warnings\.push/.test(files.researcher))throw new Error('Researcher does not display Notebook import warnings');
 });
+check('Shell converts the Researcher snapshot into a visual-editor circuit and returns it to the exact source tool',()=>{
+  has(files.shell,/const researcherCircuit = snapshot\.circuit[\s\S]{0,500}const circuitData = researcherCircuit \? \{/,'Shell does not reconstruct visual circuit data from the Researcher snapshot');
+  has(files.shell,/target\.contentWindow\.postMessage\(\{ type:'OPENQ_RESEARCH_RETURN', snapshot:record, circuitData, cellId:ctx\.cellId, source:ctx\.screen \}/,'Shell return message omits reconstructed circuit or origin');
+});
+check('Notebook restores the returned Researcher circuit into its original visual cell',()=>{
+  has(files.notebook,/cell\.researchSnapshot = JSON\.parse\(JSON\.stringify\(d\.snapshot\)\)[\s\S]{0,300}cell\.circuitData = JSON\.parse\(JSON\.stringify\(d\.circuitData\)\)/,'Notebook stores the research snapshot but drops the visual circuit');
+});
+check('Open Lab restores the returned Researcher circuit and preserves the Notebook return control',()=>{
+  has(files.openLab,/returnTo:'architect',sourceCode:document\.getElementById\('code-ta'\)\?\.value/,'Open Lab does not register its own return target when launching Researcher');
+  has(files.openLab,/if\(d\.circuitData&&Array\.isArray\(d\.circuitData\.gates\)\)[\s\S]{0,500}renderCircuit\(\);updateCircuitInfo\(\);updateCodeFromCircuit\(\)/,'Open Lab does not hydrate the returned Researcher circuit');
+});
+check('Notebook to Open Lab edit session exposes Save and Return',()=>{
+  has(files.openLab,/if\(d\.type === 'QCOL_OPEN_ARCHITECT_EDIT'\)[\s\S]{0,500}btnBack\.style\.display=''/,'Open Lab does not show Save and Return when Notebook opens a visual cell');
+  has(files.openLab,/type:\s*'OPENQ_CIRCUIT_RETURN'[\s\S]{0,250}circuitData:\s*circuitData/,'Open Lab return does not include the edited structured circuit');
+});
 check('Researcher simulator executes RX/RY/RZ imported from Notebook',()=>{
  const start=files.researcher.indexOf('/*CORE-START*/'),end=files.researcher.indexOf('/*CORE-END*/')+'/*CORE-END*/'.length;
  const sim=new Function(files.researcher.slice(start,end)+';return buildSim;')();
