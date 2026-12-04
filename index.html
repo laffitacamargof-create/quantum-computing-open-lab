@@ -1560,7 +1560,22 @@ class QuOLabNexusConfigSyncReader {
       if (!ctx || !ctx.screen || ctx.screen === 'circuit-researcher' || !iframes[ctx.screen]) { notify('No calling tool is available to return to.'); return; }
       const snapshot = d.snapshot && typeof d.snapshot === 'object' ? d.snapshot : null;
       if (!snapshot) return;
-      const record = { ...snapshot, source: ctx.screen, cellId: ctx.cellId, savedAt: snapshot.savedAt || new Date().toISOString() };
+      const researcherCircuit = snapshot.circuit && Array.isArray(snapshot.circuit.gates) ? snapshot.circuit : null;
+      const circuitData = researcherCircuit ? {
+        qubits: Math.max(1, Number(researcherCircuit.n) || 1),
+        gates: researcherCircuit.gates.map((g, i) => {
+          const controls = Array.isArray(g.c) ? g.c.map(Number) : [];
+          const targets = Array.isArray(g.t) ? g.t.map(Number) : [];
+          const item = { id:String(g.g || g.name || '').toUpperCase(), uid:i+1 };
+          if (Array.isArray(g.p) && g.p.length) item.params=g.p.slice();
+          if (controls.length && targets.length) { item.controls=controls; item.targets=targets; item.q=controls[0]; item.q2=targets[0]; if(controls.length>1)item.q3=controls[1]; }
+          else if(targets.length>1){item.qs=targets;item.q=targets[0];item.q2=targets[1];if(targets.length>2)item.q3=targets[2];}
+          else if(targets.length===1)item.q=targets[0];
+          if(g.matrix)item.matrix=g.matrix;
+          return item;
+        })
+      } : null;
+      const record = { ...snapshot, source: ctx.screen, cellId: ctx.cellId, circuitData, savedAt: snapshot.savedAt || new Date().toISOString() };
       try {
         const key = 'quolab_circuit_research_sessions';
         const list = JSON.parse(localStorage.getItem(key) || '[]');
@@ -1569,7 +1584,7 @@ class QuOLabNexusConfigSyncReader {
       const target = iframes[ctx.screen];
       if (!target || !target.contentWindow) { notify('Research saved, but the original tool is not available.'); return; }
       nav(ctx.screen);
-      try { target.contentWindow.postMessage({ type:'OPENQ_RESEARCH_RETURN', snapshot:record, cellId:ctx.cellId }, location.origin); } catch (_) {}
+      try { target.contentWindow.postMessage({ type:'OPENQ_RESEARCH_RETURN', snapshot:record, circuitData, cellId:ctx.cellId, source:ctx.screen }, location.origin); } catch (_) {}
       notify('Research saved. Returned to ' + ctx.screen + '.');
       window.__QUOLAB_RESEARCH_RETURN = null;
       return;
