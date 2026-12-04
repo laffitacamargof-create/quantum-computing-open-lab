@@ -3508,7 +3508,7 @@ function openCircuitResearcher(){
    return [out];
   });
   const n=Number(circuit.qubits||1);
-  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{/*OL-WARNINGS*/source:'Quantum Open Lab',importWarnings:researchWarnings,circuit:{n,init:Array(n).fill('0'),gates}});
+  postCore('OPENQ_OPEN_CIRCUIT_RESEARCH',{/*OL-WARNINGS*/source:'Quantum Open Lab',returnTo:'architect',sourceCode:document.getElementById('code-ta')?.value||'',importWarnings:researchWarnings,circuit:{n,init:Array(n).fill('0'),gates}});
   notify('Opening Quantum Circuit Researcher...');
  }catch(error){notify('Research unavailable: '+String(error.message||error),5000);}
 }
@@ -3893,7 +3893,13 @@ window.addEventListener('message',e=>{
  try{
   const user=window.curUser||null, key='qcol_research_sessions_'+(user&&user.username||'local');
   const rows=JSON.parse(localStorage.getItem(key)||'[]');rows.unshift(d.snapshot);localStorage.setItem(key,JSON.stringify(rows.slice(0,50)));
-  if(typeof notify==='function')notify('Research session saved.');
+  if(d.circuitData&&Array.isArray(d.circuitData.gates)){
+    const qCount=Math.max(1,Math.min(MAX_QUBITS,Number(d.circuitData.qubits)||1));
+    circuit={qubits:qCount,gates:d.circuitData.gates.map((g,i)=>{const base=findGateDef(g.id)||{};return {...g,uid:Number.isFinite(Number(g.uid))?Number(g.uid):nextId+i,def:{...base,...(g.def||{}),code:g.def?.code||base.code||''}};})};
+    nextId=Math.max(nextId,...circuit.gates.map(g=>(Number(g.uid)||0)+1),1);
+    renderCircuit();updateCircuitInfo();updateCodeFromCircuit();
+  }
+  if(typeof notify==='function')notify('Research session returned to Quantum Open Lab with its circuit restored.');
  }catch(err){console.warn('Could not persist research session',err);}
 });
 </script>
