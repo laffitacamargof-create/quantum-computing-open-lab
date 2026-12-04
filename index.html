@@ -1547,7 +1547,7 @@ class QuOLabNexusConfigSyncReader {
       const returnTo = directReturn || Object.keys(iframes).find(name => name !== 'circuit-researcher' &&
         iframes[name] && iframes[name].contentWindow === e.source) || moduleOf(e.source);
       if (!returnTo || returnTo === 'circuit-researcher' || !iframes[returnTo] ||
-          !d.circuit || typeof d.circuit !== 'object') return;
+          !d.circuit || typeof d.circuit !== 'object') { /*SH-VISIBLE-REJECT*/ notify('Circuit Researcher could not open: ' + (!d.circuit ? 'the calling tool sent no circuit.' : 'the calling tool could not be identified.')); return; }
       window.__QUOLAB_RESEARCH_RETURN = { screen: returnTo, cellId: d.cellId || null, openedAt: Date.now() };
       nav('circuit-researcher');
       _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit,sourceCode:typeof d.sourceCode==='string'?d.sourceCode:null,importWarnings:Array.isArray(d.importWarnings)?d.importWarnings:[]});
@@ -1572,6 +1572,13 @@ class QuOLabNexusConfigSyncReader {
       try { target.contentWindow.postMessage({ type:'OPENQ_RESEARCH_RETURN', snapshot:record, cellId:ctx.cellId }, location.origin); } catch (_) {}
       notify('Research saved. Returned to ' + ctx.screen + '.');
       window.__QUOLAB_RESEARCH_RETURN = null;
+      return;
+    }
+    if (d.type === 'QUOLAB_RESEARCH_BACK') { /*SH-BACK*/
+      const rf = iframes['circuit-researcher'];
+      if (!rf || e.source !== rf.contentWindow) return;
+      const bctx = window.__QUOLAB_RESEARCH_RETURN;
+      if (bctx && bctx.screen && bctx.screen !== 'circuit-researcher' && iframes[bctx.screen]) nav(bctx.screen); else nav('home');
       return;
     }
     if (d.type === 'QUOLAB_RESEARCH_LOADED') {
