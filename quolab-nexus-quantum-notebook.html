@@ -734,6 +734,11 @@ function openCircuitResearch(cellId){
   // Always send the structured representation as a fallback, even when original source is present.
   // The Researcher tries source parsing first and falls back to these normalized gates if a framework
   // statement is outside its safe parser's supported syntax.
+  /*NB-ANGLE-QUEUE*/
+  const researchAngleQueue={};
+  if(sourceCode){try{parseQiskitCircuitCode(sourceCode).circuitData.gates.forEach(sg=>{
+    if(['RX','RY','RZ'].includes(sg.id)&&Array.isArray(sg.params)&&sg.params.length&&Number.isFinite(sg.params[0])){
+      (researchAngleQueue[sg.id+':'+sg.q]=researchAngleQueue[sg.id+':'+sg.q]||[]).push(sg.params[0]);}});}catch(_){}}
   const gates=data.gates.flatMap(g=>{
    if(g.tg)return expandResearchTheoretical(g);
    const id=String(g.id||g.g||'').toUpperCase(),q=Number(g.q),q2=g.q2===undefined?undefined:Number(g.q2),q3=g.q3===undefined?undefined:Number(g.q3);
@@ -754,13 +759,16 @@ function openCircuitResearch(cellId){
    else if(id==='M'||id==='MEASURE'){out.g='MEASURE';out.t=[q];}
    else out.t=[q];
    let p=[g.params,g.p,g.theta,g.angle,g.parameter,g.rotation,g.phi].find(v=>v!==undefined&&v!==null&&(!Array.isArray(v)||v.length>0));
-   // Some visual-gate records contain the exact parameter only in their source snippet.
-   // Recover that value before considering the palette's documented default expression.
-   if(p===undefined&&['RX','RY','RZ'].includes(id)){
-    const codeLine=sourceCode.split(/\r?\n/).find(line=>new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(').test(line))||'';
-    const match=codeLine.match(new RegExp('\\bqc\\.'+id.toLowerCase()+'\\s*\\(\\s*([^,]+),\\s*(?:[A-Za-z_]\\w*\\s*\\[\\s*'+q+'\\s*\\]|'+q+')\\s*\\)','i'));
-    if(match){const angle=parseResearchAngle(match[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}
-    if(p===undefined){const defCode=String(g.def?.code||NB_GATE_DEFS[id]?.code||'');const dm=defCode.match(/\.(?:rx|ry|rz)\s*\(\s*([^,]+),/i);if(dm){const angle=parseResearchAngle(dm[1],{PI:Math.PI,pi:Math.PI});if(angle!==null)p=[angle];}}
+   /*NB-ANGLE-RECOVERY*/
+   // Un RX/RY/RZ visual puede no guardar su angulo. Se recupera del codigo de la celda por tipo y qubit.
+   if(['RX','RY','RZ'].includes(id)){
+    const queued=researchAngleQueue[id+':'+q]&&researchAngleQueue[id+':'+q].length?researchAngleQueue[id+':'+q].shift():undefined;
+    if(p===undefined&&queued!==undefined)p=[queued];
+    if(p===undefined){
+     const defCode=String(g.def?.code||NB_GATE_DEFS[id]?.code||''),dm=defCode.match(/\.(?:rx|ry|rz)\s*\(\s*([^,]+),/i);
+     const angle=dm?parseResearchAngle(dm[1],{PI:Math.PI,pi:Math.PI}):null;
+     if(angle!==null){p=[angle];warnings.push(id+' on q'+q+': its angle was not stored, so the palette default ('+dm[1].trim()+') was used.');}
+    }
    }
    if(p!==undefined)out.p=Array.isArray(p)?p:[p];
    if(g.parameterResolved===false||g.resolved===false){out.g='OPAQUE';out.label=id;out.reason='Unresolved symbolic parameter: '+String(g.parameterExpression||'parameter');return [out];}
