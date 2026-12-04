@@ -3897,5 +3897,30 @@ window.addEventListener('message',e=>{
  }catch(err){console.warn('Could not persist research session',err);}
 });
 </script>
+
+<script>
+/* NEXUS_BUILD_SYNC: announce the exact shell build carried in the iframe URL. */
+(function nexusBuildHandshake(){
+  const host = window.parent !== window ? window.parent : window.opener;
+  if (!host) return;
+  const params = new URLSearchParams(location.search);
+  const build = params.get('v') || '';
+  try {
+    host.postMessage({ type: 'NEXUS_MODULE_BUILD', build, module: 'quolab-nexus-architect.html' }, location.origin);
+  } catch (_) {}
+  window.addEventListener('message', function onNexusBuildMessage(event) {
+    if (event.source !== host || event.origin !== location.origin) return;
+    const data = event.data || {};
+    if (data.type === 'NEXUS_BUILD_OK') {
+      window.removeEventListener('message', onNexusBuildMessage);
+    } else if (data.type === 'NEXUS_BUILD_MISMATCH') {
+      const url = new URL(location.href);
+      url.searchParams.set('v', String(data.build || build));
+      url.searchParams.set('cb', String(Date.now()));
+      location.replace(url.href);
+    }
+  });
+})();
+</script>
 </body>
 </html>
