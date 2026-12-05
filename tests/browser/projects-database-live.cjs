@@ -117,6 +117,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
       gateArray: Array.isArray(cells.find(c => c.type === 'circuit')?.circuitData?.gates),
       sourceMatches: (document.querySelector('.circ-source-preview')?.textContent || '').trim() === (cells.find(c => c.type === 'circuit')?.hiddenCode || '').trim(),
+      normalModeCircuitSource: (() => {
+        const previousMode = _expositionMode;
+        try {
+          _expositionMode = false;
+          return buildCellEl(cells.find(c => c.type === 'circuit'), 0).querySelector('.circ-source-preview')?.textContent || '';
+        } finally { _expositionMode = previousMode; }
+      })(),
       cellTypes: cells.map(c => c.type)
     }));
     assert.equal(fullOpened.title, 'nanotecnologia_computacion_cuantica');
