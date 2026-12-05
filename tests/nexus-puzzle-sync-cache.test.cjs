@@ -34,6 +34,14 @@ for (const file of keyboardPages) {
   assert.doesNotMatch(html, /quolab-nexus-keyboard\.js\?v=202611/,
     file + ' must not retain a stale keyboard cache key');
 }
+const shellBuild = shell.match(/NEXUS_BUILD\s*=\s*['"]([^'"]+)['"]/);
+assert.ok(shellBuild, 'The shell must define NEXUS_BUILD');
+for (const file of keyboardPages) {
+  const html = fs.readFileSync(file, 'utf8');
+  const moduleBuild = html.match(/NEXUS_MODULE_BUILD\s*=\s*['"]([^'"]+)['"]/);
+  assert.ok(moduleBuild, file + ' must define NEXUS_MODULE_BUILD');
+  assert.equal(moduleBuild[1], shellBuild[1], file + ' must share the shell build identifier');
+}
 assert.match(shell, /document\.write\(['"]<script defer src="quolab-nexus-keyboard\.js\?v=['"]\+encodeURIComponent\(NEXUS_BUILD\)/,
   'The main shell keyboard asset must use the shell build identifier');
 assert.doesNotMatch(shell, /quolab-nexus-keyboard\.js\?v=202611/,
