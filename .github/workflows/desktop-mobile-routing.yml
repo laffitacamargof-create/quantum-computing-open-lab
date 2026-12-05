@@ -40,3 +40,5 @@ jobs:
         run: node tests/browser/quantum-tool-execution.cjs
       - name: Verify Projects loads the persisted Supabase catalogue
         run: node tests/browser/projects-database-live.cjs
+      - name: Verify live Noise Lab REST endpoints and both simulator engines
+        run: node tests/browser/noise-lab-live-smoke.cjs
