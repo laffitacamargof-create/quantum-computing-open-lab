@@ -5,6 +5,19 @@ const vm = require('node:vm');
 
 (async () => {
   const noise = fs.readFileSync('quolab-nexus-noise.js', 'utf8');
+  const projectsPage = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
+  const notebookPage = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
+  const architectPage = fs.readFileSync('quolab-nexus-architect.html', 'utf8');
+  assert.match(projectsPage, /quolab-nexus-repo-sync\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
+    'Projects must load the updated repository sync using the shared build version');
+  assert.match(notebookPage, /quolab-nexus-repo-sync\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
+    'Quantum Notebook must load the updated repository sync using the shared build version');
+  assert.match(notebookPage, /quolab-nexus-noise\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
+    'Quantum Notebook must load the updated Noise Lab client using the shared build version');
+  assert.match(architectPage, /quolab-nexus-noise\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
+    'Quantum Architect must load the updated Noise Lab client using the shared build version');
+  assert.doesNotMatch(projectsPage + notebookPage, /20261203-offline-notebook-recovery-3/,
+    'Stale repository-sync cache-busting tags must be removed');
   assert.match(noise, /r\.status === 404[\s\S]*Noise API route/,
     'A missing health route must fail fast with a clear HTTP 404');
   assert.match(noise, /await wake\(null, 15000\)/,
