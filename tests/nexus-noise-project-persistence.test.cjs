@@ -24,6 +24,16 @@ const vm = require('node:vm');
   assert.equal(recovered.fallbackFrom, 'mqt-yaqs');
   assert.match(recovered.warnings[0], /computed locally/i);
 
+  context.run = async () => { throw Object.assign(new Error('service unavailable'), { status: 503 }); };
+  const recovered503 = await context.testRunAny({ engine: 'mqt-yaqs', qasm: 'q', noise: {}, shots: 10 });
+  assert.equal(recovered503.fallbackFrom, 'mqt-yaqs',
+    'HTTP 5xx from the remote noise service must use the local simulator');
+
+  context.run = async () => { throw Object.assign(new Error('service busy'), { status: 429 }); };
+  const recovered429 = await context.testRunAny({ engine: 'mqt-yaqs', qasm: 'q', noise: {}, shots: 10 });
+  assert.equal(recovered429.fallbackFrom, 'mqt-yaqs',
+    'A busy remote noise service must use the local simulator');
+
   context.run = async () => { throw Object.assign(new Error('invalid noise'), { status: 422 }); };
   let validationError;
   try { await context.testRunAny({ engine: 'mqt-yaqs', qasm: 'q', noise: {}, shots: 10 }); }
@@ -32,6 +42,12 @@ const vm = require('node:vm');
     'Scientific validation errors must not be hidden by a local fallback');
 
   const sync = fs.readFileSync('quolab-nexus-repo-sync.js', 'utf8');
+  assert.match(sync, /maxAttempts = 3/,
+    'Notebook loading must use bounded retries instead of spinning forever');
+  assert.match(sync, /notebook_load_failed/,
+    'Notebook loading must return an actionable terminal error when no cache exists');
+  assert.match(sync, /hasCachedCatalogue/,
+    'An empty cached project catalogue must still render an explicit empty state');
   assert.match(sync, /Render the last durable catalogue immediately/,
     'Project catalogue must render from durable cache before cloud refresh');
   assert.match(sync, /snapshot\.content = fields\.content/,
