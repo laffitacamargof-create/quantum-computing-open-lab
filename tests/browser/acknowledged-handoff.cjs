@@ -29,7 +29,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   if(!nb){await ctx.close();continue;}
   await nb.evaluate(()=>{
    cells.push({id:'handoff-ack-test',type:'circuit',hiddenCode:'',circuitData:{qubits:1,gates:[]},output:'',exec_count:null,errorLine:null});
-   window.parent.postMessage({type:'OPENQ_OPEN_ARCHITECT_EDIT',cellId:'handoff-ack-test',code:'qc = QuantumCircuit(1)\\nqc.h(0)',circuitData:{qubits:1,gates:[{id:'H',q:0,uid:1,def:{sym:'H',bg:'#1a5fb4',code:'qc.h({q})'}}]}},'*');
+   window.parent.postMessage({type:'OPENQ_OPEN_ARCHITECT_EDIT',cellId:'handoff-ack-test',code:'qc = QuantumCircuit(1)\\nqc.h(0)',circuitData:{qubits:1,gates:[{id:'RY',q:0,uid:1,params:[0.7853981633974483],def:{sym:'RY',bg:'#1a5fb4',code:'qc.ry(0.7853981633974483, {q})'}}]}},'*');
   });
   await page.waitForTimeout(1600);
   const openlab=page.frames().find(f=>f.url().includes('quolab-nexus-architect.html'));
@@ -43,7 +43,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   if(visible){
    await openlab.evaluate(()=>document.getElementById('btn-back-nb').click());
    await page.waitForTimeout(1400);
-   const restored=await nb.evaluate(()=>{const c=cells.find(x=>x.id==='handoff-ack-test');return !!c&&!!c.circuitData&&c.circuitData.gates.length===1&&c.circuitData.gates[0].id==='H';});
+   const restored=await nb.evaluate(()=>{const c=cells.find(x=>x.id==='handoff-ack-test');return !!c&&!!c.circuitData&&c.circuitData.gates.length===1&&c.circuitData.gates[0].id==='RY'&&Math.abs(Number((c.circuitData.gates[0].params||c.circuitData.gates[0].p||[])[0])-0.7853981633974483)<1e-9;});
    check(profile.name+' Save and Return restaura el circuito en la celda original',restored);
   }else check(profile.name+' retorno de circuito omitido por botón ausente',false);
   // Verify the second handoff: Open Lab -> Circuit Researcher -> Open Lab.
@@ -51,8 +51,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    await nb.evaluate(()=>window.parent.postMessage({type:'OPENQ_NAV',screen:'architect'},'*'));
    await page.waitForTimeout(350);
    await openlab.evaluate(()=>{
-    circuit={qubits:1,gates:[{id:'H',q:0,uid:1,def:{sym:'H',bg:'#1a5fb4',code:'qc.h({q})'}}]};
-    document.getElementById('code-ta').value='qc = QuantumCircuit(1)\\nqc.h(0)';
+    circuit={qubits:1,gates:[{id:'RY',q:0,uid:1,params:[0.7853981633974483],def:{sym:'RY',bg:'#1a5fb4',code:'qc.ry(0.7853981633974483, {q})'}}]};
+    document.getElementById('code-ta').value='qc = QuantumCircuit(1)\\nqc.ry(0.7853981633974483, 0)';
     openCircuitResearcher();
    });
    await page.waitForTimeout(1500);
@@ -70,6 +70,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     await page.waitForTimeout(1500);
     const returned=await page.evaluate(()=>document.getElementById('screen-architect')?.classList.contains('active'));
     check(profile.name+' Circuit Researcher vuelve a Quantum Open Lab',returned);
+    const researcherRy=await openlab.evaluate(()=>circuit.gates.length===1&&circuit.gates[0].id==='RY'&&Math.abs(Number((circuit.gates[0].params||circuit.gates[0].p||[])[0])-0.7853981633974483)<1e-9);
+    check(profile.name+' Researcher conserva RY y su parámetro exacto',researcherRy);
     const singleReturn=await researcher.evaluate(()=>document.querySelectorAll('#btn-return-save,#btn-return-back').length===1);
     check(profile.name+' Researcher muestra un solo botón de regreso',singleReturn);
     await page.evaluate(()=>QuOLabNexus.nav('home'));
