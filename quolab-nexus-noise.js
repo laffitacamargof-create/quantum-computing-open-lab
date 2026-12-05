@@ -274,19 +274,31 @@
   let _health = null, _healthAt = 0, _caps = null;
   async function wake(onStatus, maxMs) {
     if (_health && Date.now() - _healthAt < 300000) return _health;
-    const t0 = Date.now(); let n = 0; maxMs = maxMs || 110000;
-    for (;;) {
-      try { const r = await tfetch(baseUrl() + '/qcol/health', {}, 9000); const j = await r.json(); if (j && j.ok) { _health = j; _healthAt = Date.now(); return j; } } catch (e) {}
-      n++; if (Date.now() - t0 > maxMs) throw new Error(t('srvDown'));
-      if (onStatus) onStatus(Math.round((Date.now() - t0) / 1000));
-      await new Promise(r => setTimeout(r, Math.min(5000, 1500 + n * 500)));
+    const t0 = Date.now(); let attempt = 0; maxMs = Math.min(maxMs || 18000, 18000);
+    while (Date.now() - t0 <= maxMs && attempt < 4) {
+      attempt++;
+      try {
+        const r = await tfetch(baseUrl() + '/qcol/health', {}, 7000);
+        if (r.status === 404) { const e = new Error('Noise API route /qcol/health returned HTTP 404; the configured Space does not expose the expected QuOLab noise API.'); e.status = 404; throw e; }
+        if (!r.ok) { const e = new Error('Noise health check HTTP ' + r.status); e.status = r.status; throw e; }
+        const j = await r.json();
+        if (j && j.ok) { _health = j; _healthAt = Date.now(); return j; }
+        throw new Error('Noise health endpoint returned an incompatible response');
+      } catch (e) {
+        if (e && e.status === 404) throw e;
+        if (attempt >= 4 || Date.now() - t0 >= maxMs) break;
+        if (onStatus) onStatus(Math.round((Date.now() - t0) / 1000));
+        await new Promise(r => setTimeout(r, Math.min(900 * Math.pow(2, attempt - 1), 4000)));
+      }
     }
+    throw new Error(t('srvDown'));
   }
   async function api(path, opts) {
     let r;
     try { r = await tfetch(baseUrl() + path, opts, 150000); }
     catch (e) { _health = null; await wake(null, 60000); r = await tfetch(baseUrl() + path, opts, 150000); }
     let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) { const e = new Error('Noise API HTTP ' + r.status + (r.status === 404 ? ' — endpoint not found' : '')); e.status = r.status; throw e; }
     if (!j) throw new Error(t('netfail') + ' (' + r.status + ')');
     return j;
   }
@@ -385,7 +397,17 @@
     if (eng !== BROWSER) { try { const h = await wake(opt.onWake); srvEngines = h.engines || []; } catch (e) { results.push({ name: t('srv'), res: { ok: false, error: 'servidor', detalle: t('srvOff') } }); eng = BROWSER; } }
     const list = eng === 'all' ? [BROWSER].concat(srvEngines) : [eng];
     const extra = { native: rl.native, corr: rl.corr, idle: rl.idle && vals.t1 > 0 && vals.t2 > 0 ? { T1: vals.t1, T2: vals.t2, tg1: vals.tg1, tg2: vals.tg2 } : null };
-    for (const e of list) results.push({ name: engName(e), res: await runAny({ engine: e, extra, qasm: q, noise, shots: e === BROWSER ? Math.min(shots, 50000) : Math.min(shots, 2048), seed }) });
+    for (const e of list) {
+      try {
+        results.push({ name: engName(e), res: await runAny({ engine: e, extra, qasm: q, noise, shots: e === BROWSER ? Math.min(shots, 50000) : Math.min(shots, 2048), seed }) });
+      } catch (error) {
+        if (e === BROWSER) throw error;
+        results.push({ name: engName(e), res: { ok: false, error: 'server_unavailable', detalle: error.message || t('srvOff') } });
+        if (!list.includes(BROWSER)) {
+          results.push({ name: engName(BROWSER), res: await simulateBrowser(q, noise, Math.min(shots, 50000), seed, extra) });
+        }
+      }
+    }
     if (cfg.ideal !== false && noise.channels && noise.channels.length) { try { results.push({ name: t('ideal_l'), res: await simulateBrowser(q, { schema_version: '1.0', channels: [] }, Math.min(Math.max(shots, 4096), 50000), seed), ideal: true }); } catch (e) {} }
     return { results, notes, noise, shots, vals, rl, list };
   }
@@ -494,7 +516,17 @@
         const eng = cfg.engine || BROWSER; let list = eng === 'all' ? engines.slice() : [eng]; const results = [];
         if (list.some(e => e !== BROWSER)) { try { await (ready || connect()); } catch (e) { list = list.filter(x => x === BROWSER); results.push({ name: t('srv'), res: { ok: false, error: 'servidor', detalle: t('srvOff') } }); if (!list.length) list = [BROWSER]; } }
         const v_ = cfg.vals, extra = { native: cfg.realism.native, corr: cfg.realism.corr, idle: cfg.realism.idle && v_.t1 > 0 && v_.t2 > 0 ? { T1: v_.t1, T2: v_.t2, tg1: v_.tg1, tg2: v_.tg2 } : null };
-        for (const e of list) results.push({ name: engName(e), res: await runAny({ engine: e, extra, qasm: q, noise, shots: e === BROWSER ? Math.min(shots, 50000) : Math.min(shots, 2048), seed }) });
+        for (const e of list) {
+          try {
+            results.push({ name: engName(e), res: await runAny({ engine: e, extra, qasm: q, noise, shots: e === BROWSER ? Math.min(shots, 50000) : Math.min(shots, 2048), seed }) });
+          } catch (error) {
+            if (e === BROWSER) throw error;
+            results.push({ name: engName(e), res: { ok: false, error: 'server_unavailable', detalle: error.message || t('srvOff') } });
+            if (!list.includes(BROWSER)) {
+              results.push({ name: engName(BROWSER), res: await simulateBrowser(q, noise, Math.min(shots, 50000), seed, extra) });
+            }
+          }
+        }
         if (cfg.ideal && noise.channels && noise.channels.length) {
           try { const r = await simulateBrowser(q, { schema_version: '1.0', channels: [] }, Math.min(Math.max(shots, 4096), 50000), seed); results.push({ name: t('ideal_l'), res: r, ideal: true }); } catch (e) {}
         }
@@ -508,7 +540,7 @@
     if ($('qn-save')) $('qn-save').onclick = () => { persist(currentCfg()); close(); };
     $('qn-run').onclick = go;
     try { getQasm(); } catch (e) { set('qn-status', 'qn-e', '❌ ' + e.message); }
-    fillEngines(); connect().catch(() => {});
+    fillEngines(); // no despertar el servidor remoto al abrir: el simulador local funciona sin red
     setTimeout(() => { try { $('qn-run').focus(); } catch (e) {} if (o.autorun || o.quick) go(); }, 50);
   }
   function close() { if (escFn) { document.removeEventListener('keydown', escFn, true); escFn = null; } if (ov && ov.parentNode) ov.parentNode.removeChild(ov); ov = null; }
