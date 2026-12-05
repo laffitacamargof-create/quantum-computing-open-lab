@@ -105,9 +105,9 @@ assert.match(researcher, /RYY:\s*\{\s*b:\s*'RYY'/, 'Researcher must support RYY'
 assert.match(researcher, /RZZ:\s*\{\s*b:\s*'RZZ'/, 'Researcher must support RZZ');
 assert.match(researcher, /rxx:'RXX',ryy:'RYY',rzz:'RZZ'/, 'Framework importer must recognize XX/YY/ZZ rotations');
 assert.match(researcher, /iswap:'ISWAP'/, 'Framework importer must recognize iSWAP');
-assert.match(researcher, /if\(imported\)\{[\s\S]*?else if\(hasStructured\)/,
-  'A successfully parsed framework source must be preferred over a lossy visual-block fallback');
+assert.match(researcher, /if\(hasStructured\)\{[\s\S]*?load\(e\.data\.circuit,opts\)[\s\S]*?else if\(imported\)/,
+  'A host-supplied structured circuit must take precedence over a potentially lossy source parser');
 assert.match(shell, /QUOLAB_RESEARCH_RETURN_SAVE[\s\S]*?OPENQ_RESEARCH_RETURN/,
   'Shell must preserve the researcher return-and-save bridge');
 
-console.log('PASS: RY, U2/CU2/CU3, arbitrary unitary, MCX, opaque gate diagnostics, symbolic-parameter safety, source-first import, cloud-save confirmation, and inline script syntax');
+console.log('PASS: RY, U2/CU2/CU3, arbitrary unitary, MCX, opaque gate diagnostics, symbolic-parameter safety, structured-first import, cloud-save confirmation, and inline script syntax');
