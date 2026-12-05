@@ -607,7 +607,7 @@ s.blt{color:#ffb86c;}
     <div class="fg"><label class="fl">TAGS</label>
       <input class="fi" id="pub-tags" placeholder="Qiskit · LaTeX"></div>
     <div class="btn-row">
-      <button class="btn-pri" id="pub-btn" onclick="publishNb()">📤 Publish</button>
+      <button class="btn-pri" id="pub-btn" onclick="publishNb()">💾 Save to Projects</button>
       <button class="btn-cancel" onclick="closePublish()">Cancel</button>
     </div>
   </div>
@@ -2243,7 +2243,7 @@ function refreshNbs(){
   if(!nbs.length){
     grid.innerHTML=`<div class="nb-empty-state"><div class="nb-empty-icon">📓</div><div class="nb-empty-ttl">No saved local notebooks</div></div>`;
   }else{
-    grid.innerHTML=nbs.map(nb=>`<div class="nb-card"><div class="nb-card-hdr"><div class="nb-card-title">${escH(nb.name)}</div><div class="nb-card-badge">${nb.cells?.length||0} cells</div></div><div class="nb-card-body"><div class="nb-card-meta">${new Date(nb.saved).toLocaleDateString()}</div><div class="nb-card-actions"><button class="btn-edit-nb" onclick="loadNb('${escH(nb.name)}')">📝 Edit</button><button class="btn-pub-nb" onclick="loadNb('${escH(nb.name)}');showPublish()">📤</button><button class="btn-del-nb" onclick="deleteNb('${escH(nb.name)}')">🗑</button></div></div></div>`).join('');
+    grid.innerHTML=nbs.map(nb=>`<div class="nb-card"><div class="nb-card-hdr"><div class="nb-card-title">${escH(nb.name)}</div><div class="nb-card-badge">${nb.cells?.length||0} cells</div></div><div class="nb-card-body"><div class="nb-card-meta">${new Date(nb.saved).toLocaleDateString()}</div><div class="nb-card-actions"><button class="btn-edit-nb" onclick="loadNb('${escH(nb.name)}')">📝 Edit</button><button class="btn-pub-nb" onclick="loadNb('${escH(nb.name)}');showPublish()">💾</button><button class="btn-del-nb" onclick="deleteNb('${escH(nb.name)}')">🗑</button></div></div></div>`).join('');
   }
 }
 async function showPublish(){
