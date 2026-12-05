@@ -57,6 +57,11 @@ jobs:
             sleep 5
           done
           curl -fsS "$BASE_URL" -o /dev/null
+      - name: Verify the Projects catalogue loads its public Supabase records
+        if: github.event_name == 'push'
+        env:
+          BASE_URL: https://laffitacamargof-create.github.io/quantum-computing-open-lab/
+        run: node tests/browser/projects-database-live.cjs
       - name: Test all four quantum tools against deployed GitHub Pages
         if: github.event_name == 'push'
         env:
