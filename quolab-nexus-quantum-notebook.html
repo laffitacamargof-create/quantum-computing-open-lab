@@ -2117,14 +2117,17 @@ function updateStatus(){const el=document.getElementById('sb-cells-info');if(el)
 let _cloudSaveQueue=Promise.resolve();
 function persistNotebookCloud(entry,id){
   const run=async()=>{
-    if(!window.RepoSync||!RepoSync.hasOwnKey(id))throw new Error('No edit permission for the linked cloud notebook.');
+    if(!window.RepoSync)throw new Error('Cloud repository module is unavailable.');
+    // Project owners use their notebook key; the founder uses the verified founder key.
+    const editKey=RepoSync.ownKey(id)||(RepoSync.getFounderKey&&RepoSync.getFounderKey());
+    if(!editKey)throw new Error('No edit permission for the linked project notebook.');
     const fields={title:entry.name,cell_count:entry.cells.length,content:entry.cells.map(c=>({
       type:c.type,code:c.code||'',hiddenCode:c.hiddenCode||'',circuitData:c.circuitData||null,
       noiseCfg:c.noiseCfg||null,researchSnapshot:c.researchSnapshot||null
     }))};
     let lastError;
     for(let attempt=0;attempt<3;attempt++){
-      try{return await RepoSync.update(id,RepoSync.ownKey(id),fields);}
+      try{return await RepoSync.update(id,editKey,fields);}
       catch(err){lastError=err;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*Math.pow(2,attempt)));}
     }
     throw lastError||new Error('Cloud notebook save failed.');
@@ -2151,7 +2154,7 @@ function saveCurrentNb(showNotify=true){
   const cloudId=window.__QNEXUS_CLOUD_NOTEBOOK_ID||(window.RepoSync&&RepoSync.getLinked(name));
   lastSaveTime=Date.now();
   const ss=document.getElementById('sb-save-status');
-  if(cloudId&&window.RepoSync&&RepoSync.hasOwnKey(cloudId)){
+  if(cloudId&&window.RepoSync&&(RepoSync.hasOwnKey(cloudId)||(RepoSync.getFounderKey&&RepoSync.getFounderKey()))){
     if(ss)ss.textContent='☁ Saving…';
     if(showNotify)notify('💾 Local copy saved; synchronizing with cloud…');
     return persistNotebookCloud(entry,cloudId).then(()=>{
