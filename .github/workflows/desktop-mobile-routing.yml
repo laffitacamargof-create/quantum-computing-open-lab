@@ -36,3 +36,7 @@ jobs:
         run: node tests/browser/desktop-mobile-routing.cjs
       - name: Verify Notebook to Open Lab handoff and Save and Return on desktop and mobile
         run: node tests/browser/acknowledged-handoff.cjs
+      - name: Verify Quantum Puzzle and App Studio CPU execution through assigned connectors
+        run: node tests/browser/quantum-tool-execution.cjs
+      - name: Verify Projects loads the persisted Supabase catalogue
+        run: node tests/browser/projects-database-live.cjs
