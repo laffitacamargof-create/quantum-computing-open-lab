@@ -181,6 +181,78 @@ function fromRow(r){
     author:r.author_name||'',added:r.created_at||''};
 }
 function getP(){return items;}
+
+// Previous public QCOL versions kept their project catalogue in localStorage.
+// GitHub Pages repositories share the same origin, so recover that data here
+// instead of silently leaving it behind when the catalogue moved to Supabase.
+function getLegacyProjects(){
+  try{
+    const value=JSON.parse(localStorage.getItem('qcol_projs')||'[]');
+    return Array.isArray(value)?value.filter(Boolean):[];
+  }catch(_){return [];}
+}
+function legacySlug(p){
+  const raw=String(p&& (p.id||p.title||p.name)||'project');
+  const safe=raw.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48);
+  return 'legacy-qcol-'+(safe||'project');
+}
+function legacyImportCandidates(){
+  const slugs=new Set(items.map(p=>String(p.slug||'')));
+  const titles=new Set(items.map(p=>String(p.title||'').trim().toLowerCase()));
+  return getLegacyProjects().filter(p=>{
+    const title=String(p.title||p.name||'').trim();
+    const type=String(p.type||'nb').toLowerCase();
+    return !!title && ['nb','pdf','video'].includes(type) &&
+      (type!=='video'||!!String(p.url||'').trim()) &&
+      !slugs.has(legacySlug(p)) && !titles.has(title.toLowerCase());
+  });
+}
+async function migrateLegacyProjects(){
+  const candidates=legacyImportCandidates();
+  if(!candidates.length){notify('No legacy projects are waiting to be imported');render();return;}
+  let founderKey=RepoSync.getFounderKey();
+  const needsFounderKey=!isFounder||candidates.some(p=>String(p.type||'nb').toLowerCase()!=='nb');
+  if(needsFounderKey){
+    if(!founderKey)founderKey=await askFounderKey();
+    if(!founderKey)return;
+    try{
+      if(!(await RepoSync.verifyFounder(founderKey))){RepoSync.clearFounderKey();notify('Founder key is invalid');return;}
+      RepoSync.setFounderKey(founderKey);
+    }catch(error){notify('Could not verify founder access: '+errMsg(error));return;}
+  }
+  if(!confirm('Import '+candidates.length+' project(s) saved by the previous QCOL version into the shared cloud catalogue? The original local data will remain as a backup.'))return;
+  let imported=0,skipped=0,failed=0;
+  for(const p of candidates){
+    const type=String(p.type||'nb').toLowerCase();
+    const title=String(p.title||p.name||'Legacy QCOL project').trim();
+    const cells=Array.isArray(p.cells)?p.cells:[];
+    const content=type==='nb'?(cells.length?cells:[{
+      id:'legacy-'+legacySlug(p),type:'markdown',
+      code:'# '+title+'\\n\\n'+String(p.desc||''),
+      output:'',exec_count:null,mdEdit:false
+    }]):undefined;
+    let fileUrl=String(p.url||'').trim();
+    if(type==='pdf'&&!fileUrl){
+      const gh=cfg&&cfg.ghUser?cfg.ghUser:'laffitacamargof-create';
+      const projectRepo=cfg&&cfg.ghRepo?cfg.ghRepo:'quantum-computing-open-lab';
+      fileUrl='https://github.com/'+gh+'/'+projectRepo+'/blob/main/docs/'+encodeURIComponent(p.id||legacySlug(p))+'.pdf';
+    }
+    try{
+      await RepoSync.create({
+        kind:type,title,description:String(p.desc||''),tags:String(p.tags||''),
+        cell_count:Number(p.size)||cells.length||0,est_minutes:Number(p.time)||10,
+        author:String(p.author||curUser?.name||curUser?.username||'QCOL legacy'),
+        content,file_url:fileUrl,slug:legacySlug(p),founderKey:founderKey||''
+      });
+      imported++;
+    }catch(error){
+      if(/already exists|duplicate|slug/i.test(String(error&&error.message||'')))skipped++;
+      else{failed++;console.warn('[Projects] Legacy import failed:',title,error);}
+    }
+  }
+  try{applyRows(await RepoSync.list(),null);}catch(error){if(refreshFn)refreshFn();}
+  notify('Legacy migration: '+imported+' imported, '+skipped+' already present, '+failed+' failed. Original local data was kept.');
+}
 function applyRows(rows,err){
   if(loadWatchdog){clearTimeout(loadWatchdog);loadWatchdog=null;}
   loading=false;
@@ -263,6 +335,10 @@ function render(){
   let banner='';
   if(loadError){
     banner=`<div class="banner">⚠️ No connection to the cloud${items.length?' — showing the last saved copy':''}.<button class="btn btn-pri" onclick="reload()">Retry</button></div>`;
+  }
+  const legacyPending=legacyImportCandidates();
+  if(legacyPending.length){
+    banner+=`<div class="banner">📦 Found ${legacyPending.length} project(s) saved in the previous QCOL version in this browser. They are not in the shared database yet. <button class="btn btn-pri" onclick="migrateLegacyProjects()">Import legacy projects</button></div>`;
   }
   if(loading&&!items.length){
     c.innerHTML=`<div class="empty"><div class="empty-icon">☁️</div><div class="empty-title">Loading projects...</div></div>`;return;
