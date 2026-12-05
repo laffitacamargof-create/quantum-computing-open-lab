@@ -7,7 +7,7 @@ const gateway = fs.readFileSync('supabase/functions/quolab-nexus-ai/index.ts', '
 
 assert.match(shell, /auth\/v1\/signup[\s\S]*?quolab-nexus-ai/,
   'QNexusAi must obtain a real anonymous Supabase session before calling the gateway');
-assert.match(shell, /Authorization:\s*'Bearer '\s*\+\s*accessToken/,
+assert.match(shell, /['"]Authorization['"]\s*:\s*['"]Bearer ['"]\s*\+\s*accessToken/,
   'QNexusAi must send the Supabase session JWT, not the publishable key as a user token');
 assert.match(gateway, /if\s*\(user\.is_anonymous\s*!==\s*true\)\s*\{/,
   'The gateway must accept anonymous Supabase sessions used by guest QNexusAi');
