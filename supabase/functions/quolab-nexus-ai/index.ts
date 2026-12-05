@@ -97,8 +97,8 @@ function markProviderFailure(id: string, status: number, retryAfter = "") {
 }
 function markProviderSuccess(id: string) { providerCooldowns.delete(id); }
 function retryable(status: number) {
-  return status === 401 || status === 402 || status === 403 || status === 408 || status === 409 ||
-    status === 425 || status === 429 || status >= 500;
+  return status === 413 || status === 425 || status === 401 || status === 402 || status === 403 ||
+    status === 408 || status === 409 || status === 429 || status >= 500;
 }
 async function readLimitedText(req: Request, maxBytes = 100_000) {
   const declared = Number(req.headers.get("content-length") || 0);
