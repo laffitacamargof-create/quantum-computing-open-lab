@@ -133,22 +133,23 @@
   }
   function getCached() { return lsGet(LS_CACHE, []) || []; }
 
-  async function getOne(id, cols) {
+  async function getOne(id, cols, timeout) {
     var rows = await request('repo_items?id=eq.' + encodeURIComponent(id) +
-                             '&select=' + (cols || LIST_COLS) + '&limit=1');
+                             '&select=' + (cols || LIST_COLS) + '&limit=1',
+                             { timeout: timeout || 10000 });
     return rows && rows[0] ? rows[0] : null;
   }
   async function getContent(id, onRetry) {
     var cacheKey = 'qcol_repo_content_' + String(id);
     var cached = lsGet(cacheKey, null);
-    var attempt = 0;
+    var attempt = 0, maxAttempts = 3;
     // If the browser knows it is offline, open the last complete snapshot immediately.
     if (!navigator.onLine && cached && Array.isArray(cached.content)) return cached;
-    // Keep trying transient failures until the cloud notebook arrives. If a prior
-    // complete snapshot exists, use it after two failed rounds rather than showing an empty notebook.
-    while (true) {
+    // A stale complete snapshot is safer than a blank notebook. Without a snapshot,
+    // bound retries so the UI can show an actionable error instead of spinning forever.
+    while (attempt < maxAttempts) {
       try {
-        var row = await getOne(id, 'id,title,description,content');
+        var row = await getOne(id, 'id,title,description,content', 8000);
         if (!row) throw new Error('not_found');
         var content = row.content;
         if (typeof content === 'string') { try { content = JSON.parse(content); } catch (e) { content = null; } }
@@ -159,9 +160,15 @@
       } catch (error) {
         if (error && (error.message === 'not_found' || (error.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429))) throw error;
         attempt++;
-        if (cached && Array.isArray(cached.content) && attempt >= 1) return cached;
+        if (cached && Array.isArray(cached.content)) return cached;
         if (typeof onRetry === 'function') { try { onRetry(error, attempt); } catch (e) {} }
-        var wait = Math.min(1500 * Math.pow(2, Math.min(attempt - 1, 5)), 30000);
+        if (attempt >= maxAttempts) {
+          var finalError = new Error('Could not load this notebook after ' + maxAttempts + ' attempts. Check the connection and retry; no cached copy is available.');
+          finalError.cause = error;
+          finalError.code = 'notebook_load_failed';
+          throw finalError;
+        }
+        var wait = Math.min(1000 * Math.pow(2, attempt - 1), 4000);
         await new Promise(function (resolve) {
           var done = false;
           var timer = setTimeout(function () { if (!done) { done = true; window.removeEventListener('online', online); resolve(); } }, wait);
@@ -210,11 +217,16 @@
       if (fields[f] !== undefined && fields[f] !== null) body[map[f]] = fields[f];
     });
     await request('rpc/repo_update', { method: 'POST', body: body });
+    var cachedRows = getCached();
     if (fields.content !== undefined) {
       var cacheKey = 'qcol_repo_content_' + String(id), snapshot = lsGet(cacheKey, null);
-      if (snapshot && Array.isArray(snapshot.content)) { snapshot.content = fields.content; lsSet(cacheKey, snapshot); }
+      if (!snapshot || typeof snapshot !== 'object') {
+        snapshot = cachedRows.find(function (row) { return String(row.id) === String(id); }) || { id:id };
+      }
+      snapshot.content = fields.content;
+      snapshot.updated_at = new Date().toISOString();
+      lsSet(cacheKey, snapshot);
     }
-    var cachedRows = getCached();
     if (Array.isArray(cachedRows)) {
       var cachedIndex = cachedRows.findIndex(function (row) { return String(row.id) === String(id); });
       if (cachedIndex >= 0) {
@@ -257,8 +269,9 @@
     }
     // Render the last durable catalogue immediately; the network refresh below reconciles it.
     // This avoids a blank/loading screen on mobile links and during Supabase cold starts.
-    var cachedRows = getCached();
-    if (Array.isArray(cachedRows) && cachedRows.length) {
+    var cachedRows = getCached(), hasCachedCatalogue = false;
+    try { hasCachedCatalogue = localStorage.getItem(LS_CACHE) !== null; } catch (e) {}
+    if (hasCachedCatalogue && Array.isArray(cachedRows)) {
       lastSig = JSON.stringify(cachedRows);
       try { cb(cachedRows, null); } catch (e) {}
     }
