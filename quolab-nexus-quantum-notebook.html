@@ -2558,7 +2558,7 @@ function buildCellEl(cell,i){
     const restoreBtn = '';
     const circuitSVG = hasCircuit ? buildCircuitFromData(cell.circuitData) : '';
     const outContent = cell.output ? `<div class="cell-output-area" id="out-${cell.id}">${'<!-- output -->'}</div>` : '';
-    const sourcePreview = (_expositionMode && hasCode) ? `<pre class="circ-source-preview" style="white-space:pre-wrap;overflow:auto;max-height:420px;margin:.65rem 0;padding:.8rem;background:rgba(0,0,0,.32);border:1px solid rgba(0,136,255,.22);border-radius:7px;color:var(--tx);font: .68rem/1.6 'JetBrains Mono',monospace;">${escH(cell.hiddenCode)}</pre>` : '';
+    const sourcePreview = hasCode ? `<pre class="circ-source-preview" style="white-space:pre-wrap;overflow:auto;max-height:420px;margin:.65rem 0;padding:.8rem;background:rgba(0,0,0,.32);border:1px solid rgba(0,136,255,.22);border-radius:7px;color:var(--tx);font: .68rem/1.6 'JetBrains Mono',monospace;">${escH(cell.hiddenCode)}</pre>` : '';
     el.className='nb-cell circ-cell'+(curCellId===cell.id?' active':'');
     el.innerHTML=`${circuitToolbar}
       <div class="cell-gutter has-noise">
