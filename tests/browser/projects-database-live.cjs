@@ -71,6 +71,29 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.equal(opened.exposition, true, 'Public notebooks must open in read-only exposition mode');
     assert.match(opened.circuitSource, /from qiskit/i, 'Saved circuit source must be visible in exposition mode');
     console.log('PASS: Projects loads ' + state.cards + ' Supabase cards and opens notebook "' + opened.title + '" with ' + opened.cells + ' database-backed cells');
+    // Verify the larger, markdown-heavy record in the same single Projects repository.
+    await notebookFrame.locator('#btn-back').click();
+    await frame.waitForFunction(() => !!document.querySelector('#content .grid .card'), undefined, { timeout: 15000 });
+    const fullNotebookCard = frame.locator('#content .card').filter({ hasText: 'nanotecnologia_computacion_cuantica' }).first();
+    assert.ok(await fullNotebookCard.count(), 'The full 8-cell notebook must exist in the central Projects repository');
+    await fullNotebookCard.locator('.btn-exec').click();
+    await notebookFrame.waitForFunction(() => {
+      const cells = Array.from(document.querySelectorAll('#nb-scroll .nb-cell'));
+      return cells.length === 8 &&
+        !!document.querySelector('#nb-scroll .cell-md-rendered') &&
+        (document.querySelector('#nb-scroll .cell-md-rendered')?.innerText || '').includes('Nanotecnología');
+    }, undefined, { timeout: 20000 });
+    const fullOpened = await notebookFrame.evaluate(() => ({
+      title: document.getElementById('nb-name-inp')?.value || '',
+      cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
+      markdown: Array.from(document.querySelectorAll('#nb-scroll .cell-md-rendered')).map(x => x.innerText).join('\\n'),
+      circuitSource: document.querySelector('.circ-source-preview')?.textContent || ''
+    }));
+    assert.equal(fullOpened.title, 'nanotecnologia_computacion_cuantica');
+    assert.equal(fullOpened.cells, 8, 'All 8 database cells must reach Quantum Notebook');
+    assert.match(fullOpened.markdown, /Nanotecnología/);
+    assert.match(fullOpened.circuitSource, /from qiskit/i, 'The final circuit cell source must be visible');
+    console.log('PASS: the central Projects repository opens the full 8-cell notebook, including Markdown and circuit source');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
