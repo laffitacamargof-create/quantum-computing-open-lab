@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const puzzle = fs.readFileSync('quolab-nexus-quantum-puzzle.html', 'utf8');
+const shell = fs.readFileSync('index.html', 'utf8');
 
 assert.match(puzzle, /window\.window\.window\.NEXUS_MODULE_BUILD\s*=\s*['"]([^'"]+)['"]/,
   'Quantum Puzzle must declare the ecosystem module build');
@@ -33,9 +34,13 @@ for (const file of keyboardPages) {
   assert.doesNotMatch(html, /quolab-nexus-keyboard\.js\?v=202611/,
     file + ' must not retain a stale keyboard cache key');
 }
+assert.match(shell, /document\.write\(['"]<script defer src="quolab-nexus-keyboard\.js\?v=['"]\+encodeURIComponent\(NEXUS_BUILD\)/,
+  'The main shell keyboard asset must use the shell build identifier');
+assert.doesNotMatch(shell, /quolab-nexus-keyboard\.js\?v=202611/,
+  'The main shell must not retain a stale keyboard cache key');
 
 assert.match(puzzle, /let\s+currentUser\s*=\s*null/,
   'Quantum Puzzle must define its user binding before sync callbacks run');
 assert.match(puzzle, /window\.showNotification\s*=\s*showNotification/,
   'Quantum Puzzle must expose notifications to the asynchronous sync initializer');
-console.log('PASS: Quantum Puzzle sync, nested Studio and keyboard assets follow the shared ecosystem build');
+console.log('PASS: QuOLab shell and Puzzle assets follow the shared ecosystem build');
