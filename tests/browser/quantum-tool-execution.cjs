@@ -118,10 +118,12 @@ async function waitForPyCall(frame,iframeId){
       window.quantumSync.publishedApps=[app];
       window.quantumSync.isReady=true;
       await window.renderPublishedApps();
-      return {cards:document.querySelectorAll('.btn-execute').length,executeType:typeof window.executeQuantumApp};
+      const button=document.querySelector('.btn-execute');
+      const state={cards:document.querySelectorAll('.btn-execute').length,executeType:typeof window.executeQuantumApp,clicked:!!button};
+      if(button)button.click();
+      return state;
     },ids.c);
-    if(puzzleSetup.cards!==1||puzzleSetup.executeType!=='function')throw new Error('Quantum Puzzle public app card or execution action did not initialize: '+JSON.stringify(puzzleSetup));
-    await puzzle.locator('.btn-execute').first().click();
+    if(puzzleSetup.cards!==1||puzzleSetup.executeType!=='function'||!puzzleSetup.clicked)throw new Error('Quantum Puzzle public app card or execution action did not initialize: '+JSON.stringify(puzzleSetup));
     await puzzle.waitForFunction(()=>{
       const iframe=document.getElementById('execIframe');
       return !!iframe&&!!iframe.srcdoc&&!!iframe.contentDocument&&
