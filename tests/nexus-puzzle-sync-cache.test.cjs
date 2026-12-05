@@ -41,6 +41,7 @@ for (const file of keyboardPages) {
   const moduleBuild = html.match(/NEXUS_MODULE_BUILD\s*=\s*['"]([^'"]+)['"]/);
   assert.ok(moduleBuild, file + ' must define NEXUS_MODULE_BUILD');
   assert.equal(moduleBuild[1], shellBuild[1], file + ' must share the shell build identifier');
+  assert.ok(html.search(/NEXUS_MODULE_BUILD\\s*=/) < html.indexOf('quolab-nexus-keyboard.js'), file + ' must define the build before loading the keyboard asset');
 }
 assert.match(shell, /document\.write\(['"]<script defer src="quolab-nexus-keyboard\.js\?v=['"]\+encodeURIComponent\(NEXUS_BUILD\)/,
   'The main shell keyboard asset must use the shell build identifier');
