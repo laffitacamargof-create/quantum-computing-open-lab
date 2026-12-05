@@ -435,7 +435,9 @@
       const t0 = performance.now(); const r = await this._do(rec, { method: 'GET', path: isQcolMotor ? 'health' : '', timeout: 15000 });
       const payload = r.json ? r.json() : null;
       const engineReady = isQcolMotor && payload && String(payload.status || '').toLowerCase() === 'ok';
-      return { ok: isQcolMotor ? (r.status >= 200 && r.status < 300 && !!engineReady) : r.status < 500, status: r.status, ms: Math.round(performance.now() - t0), engine: isQcolMotor ? (payload && payload.engine || '') : '', libs: isQcolMotor ? (payload && payload.libs || []) : [] };
+      const ok = isQcolMotor ? (r.status >= 200 && r.status < 300 && !!engineReady) : (r.status >= 200 && r.status < 400);
+      const reason = r.status === 404 ? 'endpoint_not_found' : (r.status >= 400 ? 'http_error' : '');
+      return { ok, status: r.status, reason, ms: Math.round(performance.now() - t0), engine: isQcolMotor ? (payload && payload.engine || '') : '', libs: isQcolMotor ? (payload && payload.libs || []) : [] };
     },
   };
 
@@ -733,7 +735,7 @@
         const result = await ext.request({ tool, connector:rec.id, kind, method, path:o.path, headers:o.headers, body:o.body, timeout:Math.min(Number(o.timeout)||30000, deadline-Date.now()) });
         if (result && result.ok) return Object.assign({}, result, { source:'nexus', connector:rec.id, attempted:failures.map(x => x.name) });
         const status = Number(result && result.status || 0);
-        failures.push({ name:rec.name, status });
+        failures.push({ name:rec.name, status, path:String(o.path || '/') });
         const rejectedWithoutExecution = [401,403,404,405,415,422,429].includes(status);
         if (!safeToRetry && !rejectedWithoutExecution) return Object.assign({}, result, { source:'nexus', connector:rec.id, attempted:failures.map(x => x.name) });
       } catch (error) {
@@ -741,8 +743,8 @@
         if (!safeToRetry) break;
       }
     }
-    throw NexusError('no-route', 'All compatible external APIs failed for ' + tool + ' (' + kind + '): ' +
-      failures.map(x => x.name + (x.status ? ' HTTP ' + x.status : ': ' + x.error)).join(' | '), { attempted:failures });
+    const details = failures.map(x => x.name + (x.status ? ' HTTP ' + x.status + (x.status === 404 ? ' at ' + x.path + ' (endpoint not found; verify the connector base URL and API route)' : '') : ': ' + x.error)).join(' | ');
+    throw NexusError('no-route', 'All compatible external APIs failed for ' + tool + ' (' + kind + '): ' + details + '. No connector was changed automatically.', { attempted:failures });
   }
   function describeRoutes() {
     const routes = [];
