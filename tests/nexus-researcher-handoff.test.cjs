@@ -24,8 +24,8 @@ assert.match(shell, /if \(d\.type === 'OPENQ_ARCHITECT_EDIT_READY'\)[\s\S]*?pend
   'Shell must wait for Open Lab to acknowledge a Notebook edit handoff');
 assert.match(shell, /if \(d\.type === 'OPENQ_CIRCUIT_RETURNED'\)[\s\S]*?pending\.handoffId/,
   'Shell must wait for Notebook to acknowledge a returned circuit');
-assert.match(shell, /OPENQ_RESEARCH_READY[\s\S]*?__QUOLAB_PENDING_RESEARCH/,
-  'Shell must wait for Circuit Researcher readiness before transferring a circuit');
+assert.match(shell, /\['OPENQ_RESEARCH_READY','QUOLAB_RESEARCH_READY','NEXUS_RESEARCH_READY'\][\s\S]*?__QUOLAB_PENDING_RESEARCH/,
+  'Shell must accept early Researcher readiness messages before protocol-core normalization');
 
 assert.match(notebook, /cell\.researchSnapshot=d\.snapshot;[\s\S]*?saveCurrentNb\(false\)/,
   'Notebook must persist the returned research snapshot on its originating cell');
