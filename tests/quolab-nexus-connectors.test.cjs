@@ -91,6 +91,18 @@ assert.match(ui, /option value="mistral"/);
 assert.match(ui, /option value="openai"/);
 assert.match(ui, /option value="openrouter"/);
 assert.match(core, /All compatible external APIs failed/);
+assert.match(core, /r\.status >= 200 && r\.status < 400/,
+  'A connector test must not mark HTTP 404 as a healthy endpoint');
+assert.match(core, /endpoint_not_found/,
+  'Connector test must distinguish an unknown route from a reachable healthy endpoint');
+assert.match(core, /isNoiseLabMisassigned[\s\S]*QCOL Noise Lab is a noise-simulation API, not the classical CPU execution motor/,
+  'The Noise Lab service must not be mistaken for the CPU execution motor');
+assert.match(core, /wrongService[\s\S]*QCOL Noise Lab is not a CPU motor/,
+  'Notebook CPU diagnostics must identify the Noise Lab/CPU service mismatch');
+assert.match(core, /x\.status === 404 \? ' at ' \+ x\.path[\s\S]*?verify the connector base URL and API route/,
+  'CPU connector 404 diagnostics must identify the missing API path');
+assert.match(core, /No connector was changed automatically/,
+  'A failed external connector must not silently switch to Founder or another provider');
 assert.match(core, /reservation\.commit\(\)/);
 assert.match(core, /reservation\.release\(\)/);
 assert.match(index, /function aiNexusRecs\(tool\)/);

@@ -50,7 +50,7 @@
     var requestBody = isRpc ? { action:path.slice(4), params:opts.body || {} } : opts.body;
     var method = opts.method || 'GET';
     // Read-only requests tolerate unstable mobile links; mutations are never replayed.
-    var attempts = method === 'GET' ? 2 : 1;
+    var attempts = opts.attempts || (method === 'GET' ? 2 : 1);
     var lastError = null;
     for (var attempt = 0; attempt < attempts; attempt++) {
       var ctrl = new AbortController();
@@ -122,33 +122,43 @@
   async function list() {
     try {
       var rows = await request('repo_items?select=' + LIST_COLS + '&order=created_at.desc&limit=1000', { timeout: 8000 });
-      rows = rows || [];
+      if (!Array.isArray(rows)) throw new Error('Projects catalogue response is not a valid list');
       lsSet(LS_CACHE, rows);
       return rows;
     } catch (error) {
       var cached = getCached();
-      if (cached.length) return cached;
+      if (hasCachedCatalogue()) return cached;
       throw error;
     }
   }
-  function getCached() { return lsGet(LS_CACHE, []) || []; }
+  function getCached() {
+    var rows = lsGet(LS_CACHE, []);
+    return Array.isArray(rows) ? rows : [];
+  }
+  function hasCachedCatalogue() {
+    try {
+      var raw = localStorage.getItem(LS_CACHE);
+      return raw !== null && Array.isArray(JSON.parse(raw));
+    } catch (e) { return false; }
+  }
 
-  async function getOne(id, cols) {
+  async function getOne(id, cols, timeout) {
     var rows = await request('repo_items?id=eq.' + encodeURIComponent(id) +
-                             '&select=' + (cols || LIST_COLS) + '&limit=1');
+                             '&select=' + (cols || LIST_COLS) + '&limit=1',
+                             { timeout: timeout || 10000, attempts: 1 });
     return rows && rows[0] ? rows[0] : null;
   }
   async function getContent(id, onRetry) {
     var cacheKey = 'qcol_repo_content_' + String(id);
     var cached = lsGet(cacheKey, null);
-    var attempt = 0;
+    var attempt = 0, maxAttempts = 3;
     // If the browser knows it is offline, open the last complete snapshot immediately.
     if (!navigator.onLine && cached && Array.isArray(cached.content)) return cached;
-    // Keep trying transient failures until the cloud notebook arrives. If a prior
-    // complete snapshot exists, use it after two failed rounds rather than showing an empty notebook.
-    while (true) {
+    // A stale complete snapshot is safer than a blank notebook. Without a snapshot,
+    // bound retries so the UI can show an actionable error instead of spinning forever.
+    while (attempt < maxAttempts) {
       try {
-        var row = await getOne(id, 'id,title,description,content');
+        var row = await getOne(id, 'id,title,description,content', 8000);
         if (!row) throw new Error('not_found');
         var content = row.content;
         if (typeof content === 'string') { try { content = JSON.parse(content); } catch (e) { content = null; } }
@@ -159,9 +169,15 @@
       } catch (error) {
         if (error && (error.message === 'not_found' || (error.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429))) throw error;
         attempt++;
-        if (cached && Array.isArray(cached.content) && attempt >= 1) return cached;
+        if (cached && Array.isArray(cached.content)) return cached;
         if (typeof onRetry === 'function') { try { onRetry(error, attempt); } catch (e) {} }
-        var wait = Math.min(1500 * Math.pow(2, Math.min(attempt - 1, 5)), 30000);
+        if (attempt >= maxAttempts) {
+          var finalError = new Error('Could not load this notebook after ' + maxAttempts + ' attempts. Check the connection and retry; no cached copy is available.');
+          finalError.cause = error;
+          finalError.code = 'notebook_load_failed';
+          throw finalError;
+        }
+        var wait = Math.min(1000 * Math.pow(2, attempt - 1), 4000);
         await new Promise(function (resolve) {
           var done = false;
           var timer = setTimeout(function () { if (!done) { done = true; window.removeEventListener('online', online); resolve(); } }, wait);
@@ -193,6 +209,24 @@
     if (item.slug) body.p_slug = item.slug;
     var id = await request('rpc/repo_create', { method: 'POST', body: body });
     if (kind === 'nb') setOwnKey(id, editKey);
+    // Make a confirmed cloud creation visible immediately, even if the next catalogue
+    // refresh is offline or the browser is reloaded before polling completes.
+    var now = new Date().toISOString();
+    var cachedRows = getCached().filter(function (row) { return String(row.id) !== String(id); });
+    cachedRows.unshift({
+      id:id, kind:kind, slug:item.slug || null, title:item.title,
+      description:item.description || '', tags:item.tags || '',
+      cell_count:Number(item.cell_count) || 0, est_minutes:Number(item.est_minutes) || 10,
+      author_name:item.author || '', file_url:item.file_url || '',
+      version:1, created_at:now, updated_at:now
+    });
+    lsSet(LS_CACHE, cachedRows);
+    if (kind === 'nb' && Array.isArray(item.content)) {
+      lsSet('qcol_repo_content_' + String(id), {
+        id:id, title:item.title, description:item.description || '',
+        content:item.content, updated_at:now
+      });
+    }
     return id;
   }
 
@@ -210,11 +244,33 @@
       if (fields[f] !== undefined && fields[f] !== null) body[map[f]] = fields[f];
     });
     await request('rpc/repo_update', { method: 'POST', body: body });
+    var cachedRows = getCached();
+    if (fields.content !== undefined) {
+      var cacheKey = 'qcol_repo_content_' + String(id), snapshot = lsGet(cacheKey, null);
+      if (!snapshot || typeof snapshot !== 'object') {
+        snapshot = cachedRows.find(function (row) { return String(row.id) === String(id); }) || { id:id };
+      }
+      snapshot.content = fields.content;
+      snapshot.updated_at = new Date().toISOString();
+      lsSet(cacheKey, snapshot);
+    }
+    if (Array.isArray(cachedRows)) {
+      var cachedIndex = cachedRows.findIndex(function (row) { return String(row.id) === String(id); });
+      if (cachedIndex >= 0) {
+        Object.keys(fields).forEach(function (key) {
+          var column = ({ title:'title', description:'description', tags:'tags', cell_count:'cell_count', est_minutes:'est_minutes', file_url:'file_url' })[key];
+          if (column) cachedRows[cachedIndex][column] = fields[key];
+        });
+        cachedRows[cachedIndex].updated_at = new Date().toISOString();
+        lsSet(LS_CACHE, cachedRows);
+      }
+    }
     return true;
   }
 
   async function remove(id, key) {
     await request('rpc/repo_delete', { method: 'POST', body: { p_id: id, p_key: key } });
+    lsSet(LS_CACHE, getCached().filter(function (row) { return String(row.id) !== String(id); }));
     delOwnKey(id);
     unlinkId(id);
     return true;
@@ -237,6 +293,13 @@
         pollInFlight = false;
         if (queuedRefresh) { queuedRefresh = false; tick(true); }
       }
+    }
+    // Render the last durable catalogue immediately; the network refresh below reconciles it.
+    // This avoids a blank/loading screen on mobile links and during Supabase cold starts.
+    var cachedRows = getCached();
+    if (hasCachedCatalogue() && Array.isArray(cachedRows)) {
+      lastSig = JSON.stringify(cachedRows);
+      try { cb(cachedRows, null); } catch (e) {}
     }
     tick(true);
     pollTimer = setInterval(function () { if (!document.hidden) tick(false); }, ms || 30000);

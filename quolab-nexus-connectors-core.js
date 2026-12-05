@@ -431,11 +431,16 @@
     },
     async test(id) { // does not consume "once"
       const rec = Store.get(id); if (!rec) throw NexusError('missing', 'Connector not found');
-      const isQcolMotor = (() => { try { return new URL(rec.ext.baseUrl).hostname.toLowerCase() === 'francilaffita1027-qcol-motor.hf.space' && rec.ext.category === 'classical'; } catch (_) { return false; } })();
+      const host = (() => { try { return new URL(rec.ext.baseUrl).hostname.toLowerCase(); } catch (_) { return ''; } })();
+      const isQcolMotor = host === 'francilaffita1027-qcol-motor.hf.space' && rec.ext.category === 'classical';
+      const isNoiseLabMisassigned = host === 'francilaffita1027-qcol-noise-lab.hf.space' && rec.ext.category === 'classical';
+      if (isNoiseLabMisassigned) return { ok:false, status:404, reason:'wrong_service', message:'QCOL Noise Lab is a noise-simulation API, not the classical CPU execution motor. Use the QCOL Motor CPU connector instead.' };
       const t0 = performance.now(); const r = await this._do(rec, { method: 'GET', path: isQcolMotor ? 'health' : '', timeout: 15000 });
       const payload = r.json ? r.json() : null;
       const engineReady = isQcolMotor && payload && String(payload.status || '').toLowerCase() === 'ok';
-      return { ok: isQcolMotor ? (r.status >= 200 && r.status < 300 && !!engineReady) : r.status < 500, status: r.status, ms: Math.round(performance.now() - t0), engine: isQcolMotor ? (payload && payload.engine || '') : '', libs: isQcolMotor ? (payload && payload.libs || []) : [] };
+      const ok = isQcolMotor ? (r.status >= 200 && r.status < 300 && !!engineReady) : (r.status >= 200 && r.status < 400);
+      const reason = r.status === 404 ? 'endpoint_not_found' : (r.status >= 400 ? 'http_error' : '');
+      return { ok, status: r.status, reason, message: reason === 'endpoint_not_found' ? 'The connector base URL did not expose its root/test route. Check the configured API path.' : '', ms: Math.round(performance.now() - t0), engine: isQcolMotor ? (payload && payload.engine || '') : '', libs: isQcolMotor ? (payload && payload.libs || []) : [] };
     },
   };
 
@@ -733,7 +738,9 @@
         const result = await ext.request({ tool, connector:rec.id, kind, method, path:o.path, headers:o.headers, body:o.body, timeout:Math.min(Number(o.timeout)||30000, deadline-Date.now()) });
         if (result && result.ok) return Object.assign({}, result, { source:'nexus', connector:rec.id, attempted:failures.map(x => x.name) });
         const status = Number(result && result.status || 0);
-        failures.push({ name:rec.name, status });
+        const host = (() => { try { return new URL(rec.ext.baseUrl).hostname.toLowerCase(); } catch (_) { return ''; } })();
+        const wrongService = kind === 'cpu' && host === 'francilaffita1027-qcol-noise-lab.hf.space';
+        failures.push({ name:rec.name, status, path:String(o.path || '/'), wrongService });
         const rejectedWithoutExecution = [401,403,404,405,415,422,429].includes(status);
         if (!safeToRetry && !rejectedWithoutExecution) return Object.assign({}, result, { source:'nexus', connector:rec.id, attempted:failures.map(x => x.name) });
       } catch (error) {
@@ -741,8 +748,8 @@
         if (!safeToRetry) break;
       }
     }
-    throw NexusError('no-route', 'All compatible external APIs failed for ' + tool + ' (' + kind + '): ' +
-      failures.map(x => x.name + (x.status ? ' HTTP ' + x.status : ': ' + x.error)).join(' | '), { attempted:failures });
+    const details = failures.map(x => x.name + (x.status ? ' HTTP ' + x.status + (x.wrongService ? ' (QCOL Noise Lab is not a CPU motor; use the QCOL Motor CPU endpoint)' : (x.status === 404 ? ' at ' + x.path + ' (endpoint not found; verify the connector base URL and API route)' : '')) : ': ' + x.error)).join(' | ');
+    throw NexusError('no-route', 'All compatible external APIs failed for ' + tool + ' (' + kind + '): ' + details + '. No connector was changed automatically.', { attempted:failures });
   }
   function describeRoutes() {
     const routes = [];
