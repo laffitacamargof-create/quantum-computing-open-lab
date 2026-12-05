@@ -95,7 +95,7 @@ assert.match(core, /r\.status >= 200 && r\.status < 400/,
   'A connector test must not mark HTTP 404 as a healthy endpoint');
 assert.match(core, /endpoint_not_found/,
   'Connector test must distinguish an unknown route from a reachable healthy endpoint');
-assert.match(core, /HTTP 404 at '\s*\+ x\.path[\s\S]*?verify the connector base URL and API route/,
+assert.match(core, /x\.status === 404 \? ' at ' \+ x\.path[\s\S]*?verify the connector base URL and API route/,
   'CPU connector 404 diagnostics must identify the missing API path');
 assert.match(core, /No connector was changed automatically/,
   'A failed external connector must not silently switch to Founder or another provider');
