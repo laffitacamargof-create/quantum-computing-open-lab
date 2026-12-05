@@ -17,14 +17,26 @@ const vm = require('node:vm');
     assert.ok(page.includes("NEXUS_MODULE_BUILD = '" + sharedBuild + "'"),
       'Projects, Notebook and Architect must share the shell cache-busting build');
   }
-  assert.match(notebookPage, /id="nb-cloud-grid"/,
-    'Quantum Notebook must expose a separate shared-cloud notebook catalogue');
-  assert.match(notebookPage, /async function refreshCloudNbs[\s\S]*RepoSync\.list\(\)/,
-    'Quantum Notebook must fetch the shared notebook catalogue from the database');
-  assert.match(notebookPage, /async function loadCloudNotebook[\s\S]*RepoSync\.getContent\(id/,
-    'A shared notebook must load its full cell content from the database');
-  assert.match(notebookPage, /type:'OPENQ_LOAD_NB',repoId:id/,
-    'A cloud notebook must enter the editable Quantum Notebook loading path with its database ID');
+  assert.doesNotMatch(notebookPage, /nb-cloud-grid|nb-cloud-status|refreshCloudNbs|loadCloudNotebook|SHARED CLOUD NOTEBOOKS/,
+    'Quantum Notebook must not display or fetch the public Projects notebook catalogue');
+  assert.match(projectsPage, /RepoSync\.list\(\)/,
+    'Projects must own and load the shared repository catalogue from the database');
+  assert.match(projectsPage, /async function execProj\(id\)[\s\S]*RepoSync\.getContent\(id/,
+    'Opening a notebook from Projects must read its complete content from the database');
+  assert.match(projectsPage, /async function editProj\(id\)[\s\S]*RepoSync\.getContent\(id/,
+    'Editing a notebook from Projects must read its complete content from the database');
+  assert.match(projectsPage, /type:'OPENQ_OPEN_NB_EXPOSITION'/,
+    'Projects must use the shell-supported read-only notebook route');
+  assert.match(projectsPage, /type:'OPENQ_OPEN_NB_EDIT'/,
+    'Projects must use the shell-supported notebook editor route');
+  assert.match(shellPage, /d\.type === 'OPENQ_OPEN_NB_EDIT'/,
+    'The shell must route Projects edit requests into Quantum Notebook');
+  assert.match(shellPage, /d\.type === 'OPENQ_OPEN_NB_EXPOSITION'/,
+    'The shell must route Projects open requests into Quantum Notebook exposition mode');
+  assert.match(notebookPage, /if\(!isExpo\)window\.__QNEXUS_CLOUD_NOTEBOOK_ID=nb\.id/,
+    'The notebook editor must retain the selected repository ID for subsequent database saves');
+  assert.match(notebookPage, /RepoSync\.ownKey\(id\)\|\|\(RepoSync\.getFounderKey&&RepoSync\.getFounderKey\(\)\)/,
+    'Notebook edits must persist with the owner key or founder key');
   const repoReadMigration = fs.readFileSync('supabase/migrations/20261205103339_restore_repo_items_public_read_policy.sql', 'utf8');
   assert.match(repoReadMigration, /create policy repo_items_public_read[\s\S]*for select[\s\S]*to anon, authenticated[\s\S]*using \(true\)/i,
     'Published project and notebook rows must be readable under RLS by public catalogue clients');
