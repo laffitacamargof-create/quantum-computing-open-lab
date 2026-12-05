@@ -63,11 +63,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const opened = await notebookFrame.evaluate(() => ({
       title: document.getElementById('nb-name-inp')?.value || '',
       cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
-      exposition: getComputedStyle(document.getElementById('expo-badge')).display !== 'none'
+      exposition: getComputedStyle(document.getElementById('expo-badge')).display !== 'none',
+      circuitSource: document.querySelector('.circ-source-preview')?.textContent || ''
     }));
     assert.equal(opened.title, expectedTitle, 'The database notebook title must reach Quantum Notebook');
     assert.ok(opened.cells > 0, 'The database notebook cells must render in Quantum Notebook');
     assert.equal(opened.exposition, true, 'Public notebooks must open in read-only exposition mode');
+    assert.match(opened.circuitSource, /from qiskit/i, 'Saved circuit source must be visible in exposition mode');
     console.log('PASS: Projects loads ' + state.cards + ' Supabase cards and opens notebook "' + opened.title + '" with ' + opened.cells + ' database-backed cells');
   } catch (error) {
     console.error(error);
