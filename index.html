@@ -1514,6 +1514,21 @@ class QuOLabNexusConfigSyncReader {
       d.type = window.QuOLabNexusCore.legacyType(d.type);
     }
 
+    if (d.type === 'OPENQ_RESEARCH_READY') {
+      const frame = iframes['circuit-researcher'];
+      if (!frame || e.source !== frame.contentWindow) return;
+      frame.dataset.researchReady = '1';
+      const pending = window.__QUOLAB_PENDING_RESEARCH;
+      if (pending && pending.payload) {
+        try {
+          frame.contentWindow.postMessage(pending.payload, location.origin);
+          clearTimeout(pending.timeout);
+          window.__QUOLAB_PENDING_RESEARCH = null;
+        } catch (_) {}
+      }
+      return;
+    }
+
     // API/AI broker: these messages must be dispatched explicitly. Without this
     // bridge, tool requests wait for their timeout even when the HF Space is healthy.
     if (['OPENQ_API_REGISTER','OPENQ_GET_API_ROUTES','OPENQ_API_REQUEST','OPENQ_AI_CHAT'].includes(d.type)) {
@@ -1550,7 +1565,21 @@ class QuOLabNexusConfigSyncReader {
           !d.circuit || typeof d.circuit !== 'object') { /*SH-VISIBLE-REJECT*/ notify('Circuit Researcher could not open: ' + (!d.circuit ? 'the calling tool sent no circuit.' : 'the calling tool could not be identified.')); return; }
       window.__QUOLAB_RESEARCH_RETURN = { screen: returnTo, cellId: d.cellId || null, openedAt: Date.now() };
       nav('circuit-researcher');
-      _sendToModule('circuit-researcher', {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit,sourceCode:typeof d.sourceCode==='string'?d.sourceCode:null,importWarnings:Array.isArray(d.importWarnings)?d.importWarnings:[]});
+      const researcherFrame = iframes['circuit-researcher'];
+      const payload = {type:'QUOLAB_RESEARCH_CIRCUIT',source:d.source||'QuOLab Nexus',returnTo,cellId:d.cellId||null,circuit:d.circuit,sourceCode:typeof d.sourceCode==='string'?d.sourceCode:null,importWarnings:Array.isArray(d.importWarnings)?d.importWarnings:[]};
+      if (researcherFrame && researcherFrame.dataset.researchReady === '1') {
+        try { researcherFrame.contentWindow.postMessage(payload, location.origin); }
+        catch (_) { notify('Circuit Researcher is ready but could not receive the circuit. Reopen it and retry.'); }
+      } else {
+        const pending = { payload, timeout: null };
+        pending.timeout = setTimeout(() => {
+          if (window.__QUOLAB_PENDING_RESEARCH === pending) {
+            window.__QUOLAB_PENDING_RESEARCH = null;
+            notify('Circuit Researcher did not confirm readiness. The source circuit remains unchanged.');
+          }
+        }, 12000);
+        window.__QUOLAB_PENDING_RESEARCH = pending;
+      }
       return;
     }
     if (d.type === 'QUOLAB_RESEARCH_RETURN_SAVE') {
