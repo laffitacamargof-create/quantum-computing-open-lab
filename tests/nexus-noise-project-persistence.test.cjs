@@ -7,6 +7,10 @@ const vm = require('node:vm');
   const noise = fs.readFileSync('quolab-nexus-noise.js', 'utf8');
   assert.match(noise, /r\.status === 404[\s\S]*Noise API route/,
     'A missing health route must fail fast with a clear HTTP 404');
+  assert.match(noise, /await wake\(null, 15000\)/,
+    'A sleeping/unreachable remote service must not block local fallback for a full minute');
+  assert.match(noise, /status, cause: wakeError \|\| e/,
+    'A failed bounded wake attempt must surface as an unavailable-service error');
   assert.match(noise, /local\.fallbackFrom = o\.engine/,
     'Remote noise execution must report when it falls back locally');
 
