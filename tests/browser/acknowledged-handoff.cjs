@@ -29,7 +29,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   if(!nb){await ctx.close();continue;}
   await nb.evaluate(()=>{
    cells.push({id:'handoff-ack-test',type:'circuit',hiddenCode:'',circuitData:{qubits:1,gates:[]},output:'',exec_count:null,errorLine:null});
-   window.parent.postMessage({type:'OPENQ_OPEN_ARCHITECT_EDIT',cellId:'handoff-ack-test',code:'qc = QuantumCircuit(1)\\nqc.h(0)',circuitData:{qubits:1,gates:[{id:'RY',q:0,uid:1,params:[0.7853981633974483],def:{sym:'RY',bg:'#1a5fb4',code:'qc.ry(0.7853981633974483, {q})'}}]}},'*');
+   window.parent.postMessage({type:'OPENQ_OPEN_ARCHITECT_EDIT',cellId:'handoff-ack-test',code:'qc = QuantumCircuit(1)\\nqc.ry(0.7853981633974483, 0)',circuitData:{qubits:1,gates:[{id:'RY',q:0,uid:1,params:[0.7853981633974483],def:{sym:'RY',bg:'#1a5fb4',code:'qc.ry(0.7853981633974483, {q})'}}]}},'*');
   });
   await page.waitForTimeout(1600);
   const openlab=page.frames().find(f=>f.url().includes('quolab-nexus-architect.html'));
