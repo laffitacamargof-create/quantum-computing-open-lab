@@ -70,27 +70,23 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       title: document.getElementById('nb-name-inp')?.value || '',
       cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
       exposition: getComputedStyle(document.getElementById('expo-badge')).display !== 'none',
-      circuitSource: document.querySelector('.circ-source-preview')?.textContent || '',
+      circuitSourceVisible: !!document.querySelector('.circ-source-preview'),
       sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
       gateArray: Array.isArray(cells.find(c => c.type === 'circuit')?.circuitData?.gates),
-      sourceMatches: (document.querySelector('.circ-source-preview')?.textContent || '').trim() === (cells.find(c => c.type === 'circuit')?.hiddenCode || '').trim(),
-      normalModeCircuitSource: (() => {
+      sourcePreviewInNormalMode: (() => {
         const previousMode = _expositionMode;
-        try {
-          _expositionMode = false;
-          return buildCellEl(cells.find(c => c.type === 'circuit'), 0).querySelector('.circ-source-preview')?.textContent || '';
-        } finally { _expositionMode = previousMode; }
+        try { _expositionMode = false; return !!buildCellEl(cells.find(c => c.type === 'circuit'), 0).querySelector('.circ-source-preview'); }
+        finally { _expositionMode = previousMode; }
       })(),
       cellTypes: cells.map(c => c.type)
     }));
     assert.equal(opened.title, expectedTitle, 'The database notebook title must reach Quantum Notebook');
     assert.ok(opened.cells > 0, 'The database notebook cells must render in Quantum Notebook');
     assert.equal(opened.exposition, true, 'Public notebooks must open in read-only exposition mode');
-    assert.match(opened.circuitSource, /from qiskit/i, 'Saved circuit source must be visible in exposition mode');
+    assert.equal(opened.circuitSourceVisible, false, 'Saved circuit source must stay hidden in exposition mode');
     assert.ok(opened.sourceLength > 0, 'New Notebook hiddenCode must be preserved');
     assert.equal(opened.gateArray, true, 'New Notebook circuitData.gates must remain an array');
-    assert.equal(opened.sourceMatches, true, 'Rendered circuit source must match the original hiddenCode');
-    assert.equal(opened.normalModeCircuitSource.trim(), opened.circuitSource.trim(), 'Circuit source must also render in normal Notebook mode');
+    assert.equal(opened.sourcePreviewInNormalMode, false, 'Saved circuit source must stay hidden in normal Notebook mode');
     assert.deepEqual(opened.cellTypes, ['circuit'], 'New Notebook cell order and type must be preserved');
     console.log('PASS: Projects loads ' + state.cards + ' Supabase cards and opens notebook "' + opened.title + '" with ' + opened.cells + ' database-backed cells');
     // Verify the larger, markdown-heavy record in the same single Projects repository.

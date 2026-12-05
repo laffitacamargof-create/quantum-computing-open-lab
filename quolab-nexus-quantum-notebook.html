@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.window.window.NEXUS_MODULE_BUILD = '20261205-circuit-source-visible-1';
+window.window.window.NEXUS_MODULE_BUILD = '20261205-circuit-source-hidden-1';
 window.__QUOLAB_NEXUS_TOOL='architect-pro';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -2558,7 +2558,6 @@ function buildCellEl(cell,i){
     const restoreBtn = '';
     const circuitSVG = hasCircuit ? buildCircuitFromData(cell.circuitData) : '';
     const outContent = cell.output ? `<div class="cell-output-area" id="out-${cell.id}">${'<!-- output -->'}</div>` : '';
-    const sourcePreview = hasCode ? `<pre class="circ-source-preview" style="white-space:pre-wrap;overflow:auto;max-height:420px;margin:.65rem 0;padding:.8rem;background:rgba(0,0,0,.32);border:1px solid rgba(0,136,255,.22);border-radius:7px;color:var(--tx);font: .68rem/1.6 'JetBrains Mono',monospace;">${escH(cell.hiddenCode)}</pre>` : '';
     el.className='nb-cell circ-cell'+(curCellId===cell.id?' active':'');
     el.innerHTML=`${circuitToolbar}
       <div class="cell-gutter has-noise">
@@ -2589,7 +2588,6 @@ function buildCellEl(cell,i){
           ${hasCode?`<button class="circ-edit-btn" style="background:rgba(0,136,255,.1);border-color:rgba(0,136,255,.3);color:var(--bl2);"
             onclick="event.stopPropagation();runCell('${cell.id}')">▶ Run</button>`:''}
         </div>
-        ${sourcePreview}
         <div class="cell-output-area" id="out-${cell.id}">${cell.output?`<div class="out-stdout">${escH(cell.output)}</div>`:''}</div>
         ${restoreBtn}
       </div>`;
