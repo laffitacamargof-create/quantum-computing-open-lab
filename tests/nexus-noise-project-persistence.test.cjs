@@ -5,9 +5,16 @@ const vm = require('node:vm');
 
 (async () => {
   const noise = fs.readFileSync('quolab-nexus-noise.js', 'utf8');
+  const shellPage = fs.readFileSync('index.html', 'utf8');
   const projectsPage = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
   const notebookPage = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
   const architectPage = fs.readFileSync('quolab-nexus-architect.html', 'utf8');
+  const sharedBuild = '20261205-cloud-notebook-db-1';
+  assert.match(shellPage, new RegExp("const NEXUS_BUILD = '" + sharedBuild + "'"));
+  for (const page of [projectsPage, notebookPage, architectPage]) {
+    assert.ok(page.includes("NEXUS_MODULE_BUILD = '" + sharedBuild + "'"),
+      'Projects, Notebook and Architect must share the shell cache-busting build');
+  }
   assert.match(notebookPage, /id="nb-cloud-grid"/,
     'Quantum Notebook must expose a separate shared-cloud notebook catalogue');
   assert.match(notebookPage, /async function refreshCloudNbs[\s\S]*RepoSync\.list\(\)/,
