@@ -105,6 +105,7 @@ async function waitForPyCall(frame,iframeId){
     // even when no Founder URL is configured.
     await openModule(page,MODULES[2]);
     const puzzle=await findFrame(page,MODULES[2].file);
+    await puzzle.waitForFunction(()=>!!window.quantumSync&&window.quantumSync.isReady===true,undefined,{timeout:15000});
     const puzzleSetup=await puzzle.evaluate(async connectorId=>{
       const app={
         id:'ci-puzzle-execution',title:'CPU route test',name:'CPU route test',desc:'Automated runner check',
