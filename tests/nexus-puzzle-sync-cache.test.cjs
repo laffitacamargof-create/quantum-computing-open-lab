@@ -12,4 +12,14 @@ assert.match(puzzle, /await import\(syncModuleUrl\)/,
   'Quantum Puzzle must import the cache-busted Quantum Sync module');
 assert.doesNotMatch(puzzle, /quolab-nexus-quantum-sync\.js\?v=20261118/,
   'Quantum Puzzle must not retain the stale fixed November cache key');
+
+assert.match(puzzle, /id="studioIframe"[^>]*src="about:blank"/,
+  'The nested Studio iframe must not start from a stale hard-coded URL');
+assert.match(puzzle, /const\\s+studioBuild\\s*=\\s*window\\.NEXUS_MODULE_BUILD\\s*\\|\\|\\s*new URLSearchParams\\(location\\.search\\)\\.get\\(['"]v['"]\\)/,
+  'The nested Studio must use the shared ecosystem build');
+assert.match(puzzle, /studioIframe\\.src\\s*=\\s*['"]quolab-nexus-app-studio\\.html\\?v=['"]\\s*\\+\\s*encodeURIComponent\\(studioBuild\\)/,
+  'The nested Studio URL must carry the cache-busting build identifier');
+assert.doesNotMatch(puzzle, /quolab-nexus-app-studio\\.html\\?v=202611/,
+  'The nested Studio must not retain a fixed November cache key');
+
 console.log('PASS: Quantum Puzzle Quantum Sync import follows the shared ecosystem build');
