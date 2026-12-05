@@ -2190,15 +2190,13 @@ class QuOLabNexusConfigSyncReader {
     iframe.src = file + '?v=' + encodeURIComponent(NEXUS_BUILD) + '&cb=' + Date.now();
     iframe.onload = () => {
       attachKeys(iframe);
+      // Build confirmation is diagnostic only. A slow module must not be
+      // reloaded while it is still initializing: doing so can leave its
+      // workspace blank and interrupt its first render on desktop.
       setTimeout(() => {
-        if (iframes[screen] !== iframe || iframe.dataset.nexusBuildSeen === '1' || iframe.dataset.nexusBuildRetry === '1') return;
-        iframe.dataset.nexusBuildRetry = '1';
-        notify('Nexus module did not confirm its build. Reloading with a cache-busting URL.');
-        const fresh = new URL(iframe.src, location.href);
-        fresh.searchParams.set('v', NEXUS_BUILD);
-        fresh.searchParams.set('cb', String(Date.now()));
-        iframe.src = fresh.href;
-      }, 1400);
+        if (iframes[screen] !== iframe || iframe.dataset.nexusBuildSeen === '1' || !iframe.isConnected) return;
+        console.warn('Nexus module has not confirmed its build yet:', screen);
+      }, 5000);
       setTimeout(() => {
           // Desktop navigation can remove a just-loaded iframe before this delayed
           // handshake runs. Never post to a detached frame or a replacement route.
