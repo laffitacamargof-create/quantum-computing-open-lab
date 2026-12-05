@@ -9,36 +9,36 @@ const vm = require('node:vm');
   const notebookPage = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
   const architectPage = fs.readFileSync('quolab-nexus-architect.html', 'utf8');
   const repoReadMigration = fs.readFileSync('supabase/migrations/20261205103339_restore_repo_items_public_read_policy.sql', 'utf8');
-  assert.match(repoReadMigration, /create policy repo_items_public_read[\\s\\S]*for select[\\s\\S]*to anon, authenticated[\\s\\S]*using \\(true\\)/i,
+  assert.match(repoReadMigration, /create policy repo_items_public_read[\s\S]*for select[\s\S]*to anon, authenticated[\s\S]*using \(true\)/i,
     'Published project and notebook rows must be readable under RLS by public catalogue clients');
-  assert.match(projectsPage, /quolab-nexus-repo-sync\\.js\\?v='\\+window\\.NEXUS_MODULE_BUILD/,
+  assert.match(projectsPage, /quolab-nexus-repo-sync\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
     'Projects must load the updated repository sync using the shared build version');
-  assert.match(notebookPage, /quolab-nexus-repo-sync\\.js\\?v='\\+window\\.NEXUS_MODULE_BUILD/,
+  assert.match(notebookPage, /quolab-nexus-repo-sync\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
     'Quantum Notebook must load the updated repository sync using the shared build version');
-  assert.match(notebookPage, /quolab-nexus-noise\\.js\\?v='\\+window\\.NEXUS_MODULE_BUILD/,
+  assert.match(notebookPage, /quolab-nexus-noise\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
     'Quantum Notebook must load the updated Noise Lab client using the shared build version');
-  assert.match(architectPage, /quolab-nexus-noise\\.js\\?v='\\+window\\.NEXUS_MODULE_BUILD/,
+  assert.match(architectPage, /quolab-nexus-noise\.js\?v='\+window\.NEXUS_MODULE_BUILD/,
     'Quantum Architect must load the updated Noise Lab client using the shared build version');
   assert.doesNotMatch(projectsPage + notebookPage, /20261203-offline-notebook-recovery-3/,
     'Stale repository-sync cache-busting tags must be removed');
-  assert.match(noise, /r\\.status === 404[\\s\\S]*Noise API route/,
+  assert.match(noise, /r\.status === 404[\s\S]*Noise API route/,
     'A missing health route must fail fast with a clear HTTP 404');
-  assert.match(noise, /await wake\\(null, 15000\\)/,
+  assert.match(noise, /await wake\(null, 15000\)/,
     'A sleeping/unreachable remote service must not block local fallback for a full minute');
-  assert.match(noise, /status, cause: wakeError \\|\\| e/,
+  assert.match(noise, /status, cause: wakeError \|\| e/,
     'A failed bounded wake attempt must surface as an unavailable-service error');
-  assert.match(noise, /local\\.fallbackFrom = o\\.engine/,
+  assert.match(noise, /local\.fallbackFrom = o\.engine/,
     'Remote noise execution must report when it falls back locally');
 
   const start = noise.indexOf('  const runAny = o => {');
-  const end = noise.indexOf('\\n  const engName', start);
+  const end = noise.indexOf('\n  const engName', start);
   assert(start >= 0 && end > start, 'runAny fallback implementation must exist');
   const context = vm.createContext({
     BROWSER: 'qcol-browser',
     run: async () => { throw Object.assign(new Error('not found'), { status: 404 }); },
     simulateBrowser: async () => ({ ok: true, counts: { '0': 10 }, warnings: [] })
   });
-  vm.runInContext(noise.slice(start, end) + '\\nglobalThis.testRunAny = runAny;', context);
+  vm.runInContext(noise.slice(start, end) + '\nglobalThis.testRunAny = runAny;', context);
   const recovered = await context.testRunAny({ engine: 'mqt-yaqs', qasm: 'q', noise: {}, shots: 10 });
   assert.equal(recovered.ok, true);
   assert.equal(recovered.fallbackFrom, 'mqt-yaqs');
@@ -68,25 +68,25 @@ const vm = require('node:vm');
     'Notebook retries must not multiply with the generic GET retry loop');
   assert.match(sync, /notebook_load_failed/,
     'Notebook loading must return an actionable terminal error when no cache exists');
-  assert.match(sync, /function hasCachedCatalogue\\(\\)[\\s\\S]*Array\\.isArray\\(JSON\\.parse\\(raw\\)\\)/,
+  assert.match(sync, /function hasCachedCatalogue\(\)[\s\S]*Array\.isArray\(JSON\.parse\(raw\)\)/,
     'Only a valid cached catalogue, including an empty one, may be used offline');
-  assert.match(sync, /if \\(hasCachedCatalogue\\(\\)\\) return cached/,
+  assert.match(sync, /if \(hasCachedCatalogue\(\)\) return cached/,
     'A previously cached empty catalogue must survive a failed cloud refresh');
-  assert.match(sync, /function getCached\\(\\)[\\s\\S]*Array\\.isArray\\(rows\\)/,
+  assert.match(sync, /function getCached\(\)[\s\S]*Array\.isArray\(rows\)/,
     'Corrupt local project cache data must not break update or delete callbacks');
   assert.match(sync, /Projects catalogue response is not a valid list/,
     'Unexpected cloud catalogue payloads must not overwrite the last good cache');
   assert.match(sync, /confirmed cloud creation is visible immediately/,
     'The confirmed notebook creation cache path must remain explicit and covered');
-  assert.match(sync, /cachedRows\\.unshift\\(\\{[\\s\\S]*?id:id, kind:kind[\\s\\S]*?lsSet\\(LS_CACHE, cachedRows\\)/,
+  assert.match(sync, /cachedRows\.unshift\(\{[\s\S]*?id:id, kind:kind[\s\S]*?lsSet\(LS_CACHE, cachedRows\)/,
     'A newly published notebook must be inserted into the persistent project catalogue cache');
-  assert.match(sync, /lsSet\\('qcol_repo_content_' \\+ String\\(id\\), \\{[\\s\\S]*?content:item\\.content/,
+  assert.match(sync, /lsSet\('qcol_repo_content_' \+ String\(id\), \{[\s\S]*?content:item\.content/,
     'A new notebook must persist its full cell snapshot for offline reopening');
   assert.match(sync, /Render the last durable catalogue immediately/,
     'Project catalogue must render from durable cache before cloud refresh');
-  assert.match(sync, /snapshot\\.content = fields\\.content/,
+  assert.match(sync, /snapshot\.content = fields\.content/,
     'A successful notebook save must update the local durable snapshot');
-  assert.match(sync, /lsSet\\(LS_CACHE, getCached\\(\\)\\.filter/,
+  assert.match(sync, /lsSet\(LS_CACHE, getCached\(\)\.filter/,
     'A successful project delete must remove the stale cached row');
 
   console.log('PASS: public RLS read policy, noise 404 fail-fast, local fallback, cache-first project loading, and notebook cache persistence');
