@@ -1657,26 +1657,43 @@ class QuOLabNexusConfigSyncReader {
       return;
     }
 
+    if (d.type === 'OPENQ_ARCHITECT_EDIT_READY') {
+      const pending = window.__QUOLAB_PENDING_EDIT_HANDOFF;
+      if (e.source === (iframes['architect'] && iframes['architect'].contentWindow) &&
+          pending && d.handoffId === pending.handoffId) {
+        clearInterval(pending.timer);
+        window.__QUOLAB_PENDING_EDIT_HANDOFF = null;
+      }
+      return;
+    }
+    if (d.type === 'OPENQ_CIRCUIT_RETURNED') {
+      const pending = window.__QUOLAB_PENDING_NOTEBOOK_RETURN;
+      if (e.source === (iframes['architect-pro'] && iframes['architect-pro'].contentWindow) &&
+          pending && d.handoffId === pending.handoffId) {
+        clearInterval(pending.timer);
+        window.__QUOLAB_PENDING_NOTEBOOK_RETURN = null;
+      }
+      return;
+    }
+
     if (d.type === 'OPENQ_OPEN_ARCHITECT_EDIT') {
       nav('architect');
-      const sendToArchitect = () => {
-        const archFrame = iframes['architect'];
-        if (archFrame && archFrame.contentWindow && archFrame.contentDocument &&
-            archFrame.contentDocument.readyState === 'complete') {
-          try {
-            archFrame.contentWindow.postMessage(d, '*');
-            return true;
-          } catch(err) { return false; }
+      const handoffId = 'edit-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+      const pending = { handoffId, payload: { ...d, handoffId }, attempts: 0, timer: null };
+      window.__QUOLAB_PENDING_EDIT_HANDOFF = pending;
+      pending.timer = setInterval(() => {
+        pending.attempts++;
+        const frame = iframes['architect'];
+        if (frame && frame.contentWindow && frame.contentDocument &&
+            frame.contentDocument.readyState === 'complete') {
+          try { frame.contentWindow.postMessage(pending.payload, location.origin); } catch (_) {}
         }
-        return false;
-      };
-      let attempts = 0;
-      const retry = setInterval(() => {
-        attempts++;
-        if (sendToArchitect()) {
-          clearInterval(retry);
-        } else if (attempts > 40) {
-          clearInterval(retry);
+        if (pending.attempts >= 40) {
+          clearInterval(pending.timer);
+          if (window.__QUOLAB_PENDING_EDIT_HANDOFF === pending) {
+            window.__QUOLAB_PENDING_EDIT_HANDOFF = null;
+            notify('Open Lab did not confirm the Notebook editing session. Reopen the circuit cell and try again.');
+          }
         }
       }, 250);
       return;
@@ -1684,24 +1701,22 @@ class QuOLabNexusConfigSyncReader {
 
     if (d.type === 'OPENQ_CIRCUIT_RETURN') {
       nav('architect-pro');
-      const sendToNB = () => {
-        const nbFrame = iframes['architect-pro'];
-        if (nbFrame && nbFrame.contentWindow && nbFrame.contentDocument &&
-            nbFrame.contentDocument.readyState === 'complete') {
-          try {
-            nbFrame.contentWindow.postMessage(d, '*');
-            return true;
-          } catch(err) { return false; }
+      const handoffId = 'return-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+      const pending = { handoffId, payload: { ...d, handoffId }, attempts: 0, timer: null };
+      window.__QUOLAB_PENDING_NOTEBOOK_RETURN = pending;
+      pending.timer = setInterval(() => {
+        pending.attempts++;
+        const frame = iframes['architect-pro'];
+        if (frame && frame.contentWindow && frame.contentDocument &&
+            frame.contentDocument.readyState === 'complete') {
+          try { frame.contentWindow.postMessage(pending.payload, location.origin); } catch (_) {}
         }
-        return false;
-      };
-      let attempts = 0;
-      const retry = setInterval(() => {
-        attempts++;
-        if (sendToNB()) {
-          clearInterval(retry);
-        } else if (attempts > 40) {
-          clearInterval(retry);
+        if (pending.attempts >= 40) {
+          clearInterval(pending.timer);
+          if (window.__QUOLAB_PENDING_NOTEBOOK_RETURN === pending) {
+            window.__QUOLAB_PENDING_NOTEBOOK_RETURN = null;
+            notify('Quantum Notebook did not confirm the returned circuit. Your Open Lab circuit remains open.');
+          }
         }
       }, 250);
       return;
