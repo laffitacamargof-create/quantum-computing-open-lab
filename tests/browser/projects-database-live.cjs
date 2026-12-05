@@ -10,12 +10,14 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
   const server = process.env.BASE_URL ? null : spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { stdio: 'ignore' });
   let browser;
+  const pageErrors = [];
   try {
     if (server) await sleep(700);
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
     const viewportWidth = Number(process.env.VIEWPORT_WIDTH || 1440);
     const viewportHeight = Number(process.env.VIEWPORT_HEIGHT || 900);
     const page = await browser.newPage({ viewport: { width: viewportWidth, height: viewportHeight } });
+    page.on('pageerror', error => pageErrors.push(String(error && error.message || error)));
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => document.querySelectorAll('#menu-grid .menu-card').length >= 5 && document.getElementById('splash')?.classList.contains('hidden'), undefined, { timeout: 30000 });
     await page.locator('#menu-grid .menu-card').filter({ hasText: 'PROJECTS' }).first().click();
@@ -88,6 +90,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await frame.waitForFunction(() => !!document.querySelector('#content .grid .card'), undefined, { timeout: 15000 });
     const fullNotebookCard = frame.locator('#content .card').filter({ hasText: 'nanotecnologia_computacion_cuantica' }).first();
     assert.ok(await fullNotebookCard.count(), 'The full 8-cell notebook must exist in the central Projects repository');
+    // Reproduce the partial MathJax-loading state that previously threw from renderCell.
+    await notebookFrame.evaluate(() => { window.MathJax = {}; });
     await fullNotebookCard.locator('.btn-exec').click();
     await notebookFrame.waitForFunction(() => {
       const cells = Array.from(document.querySelectorAll('#nb-scroll .nb-cell'));
@@ -114,6 +118,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.ok(fullOpened.sourceLength > 0, 'The 8-cell notebook hiddenCode must be preserved');
     assert.equal(fullOpened.gateArray, true, 'The 8-cell notebook circuitData.gates must remain an array');
     assert.equal(fullOpened.sourceMatches, true, 'The 8-cell circuit source must match hiddenCode');
+    assert.equal(pageErrors.some(message => /typesetPromise/i.test(message)), false, 'Missing MathJax.typesetPromise must not break Markdown cell rendering');
     assert.deepEqual(fullOpened.cellTypes, ['markdown','markdown','markdown','markdown','markdown','markdown','markdown','circuit'], 'The original 7 Markdown + 1 circuit order must be preserved');
     console.log('PASS: the central Projects repository opens the full 8-cell notebook, including Markdown and circuit source');
   } catch (error) {
