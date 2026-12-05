@@ -44,7 +44,15 @@ jobs:
         run: node tests/nexus-puzzle-sync-cache.test.cjs
       - name: Verify Quantum Puzzle and App Studio CPU execution through assigned connectors
         run: node tests/browser/quantum-tool-execution.cjs
-      - name: Verify Projects loads the persisted Supabase catalogue
+      - name: Verify Projects opens real Supabase notebooks in exposition mode on desktop
+        env:
+          VIEWPORT_WIDTH: 1440
+          VIEWPORT_HEIGHT: 900
+        run: node tests/browser/projects-database-live.cjs
+      - name: Verify Projects opens real Supabase notebooks in exposition mode on mobile
+        env:
+          VIEWPORT_WIDTH: 390
+          VIEWPORT_HEIGHT: 844
         run: node tests/browser/projects-database-live.cjs
       - name: Verify live Noise Lab REST endpoints and both simulator engines
         run: node tests/browser/noise-lab-live-smoke.cjs
