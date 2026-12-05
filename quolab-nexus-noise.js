@@ -276,7 +276,7 @@
     if (_health && Date.now() - _healthAt < 300000) return _health;
     const t0 = Date.now(); let n = 0; maxMs = maxMs || 110000;
     for (;;) {
-      try { const r = await tfetch(baseUrl() + '/qcol/health', {}, 9000); const j = await r.json(); if (j && j.ok) { _health = j; _healthAt = Date.now(); return j; } } catch (e) {}
+      try { const r = await tfetch(baseUrl() + '/qcol/health', {}, 9000); if (r.status === 404) throw Object.assign(new Error('Noise API route /qcol/health was not found (HTTP 404). Check the deployed Hugging Face Space revision.'), { status: 404 }); if (!r.ok) { if (r.status >= 400 && r.status < 500) throw Object.assign(new Error('Noise API health returned HTTP ' + r.status), { status: r.status }); } const j = await r.json(); if (j && j.ok) { _health = j; _healthAt = Date.now(); return j; } } catch (e) { if (e && e.status === 404) throw e; }
       n++; if (Date.now() - t0 > maxMs) throw new Error(t('srvDown'));
       if (onStatus) onStatus(Math.round((Date.now() - t0) / 1000));
       await new Promise(r => setTimeout(r, Math.min(5000, 1500 + n * 500)));
@@ -287,6 +287,8 @@
     try { r = await tfetch(baseUrl() + path, opts, 150000); }
     catch (e) { _health = null; await wake(null, 60000); r = await tfetch(baseUrl() + path, opts, 150000); }
     let j = null; try { j = await r.json(); } catch (e) {}
+    if (r.status === 404) throw Object.assign(new Error('Noise API route ' + path + ' was not found (HTTP 404). The remote Space is incompatible; use the local simulator or update the Space.'), { status: 404 });
+    if (!r.ok) throw Object.assign(new Error((j && (j.detalle || j.error)) || ('Noise API HTTP ' + r.status)), { status: r.status, response: j });
     if (!j) throw new Error(t('netfail') + ' (' + r.status + ')');
     return j;
   }
