@@ -302,9 +302,13 @@
     if (o.engine === BROWSER) return simulateBrowser(o.qasm, o.noise, o.shots, o.seed, o.extra);
     return run(o).catch(async error => {
       // A missing remote route or unavailable Space must never disable the local simulator.
-      if (!(error && (error.status === 404 || error.name === 'TypeError' || /failed to fetch|network|timed out/i.test(error.message || '')))) throw error;
+      const status = Number(error && error.status || 0);
+      const unavailable = status === 404 || status === 408 || status === 429 || status >= 500 ||
+        (error && error.name === 'TypeError') || /failed to fetch|network|timed out|aborted/i.test(String(error && error.message || ''));
+      // Preserve input/scientific validation failures (400/413/422) for the user to correct.
+      if (!unavailable) throw error;
       const local = await simulateBrowser(o.qasm, o.noise, o.shots, o.seed, o.extra);
-      local.warnings = (local.warnings || []).concat('Remote noise service unavailable (' + (error.status || 'network') + '); this result was computed locally in the browser.');
+      local.warnings = (local.warnings || []).concat('Remote noise service unavailable (' + (status || 'network') + '); this result was computed locally in the browser.');
       local.fallbackFrom = o.engine;
       return local;
     });
