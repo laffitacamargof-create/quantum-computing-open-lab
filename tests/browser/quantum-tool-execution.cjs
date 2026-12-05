@@ -125,7 +125,7 @@ async function waitForPyCall(frame,iframeId){
     await puzzleExecFrame.waitForFunction(()=>typeof window.pyCall==='function',{timeout:12000});
     await puzzleExecFrame.locator('#run').click();
     await puzzleExecFrame.waitForFunction(()=>!!(document.body.dataset.result||document.body.dataset.error),{timeout:15000});
-    report.puzzle={started:puzzleSetup.started,...await puzzleExecFrame.evaluate(()=>({result:document.body.dataset.result||'',error:document.body.dataset.error||''}))};
+    report.puzzle={cards:puzzleSetup.cards,...await puzzleExecFrame.evaluate(()=>({result:document.body.dataset.result||'',error:document.body.dataset.error||''}))};
     if(puzzleSetup.cards!==1||report.puzzle.result!=='EXECUTED_C'||report.puzzle.error)report.status='failed';
 
     // Close the Puzzle runner overlay before opening the nested App Studio modal.
