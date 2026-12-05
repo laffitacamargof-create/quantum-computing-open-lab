@@ -285,7 +285,16 @@
   async function api(path, opts) {
     let r;
     try { r = await tfetch(baseUrl() + path, opts, 150000); }
-    catch (e) { _health = null; await wake(null, 60000); r = await tfetch(baseUrl() + path, opts, 150000); }
+    catch (e) {
+      _health = null;
+      try {
+        await wake(null, 15000);
+        r = await tfetch(baseUrl() + path, opts, 150000);
+      } catch (wakeError) {
+        const status = Number(wakeError && wakeError.status || 503);
+        throw Object.assign(new Error('Noise service is unreachable after a bounded wake attempt: ' + String(wakeError && wakeError.message || e && e.message || 'network error')), { status, cause: wakeError || e });
+      }
+    }
     let j = null; try { j = await r.json(); } catch (e) {}
     if (r.status === 404) throw Object.assign(new Error('Noise API route ' + path + ' was not found (HTTP 404). The remote Space is incompatible; use the local simulator or update the Space.'), { status: 404 });
     if (!r.ok) throw Object.assign(new Error((j && (j.detalle || j.error)) || ('Noise API HTTP ' + r.status)), { status: r.status, response: j });
