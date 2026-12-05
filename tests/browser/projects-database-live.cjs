@@ -17,8 +17,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => document.querySelectorAll('#menu-grid .menu-card').length >= 5 && document.getElementById('splash')?.classList.contains('hidden'), undefined, { timeout: 30000 });
     await page.locator('#menu-grid .menu-card').filter({ hasText: 'PROJECTS' }).first().click();
-    const frame = await page.waitForEvent('framenavigated', f => f.url().includes('quolab-nexus-projects.html'), { timeout: 15000 })
-      .then(f => f).catch(() => page.frames().find(f => f.url().includes('quolab-nexus-projects.html')));
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).some(f => f.src.includes('quolab-nexus-projects.html')), undefined, { timeout: 15000 });
+    const frame = page.frames().find(f => f.url().includes('quolab-nexus-projects.html'));
     assert.ok(frame, 'Projects module iframe must load');
     await frame.waitForFunction(() => {
       const grid = document.querySelector('#content .grid');
