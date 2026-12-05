@@ -203,7 +203,7 @@ function legacyImportCandidates(){
     const title=String(p.title||p.name||'').trim();
     const type=String(p.type||'nb').toLowerCase();
     return !!title && ['nb','pdf','video'].includes(type) &&
-      (type!=='video'||/^https?:\\/\\//i.test(String(p.url||''))) &&
+      (type!=='video'||/^https?:\/\//i.test(String(p.url||''))) &&
       !slugs.has(legacySlug(p)) && !titles.has(type+':'+title.toLowerCase());
   });
 }
@@ -232,7 +232,7 @@ async function migrateLegacyProjects(){
       output:'',exec_count:null,mdEdit:false
     }]):undefined;
     let fileUrl=String(p.url||'').trim();
-    if(type==='pdf'&&!/^https?:\\/\\//i.test(fileUrl))fileUrl='';
+    if(type==='pdf'&&!/^https?:\/\//i.test(fileUrl))fileUrl='';
     if(type==='pdf'&&!fileUrl){
       const gh=cfg&&cfg.ghUser?cfg.ghUser:'laffitacamargof-create';
       const projectRepo=cfg&&cfg.ghRepo?cfg.ghRepo:'quantum-computing-open-lab';
