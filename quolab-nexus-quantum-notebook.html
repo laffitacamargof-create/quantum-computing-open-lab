@@ -578,6 +578,12 @@ s.blt{color:#ffb86c;}
         <button class="tbtn pub" onclick="newNotebook();setView('notebook')">＋ NEW</button>
       </div>
       <div class="nb-grid" id="nb-grid"></div>
+      <div class="manage-bar" style="margin-top:1.2rem;">
+        <div class="manage-title-lbl">☁ SHARED CLOUD NOTEBOOKS</div>
+        <span id="nb-cloud-status" style="font-size:.65rem;color:var(--mu);margin-left:auto;">Not loaded</span>
+        <button class="tbtn" onclick="refreshCloudNbs()">↻ CLOUD</button>
+      </div>
+      <div class="nb-grid" id="nb-cloud-grid"></div>
     </div>
   </div>
 </div>
@@ -2234,8 +2240,52 @@ function deleteNb(name){if(!confirm('Delete "'+name+'"?'))return;const key='qcol
 function refreshNbs(){
   const grid=document.getElementById('nb-grid');if(!grid)return;
   const nbs=getSavedNbs();
-  if(!nbs.length){grid.innerHTML=`<div class="nb-empty-state"><div class="nb-empty-icon">📓</div><div class="nb-empty-ttl">No saved notebooks</div></div>`;return;}
-  grid.innerHTML=nbs.map(nb=>`<div class="nb-card"><div class="nb-card-hdr"><div class="nb-card-title">${escH(nb.name)}</div><div class="nb-card-badge">${nb.cells?.length||0} cells</div></div><div class="nb-card-body"><div class="nb-card-meta">${new Date(nb.saved).toLocaleDateString()}</div><div class="nb-card-actions"><button class="btn-edit-nb" onclick="loadNb('${escH(nb.name)}')">📝 Edit</button><button class="btn-pub-nb" onclick="loadNb('${escH(nb.name)}');showPublish()">📤</button><button class="btn-del-nb" onclick="deleteNb('${escH(nb.name)}')">🗑</button></div></div></div>`).join('');
+  if(!nbs.length){
+    grid.innerHTML=`<div class="nb-empty-state"><div class="nb-empty-icon">📓</div><div class="nb-empty-ttl">No saved local notebooks</div></div>`;
+  }else{
+    grid.innerHTML=nbs.map(nb=>`<div class="nb-card"><div class="nb-card-hdr"><div class="nb-card-title">${escH(nb.name)}</div><div class="nb-card-badge">${nb.cells?.length||0} cells</div></div><div class="nb-card-body"><div class="nb-card-meta">${new Date(nb.saved).toLocaleDateString()}</div><div class="nb-card-actions"><button class="btn-edit-nb" onclick="loadNb('${escH(nb.name)}')">📝 Edit</button><button class="btn-pub-nb" onclick="loadNb('${escH(nb.name)}');showPublish()">📤</button><button class="btn-del-nb" onclick="deleteNb('${escH(nb.name)}')">🗑</button></div></div></div>`).join('');
+  }
+  refreshCloudNbs();
+}
+async function refreshCloudNbs(){
+  const grid=document.getElementById('nb-cloud-grid');
+  const status=document.getElementById('nb-cloud-status');
+  if(!grid)return;
+  if(!window.RepoSync){grid.innerHTML='<div class="nb-empty-state">Cloud repository module is unavailable.</div>';if(status)status.textContent='Disconnected';return;}
+  if(status)status.textContent='Loading cloud notebooks…';
+  grid.innerHTML='<div class="nb-empty-state">Loading shared notebooks…</div>';
+  try{
+    const rows=await RepoSync.list();
+    const notebooks=(Array.isArray(rows)?rows:[]).filter(row=>row&&row.kind==='nb');
+    if(!notebooks.length){
+      grid.innerHTML='<div class="nb-empty-state"><div class="nb-empty-icon">☁</div><div class="nb-empty-ttl">No shared cloud notebooks</div></div>';
+    }else{
+      grid.innerHTML=notebooks.map(row=>{
+        const title=escH(row.title||'Untitled notebook');
+        const id=String(row.id||'');
+        const safeId=id.replace(/[^a-f0-9-]/gi,'');
+        return `<div class="nb-card"><div class="nb-card-hdr"><div class="nb-card-title">${title}</div><div class="nb-card-badge">${Number(row.cell_count)||0} cells</div></div><div class="nb-card-body"><div class="nb-card-meta">${escH(row.author_name||'QuOLab Nexus')} · ${row.updated_at?new Date(row.updated_at).toLocaleDateString():'Shared'}</div><div class="nb-card-actions"><button class="btn-edit-nb" onclick="loadCloudNotebook('${safeId}')">☁ Load from cloud</button></div></div></div>`;
+      }).join('');
+    }
+    if(status)status.textContent=notebooks.length+' shared notebook(s)';
+  }catch(error){
+    grid.innerHTML='<div class="nb-empty-state"><div class="nb-empty-ttl">Cloud catalogue unavailable</div><div class="nb-card-meta">'+escH(RepoSync.friendlyError?RepoSync.friendlyError(error):error.message)+'</div></div>';
+    if(status)status.textContent='Connection error';
+  }
+}
+async function loadCloudNotebook(id){
+  if(!window.RepoSync){notify('❌ Cloud repository module is unavailable');return;}
+  if(!requireAuth()){notify('Sign in to load a cloud notebook into your workspace');return;}
+  try{
+    notify('☁ Loading notebook from database…',5000);
+    const row=await RepoSync.getContent(id,(error,n)=>notify('⚠️ Recovering cloud notebook ('+n+')…',5000));
+    if(!row||!Array.isArray(row.content)||!row.content.length)throw new Error('Notebook record has no valid cell content');
+    const title=row.title||'Untitled notebook';
+    if(RepoSync.hasOwnKey(id))RepoSync.link(title,id);
+    window.postMessage({type:'OPENQ_LOAD_NB',repoId:id,nb:{id:id,repo_id:id,title:title,name:title,cells:row.content}},location.origin);
+  }catch(error){
+    notify('❌ '+(RepoSync.friendlyError?RepoSync.friendlyError(error):error.message),5000);
+  }
 }
 async function showPublish(){
   if(_expositionMode)return;
