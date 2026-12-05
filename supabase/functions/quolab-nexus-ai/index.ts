@@ -2,12 +2,14 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const allowedOrigins = new Set([
   "https://laffitacamargof-create.github.io",
+  "https://quantum-computing-open-lab.vercel.app",
   "http://localhost:4173",
   "http://localhost:5173",
   "http://127.0.0.1:4173",
   "http://127.0.0.1:5173",
 ]);
 const rateBuckets = new Map<string, { startedAt: number; count: number }>();
+const providerCooldowns = new Map<string, number>();
 const DEFAULT_ORDER = ["gemini", "groq", "deepseek", "openrouter"];
 
 type Message = { role: "system" | "user" | "assistant"; content: string };
@@ -81,9 +83,22 @@ function providerOrder(available: Provider[]) {
   const ids = [...requested, ...available.map(p => p.id)];
   return [...new Set(ids)].map(id => available.find(p => p.id === id)).filter((p): p is Provider => !!p);
 }
+function providerCoolingDown(id: string) {
+  const until = providerCooldowns.get(id) || 0;
+  if (until <= Date.now()) { providerCooldowns.delete(id); return false; }
+  return true;
+}
+function markProviderFailure(id: string, status: number, retryAfter = "") {
+  let seconds = 0;
+  if (status === 429) seconds = /^\d{1,5}$/.test(retryAfter) ? Math.min(Number(retryAfter), 300) : 60;
+  else if (status >= 500 || status === 408 || status === 425) seconds = 20;
+  else if (status === 401 || status === 402 || status === 403) seconds = 300;
+  if (seconds > 0) providerCooldowns.set(id, Date.now() + seconds * 1000);
+}
+function markProviderSuccess(id: string) { providerCooldowns.delete(id); }
 function retryable(status: number) {
   return status === 401 || status === 402 || status === 403 || status === 408 || status === 409 ||
-    status === 413 || status === 425 || status === 429 || status >= 500;
+    status === 425 || status === 429 || status >= 500;
 }
 async function readLimitedText(req: Request, maxBytes = 100_000) {
   const declared = Number(req.headers.get("content-length") || 0);
@@ -135,7 +150,7 @@ async function invoke(provider: Provider, messages: Message[], maxTokens: number
     signal: controller,
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error("provider_http_error"), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error("provider_http_error"), { status: response.status, retryAfter: response.headers.get("retry-after") || "" });
   const content = data.choices?.[0]?.message?.content;
   if (typeof content !== "string" || !content.trim()) throw Object.assign(new Error("provider_empty_response"), { status: 502 });
   return { content, model: data.model || provider.model, usage: data.usage || null, id: data.id };
@@ -163,7 +178,18 @@ Deno.serve(async (req: Request) => {
     const { data: userData, error: userError } = await supabase.auth.getUser(token);
     const user = userData?.user;
     if (userError || !user) return reply(401, { error: "invalid_user_session" }, origin);
-    if (user.is_anonymous !== true) return reply(403, { error: "anonymous_session_required" }, origin);
+    // The browser deliberately creates a Supabase anonymous session for guest QNexusAi.
+    // Anonymous sessions are rate-limited by their Supabase user id; registered users
+    // must still have an active QuOLab profile before using the gateway.
+    if (user.is_anonymous !== true) {
+      const { data: profile, error: profileError } = await supabase
+        .from("nexus_user_profiles")
+        .select("account_status")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (profileError || !profile) return reply(403, { error: "secure_user_profile_required" }, origin);
+      if (profile.account_status !== "active") return reply(403, { error: "account_not_active" }, origin);
+    }
     if (!withinRateLimit(user.id)) return reply(429, { error: "rate_limit_exceeded", retry_after_seconds: 60 }, origin, { "Retry-After": "60" });
 
     let raw: string;
@@ -189,8 +215,15 @@ Deno.serve(async (req: Request) => {
     const maxTokens = Math.min(Math.max(Number(payload.max_tokens) || 1200, 1), 4096);
     const rawTemperature = Number(payload.temperature);
     const temperature = Number.isFinite(rawTemperature) ? Math.min(Math.max(rawTemperature, 0), 2) : 0.7;
-    const providers = providerOrder(configuredProviders());
-    if (!providers.length) return reply(503, { error: "no_ai_provider_configured", setup: ["GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY"] }, origin);
+    const configured = providerOrder(configuredProviders());
+    if (!configured.length) return reply(503, { error: "no_ai_provider_configured", setup: ["GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY"] }, origin);
+    const providers = configured.filter(provider => !providerCoolingDown(provider.id));
+    if (!providers.length) {
+      const retryAt = Math.min(...configured.map(provider => providerCooldowns.get(provider.id) || Date.now()));
+      return reply(503, { error: "providers_cooling_down", configured_providers: configured.map(provider => provider.id),
+        retry_after_seconds: Math.max(1, Math.ceil((retryAt - Date.now()) / 1000)), request_id: requestId }, origin,
+        { "Retry-After": String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))) });
+    }
 
     const failures: string[] = [];
     let providerRateLimited = false, providerRetryAfter = "";
@@ -200,6 +233,7 @@ Deno.serve(async (req: Request) => {
       provider.timeoutMs = Math.min(provider.timeoutMs || 10_000, Math.max(1000, providerDeadline - Date.now()));
       try {
         const result = await invoke(provider, safeMessages, maxTokens, temperature);
+        markProviderSuccess(provider.id);
         console.log("AI provider succeeded", { provider: provider.id, model: result.model, userId: user.id });
         return reply(200, {
           id: result.id || crypto.randomUUID(),
@@ -213,7 +247,8 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         const status = Number((error as { status?: number })?.status || 502);
         const retryAfter = String((error as { retryAfter?: string })?.retryAfter || "");
-        if (status === 429) { providerRateLimited = true; if (/^\\d{1,5}$/.test(retryAfter)) providerRetryAfter = retryAfter; }
+        if (status === 429) { providerRateLimited = true; if (/^\d{1,5}$/.test(retryAfter)) providerRetryAfter = retryAfter; }
+        markProviderFailure(provider.id, status, retryAfter);
         console.error("AI provider failed", { provider: provider.id, status, userId: user.id });
         failures.push(provider.id);
         if (!retryable(status)) return reply(status >= 400 && status < 500 ? status : 502, {
