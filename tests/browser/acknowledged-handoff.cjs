@@ -46,6 +46,30 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    const restored=await nb.evaluate(()=>{const c=cells.find(x=>x.id==='handoff-ack-test');return !!c&&!!c.circuitData&&c.circuitData.gates.length===1&&c.circuitData.gates[0].id==='H';});
    check(profile.name+' Save and Return restaura el circuito en la celda original',restored);
   }else check(profile.name+' retorno de circuito omitido por botón ausente',false);
+  // Verify the second handoff: Open Lab -> Circuit Researcher -> Open Lab.
+  if(openlab){
+   await nb.evaluate(()=>window.parent.postMessage({type:'OPENQ_NAV',screen:'architect'},'*'));
+   await page.waitForTimeout(350);
+   await openlab.evaluate(()=>{
+    circuit={qubits:1,gates:[{id:'H',q:0,uid:1,def:{sym:'H',bg:'#1a5fb4',code:'qc.h({q})'}}]};
+    document.getElementById('code-ta').value='qc = QuantumCircuit(1)\\nqc.h(0)';
+    openCircuitResearcher();
+   });
+   await page.waitForTimeout(1500);
+   const researcher=page.frames().find(f=>f.url().includes('quolab-nexus-circuit-researcher.html'));
+   let researcherButton=false;
+   if(researcher){
+    await researcher.waitForFunction(()=>{const b=document.getElementById('btn-return-save');return !!b&&getComputedStyle(b).display!=='none';},{timeout:8000}).catch(()=>{});
+    researcherButton=await researcher.evaluate(()=>{const b=document.getElementById('btn-return-save');return !!b&&getComputedStyle(b).display!=='none';});
+   }
+   check(profile.name+' Circuit Researcher muestra Return and Save al recibir el circuito',researcherButton);
+   if(researcherButton){
+    await researcher.evaluate(()=>document.getElementById('btn-return-save').click());
+    await page.waitForTimeout(1500);
+    const returned=await page.evaluate(()=>document.getElementById('screen-architect')?.classList.contains('active'));
+    check(profile.name+' Circuit Researcher vuelve a Quantum Open Lab',returned);
+   }else check(profile.name+' retorno de Researcher omitido por botón ausente',false);
+  }
   check(profile.name+' shell y módulos sin errores JS',errors.length===0,errors.slice(0,3).join(' | '));
   await ctx.close();
  }
