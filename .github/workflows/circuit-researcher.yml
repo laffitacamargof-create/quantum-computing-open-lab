@@ -29,3 +29,5 @@ jobs:
         run: node circuit-researcher.core.test.cjs
       - name: Ecosystem integration and JavaScript syntax checks
         run: node tests/circuit-researcher.integration.test.cjs
+      - name: Acknowledged cross-tool handoff regression tests
+        run: node tests/nexus-researcher-handoff.test.cjs
