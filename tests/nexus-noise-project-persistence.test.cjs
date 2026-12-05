@@ -73,10 +73,10 @@ const vm = require('node:vm');
     'Corrupt local project cache data must not break update or delete callbacks');
   assert.match(sync, /Projects catalogue response is not a valid list/,
     'Unexpected cloud catalogue payloads must not overwrite the last good cache');
-  assert.match(sync, /confirmed cloud creation is visible immediately/,
-    'A newly published notebook must be cached immediately after the server confirms creation');
-  assert.match(sync, /qcol_repo_content_.*item\.content/s,
-    'A new notebook must cache its full cell snapshot for offline reopening');
+  assert.match(sync, /cachedRows\.unshift\(\{[\s\S]*?id:id, kind:kind[\s\S]*?lsSet\(LS_CACHE, cachedRows\)/,
+    'A newly published notebook must be inserted into the persistent project catalogue cache');
+  assert.match(sync, /lsSet\('qcol_repo_content_' \+ String\(id\), \{[\s\S]*?content:item\.content/,
+    'A new notebook must persist its full cell snapshot for offline reopening');
   assert.match(sync, /Render the last durable catalogue immediately/,
     'Project catalogue must render from durable cache before cloud refresh');
   assert.match(sync, /snapshot\.content = fields\.content/,
