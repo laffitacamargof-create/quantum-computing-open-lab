@@ -390,7 +390,13 @@
         if (blocked) throw NexusError('scope', 'Private, reserved and loopback addresses are not allowed for external connectors.');
       }
       const rootPath = (base.pathname || '/').replace(/\/+$/, '') + '/';
-      const rawPath = String(path || '').trim();
+      const requestedPath = String(path || '').trim();
+      // QCOL Motor is the classical CPU execution service. Its documented
+      // health route is /health (unlike QCOL Noise Lab, whose route is
+      // /qcol/health). Normalize the shared health probe only for this exact
+      // trusted host so Notebook/Architect health checks do not hit a 404.
+      const rawPath = host === 'francilaffita1027-qcol-motor.hf.space' &&
+        /^\/?qcol\/health\/?$/i.test(requestedPath) ? '/health' : requestedPath;
       if (/^[a-z][a-z0-9+.-]*:/i.test(rawPath) || rawPath.startsWith('//') || rawPath.includes('\\')) throw NexusError('scope', 'Invalid connector path');
       const relative = rawPath.replace(/^\/+/, '');
       const u = new URL(relative, base.origin + rootPath);
