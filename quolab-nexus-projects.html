@@ -193,18 +193,21 @@ function getLegacyProjects(){
 }
 function legacySlug(p){
   const raw=String(p&& (p.id||p.title||p.name)||'project');
-  const safe=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48);
-  return 'legacy-qcol-'+(safe||'project');
+  const type=String(p&&p.type||'nb').toLowerCase();
+  const safe=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,42);
+  return 'legacy-qcol-'+type+'-'+(safe||'project');
 }
 function legacyImportCandidates(){
   const slugs=new Set(items.map(p=>String(p.slug||'')));
   const titles=new Set(items.map(p=>String(p.type||'nb')+':'+String(p.title||'').trim().toLowerCase()));
+  const seen=new Set();
   return getLegacyProjects().filter(p=>{
     const title=String(p.title||p.name||'').trim();
     const type=String(p.type||'nb').toLowerCase();
-    return !!title && ['nb','pdf','video'].includes(type) &&
-      (type!=='video'||/^https?:\/\//i.test(String(p.url||''))) &&
-      !slugs.has(legacySlug(p)) && !titles.has(type+':'+title.toLowerCase());
+    const titleKey=type+':'+title.toLowerCase();
+    if(!title||!['nb','pdf','video'].includes(type)||(type==='video'&&!/^https?:\/\//i.test(String(p.url||'')))||seen.has(titleKey))return false;
+    seen.add(titleKey);
+    return !slugs.has(legacySlug(p))&&!titles.has(titleKey);
   });
 }
 async function migrateLegacyProjects(){
