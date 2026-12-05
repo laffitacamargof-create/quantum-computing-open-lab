@@ -10,12 +10,22 @@ assert.match(notebook, /function openCircuitResearch\(cellId\)[\s\S]*?postCore\(
   'Quantum Notebook must use the central research handoff');
 assert.match(notebook, /if\(p!==undefined\)out\.p=Array\.isArray\(p\)\?p:\[p\]/,
   'Notebook must preserve gate parameters when creating the structured research payload');
+assert.equal((researcher.match(/id="btn-return-/g)||[]).length, 1,
+  'Researcher must render exactly one return control');
+assert.match(researcher, /function resetStandaloneResearch\(\)[\s\S]*?returnTo:null[\s\S]*?gates:\[\]/,
+  'Direct menu access must reset to an empty standalone research session');
+assert.match(researcher, /QUOLAB_RESEARCH_RESET_STANDALONE/,
+  'Researcher must accept the shell standalone-reset signal');
 assert.match(researcher, /RY:\s*\{\s*b:\s*'RY'/,
   'Researcher must recognize RY as a supported gate');
 assert.match(researcher, /if\(hasStructured\)\{\s*load\(e\.data\.circuit,opts\)/,
   'Researcher must prioritize the complete normalized circuit over its partial source parser');
 assert.match(researcher, /\$\('btn-return-save'\)\.style\.display\s*=\s*RESEARCH_SESSION\.returnTo\s*\?\s*''\s*:\s*'none'/,
   'Return & Save must be shown when a calling tool is registered');
+assert.match(shell, /QUOLAB_RESEARCH_HANDOFF_PENDING[\s\S]*?nav\('circuit-researcher'\)/,
+  'A tool handoff must be distinguished from direct menu navigation');
+assert.match(shell, /QUOLAB_RESEARCH_STANDALONE_PENDING[\s\S]*?QUOLAB_RESEARCH_RESET_STANDALONE/,
+  'Direct menu navigation must clear stale Researcher state');
 assert.match(shell, /const requestedReturn = String\(d\.returnTo \|\| ''\)[\s\S]*?\|\| moduleOf\(e\.source\)/,
   'Shell must resolve the calling tool for the researcher return route');
 assert.match(shell, /if \(d\.type === 'QUOLAB_RESEARCH_RETURN_SAVE'\)[\s\S]*?OPENQ_RESEARCH_RETURN/,
