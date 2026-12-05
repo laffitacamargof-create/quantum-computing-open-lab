@@ -74,7 +74,7 @@ const vm = require('node:vm');
   const legacyEnd = projects.indexOf('function applyRows(rows,err)', legacyStart);
   assert(legacyStart >= 0 && legacyEnd > legacyStart, 'Projects must include the previous QCOL local-storage migration');
   const legacySource = projects.slice(legacyStart, legacyEnd) +
-    '\\nglobalThis.testLegacyCandidates=legacyImportCandidates; globalThis.testLegacyMigration=migrateLegacyProjects;';
+    '\nglobalThis.testLegacyCandidates=legacyImportCandidates; globalThis.testLegacyMigration=migrateLegacyProjects;';
   const oldProjects = [{ id:'old-notebook-7', title:'Legacy Notebook', type:'nb', desc:'Recovered cells', tags:'legacy', size:2, time:5,
     cells:[{ id:'old-cell', type:'code', code:'print(7)', output:'', exec_count:null }] }];
   const imported = [];
