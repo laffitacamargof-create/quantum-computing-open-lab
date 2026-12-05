@@ -641,7 +641,12 @@ function curVecs() {
     const dot = Math.max(-1, Math.min(1, (u[0]*v[0] + u[1]*v[1] + u[2]*v[2])/(ru*rv)));
     const angle = Math.acos(dot), sinAngle = Math.sin(angle);
     let dir;
-    if (Math.abs(sinAngle) < 1e-6) {
+    if (dot < -0.999999) {
+      const axis = Math.abs(u[0]/ru) < 0.8 ? [1,0,0] : [0,1,0];
+      const tangent = [u[1]*axis[2]-u[2]*axis[1], u[2]*axis[0]-u[0]*axis[2], u[0]*axis[1]-u[1]*axis[0]];
+      const tn = Math.hypot(...tangent) || 1;
+      dir = u.map((c,i) => Math.cos(Math.PI*e)*c/ru + Math.sin(Math.PI*e)*tangent[i]/tn);
+    } else if (Math.abs(sinAngle) < 1e-6) {
       const raw = u.map((c,i) => (1-e)*c/ru + e*v[i]/rv), norm = Math.hypot(...raw) || 1;
       dir = raw.map(c => c/norm);
     } else {
