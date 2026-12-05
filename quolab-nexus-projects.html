@@ -193,7 +193,7 @@ function getLegacyProjects(){
 }
 function legacySlug(p){
   const raw=String(p&& (p.id||p.title||p.name)||'project');
-  const safe=raw.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48);
+  const safe=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48);
   return 'legacy-qcol-'+(safe||'project');
 }
 function legacyImportCandidates(){
@@ -228,7 +228,7 @@ async function migrateLegacyProjects(){
     const cells=Array.isArray(p.cells)?p.cells:[];
     const content=type==='nb'?(cells.length?cells:[{
       id:'legacy-'+legacySlug(p),type:'markdown',
-      code:'# '+title+'\\n\\n'+String(p.desc||''),
+      code:'# '+title+'\n\n'+String(p.desc||''),
       output:'',exec_count:null,mdEdit:false
     }]):undefined;
     let fileUrl=String(p.url||'').trim();
