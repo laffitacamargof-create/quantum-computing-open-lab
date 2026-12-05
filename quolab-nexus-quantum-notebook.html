@@ -2806,6 +2806,8 @@ window.addEventListener('message',e=>{
       if(cellId) focusCell(cellId);
       notify('⚛ Circuit saved to cell');
       saveCurrentNb(false);
+      // Acknowledge only after the originating cell has been restored in Notebook.
+      postCore('OPENQ_CIRCUIT_RETURNED', { handoffId: d.handoffId || null, cellId });
     } else if(d.code && !cellId){
       console.warn('OPENQ_CIRCUIT_RETURN without destination circuit cell');
     }
