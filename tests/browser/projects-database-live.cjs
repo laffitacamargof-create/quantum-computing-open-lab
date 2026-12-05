@@ -13,7 +13,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   try {
     if (server) await sleep(700);
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const viewportWidth = Number(process.env.VIEWPORT_WIDTH || 1440);
+    const viewportHeight = Number(process.env.VIEWPORT_HEIGHT || 900);
+    const page = await browser.newPage({ viewport: { width: viewportWidth, height: viewportHeight } });
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => document.querySelectorAll('#menu-grid .menu-card').length >= 5 && document.getElementById('splash')?.classList.contains('hidden'), undefined, { timeout: 30000 });
     await page.locator('#menu-grid .menu-card').filter({ hasText: 'PROJECTS' }).first().click();
@@ -42,9 +44,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
     // Exercise the complete user path, not just catalogue rendering:
     // Supabase row -> RepoSync.getContent -> Projects postMessage -> shell -> Notebook iframe.
-    const notebookCard = frame.locator('#content .card').filter({ hasText: 'NOTEBOOK' }).first();
+    const notebookCard = frame.locator('#content .card').filter({ hasText: 'New Notebook' }).first();
     assert.ok(await notebookCard.count(), 'At least one public notebook card must be available');
     const expectedTitle = (await notebookCard.locator('.card-title').innerText()).trim();
+    assert.equal(expectedTitle, 'New Notebook', 'The New Notebook acceptance case must be selected explicitly');
     await notebookCard.locator('.btn-exec').click();
     let notebookFrame = null;
     for (let attempt = 0; attempt < 80 && !notebookFrame; attempt++) {
@@ -58,18 +61,25 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       const cells = document.querySelectorAll('#nb-scroll .nb-cell');
       return !!name && name.value === title &&
         !!badge && getComputedStyle(badge).display !== 'none' &&
-        cells.length > 0;
+        cells.length > 0 &&
+        window.__QUOLAB_EXPOSITION_ACK?.title === title && window.__QUOLAB_EXPOSITION_ACK?.ok === true;
     }, expectedTitle, { timeout: 20000 });
     const opened = await notebookFrame.evaluate(() => ({
       title: document.getElementById('nb-name-inp')?.value || '',
       cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
       exposition: getComputedStyle(document.getElementById('expo-badge')).display !== 'none',
-      circuitSource: document.querySelector('.circ-source-preview')?.textContent || ''
+      circuitSource: document.querySelector('.circ-source-preview')?.textContent || '',
+      sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
+      gateCount: cells.find(c => c.type === 'circuit')?.circuitData?.gates?.length ?? -1,
+      cellTypes: cells.map(c => c.type)
     }));
     assert.equal(opened.title, expectedTitle, 'The database notebook title must reach Quantum Notebook');
     assert.ok(opened.cells > 0, 'The database notebook cells must render in Quantum Notebook');
     assert.equal(opened.exposition, true, 'Public notebooks must open in read-only exposition mode');
     assert.match(opened.circuitSource, /from qiskit/i, 'Saved circuit source must be visible in exposition mode');
+    assert.ok(opened.sourceLength > 0, 'New Notebook hiddenCode must be preserved');
+    assert.ok(opened.gateCount >= 0, 'New Notebook circuitData.gates must remain an array');
+    assert.deepEqual(opened.cellTypes, ['circuit'], 'New Notebook cell order and type must be preserved');
     console.log('PASS: Projects loads ' + state.cards + ' Supabase cards and opens notebook "' + opened.title + '" with ' + opened.cells + ' database-backed cells');
     // Verify the larger, markdown-heavy record in the same single Projects repository.
     await notebookFrame.locator('#btn-back').click();
@@ -87,12 +97,18 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       title: document.getElementById('nb-name-inp')?.value || '',
       cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
       markdown: Array.from(document.querySelectorAll('#nb-scroll .cell-md-rendered')).map(x => x.innerText).join('\\n'),
-      circuitSource: document.querySelector('.circ-source-preview')?.textContent || ''
+      circuitSource: document.querySelector('.circ-source-preview')?.textContent || '',
+      sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
+      gateCount: cells.find(c => c.type === 'circuit')?.circuitData?.gates?.length ?? -1,
+      cellTypes: cells.map(c => c.type)
     }));
     assert.equal(fullOpened.title, 'nanotecnologia_computacion_cuantica');
     assert.equal(fullOpened.cells, 8, 'All 8 database cells must reach Quantum Notebook');
     assert.match(fullOpened.markdown, /Nanotecnología/);
     assert.match(fullOpened.circuitSource, /from qiskit/i, 'The final circuit cell source must be visible');
+    assert.ok(fullOpened.sourceLength > 0, 'The 8-cell notebook hiddenCode must be preserved');
+    assert.ok(fullOpened.gateCount >= 0, 'The 8-cell notebook circuitData.gates must remain an array');
+    assert.deepEqual(fullOpened.cellTypes, ['markdown','markdown','markdown','markdown','markdown','markdown','markdown','circuit'], 'The original 7 Markdown + 1 circuit order must be preserved');
     console.log('PASS: the central Projects repository opens the full 8-cell notebook, including Markdown and circuit source');
   } catch (error) {
     console.error(error);

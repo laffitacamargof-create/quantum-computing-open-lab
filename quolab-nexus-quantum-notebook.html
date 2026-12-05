@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.window.window.NEXUS_MODULE_BUILD = '20261205-projects-notebook-repository-6';
+window.window.window.NEXUS_MODULE_BUILD = '20261205-notebook-exposition-handoff-1';
 window.__QUOLAB_NEXUS_TOOL='architect-pro';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -2386,6 +2386,13 @@ function initMarkdown(){
     return'';
   }});
 }
+async function typesetMath(el){
+  if(!el)return false;
+  const typeset=window.MathJax&&window.MathJax.typesetPromise;
+  if(typeof typeset!=='function')return false;
+  try{await typeset.call(window.MathJax,[el]);return true;}
+  catch(error){console.warn('[Quantum Notebook] MathJax rendering skipped:',error);return false;}
+}
 async function renderMdPreview(cellId){
   const cell=cells.find(c=>c.id===cellId);
   if(!cell||cell.type!=='markdown')return;
@@ -2393,7 +2400,7 @@ async function renderMdPreview(cellId){
   if(!md)initMarkdown();
   div.innerHTML=md?md.render(cell.code||''):`<pre>${escH(cell.code||'')}</pre>`;
   if(window.hljs)div.querySelectorAll('pre code').forEach(b=>hljs.highlightElement(b));
-  if(window.MathJax){try{await MathJax.typesetPromise([div]);}catch(e){}}
+  await typesetMath(div);
 }
 function renderMdFull(text){
   if(!md)initMarkdown();
@@ -2620,7 +2627,7 @@ function buildCellEl(cell,i){
         </div>`;
       setTimeout(()=>{
         const div=document.getElementById('mren-'+cell.id);
-        if(div&&window.MathJax)MathJax.typesetPromise([div]).catch(()=>{});
+        if(div)typesetMath(div);
       },50);
     }
   }
@@ -2873,6 +2880,11 @@ window.addEventListener('message',e=>{
       if(bb){bb.textContent='← PROJECTS';bb.title='Back to Projects';}
       renderCells();
       if(cells[0]) focusCell(cells[0].id);
+      if(d.__qnTransferId){
+        const ack={type:'OPENQ_NOTEBOOK_EXPOSITION_RENDERED',transferId:d.__qnTransferId,ok:cells.length>0,title:nb.title||nb.name||'Untitled',cells:cells.length};
+        window.__QUOLAB_EXPOSITION_ACK=ack;
+        try{window.parent.postMessage(ack,location.origin);}catch(error){console.warn('[Quantum Notebook] Exposition acknowledgement failed:',error);}
+      }
       notify('👁 Exposition mode — read the material and experiment with the code');
     } else {
       _expositionMode = false;

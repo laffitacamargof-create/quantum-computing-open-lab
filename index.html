@@ -2,7 +2,7 @@
 <html lang="en" id="root">
 <head>
 <script>
-const NEXUS_BUILD = '20261205-projects-notebook-repository-6';
+const NEXUS_BUILD = '20261205-notebook-exposition-handoff-1';
 window.NEXUS_BUILD = NEXUS_BUILD;
 document.write('<script src="quolab-nexus-core.js?v=' + NEXUS_BUILD + '"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v=' + NEXUS_BUILD + '"><\/script>');
@@ -1640,31 +1640,60 @@ class QuOLabNexusConfigSyncReader {
       else notify('Circuit loaded in Quantum Circuit Researcher');
       return;
     }
-    if (d.type === 'OPENQ_OPEN_NB_EXPOSITION') {
-      nav('architect-pro');
-      { const nid = d.nb && (d.nb.id || d.nb.repo_id || d.nb.nbId) || d.id || d.nbId;
-        if (nid) { const ttl = (d.nb && (d.nb.title || d.nb.name)) || ''; _shareCtx = { hash: _withSlug('notebook/' + nid, ttl), title: ttl }; _setHash(_shareCtx.hash); _updateShareFab(); try { document.title = (ttl ? ttl + ' · ' : '') + 'Quolab'; } catch (e) {} } }
-      const sendExpo = () => {
-        const nbFrame = iframes['architect-pro'];
-        if (nbFrame && nbFrame.contentWindow && nbFrame.contentDocument &&
-            nbFrame.contentDocument.readyState === 'complete') {
-          try {
-            nbFrame.contentWindow.postMessage(d, '*');
-            return true;
-          } catch(err) { return false; }
+    if (d.type === 'OPENQ_NOTEBOOK_EXPOSITION_RENDERED') {
+      const pending = window.__QUOLAB_PENDING_NOTEBOOK_EXPOSITION;
+      const notebookFrame = iframes['architect-pro'];
+      if (pending && e.source === (notebookFrame && notebookFrame.contentWindow) &&
+          d.transferId === pending.transferId) {
+        clearInterval(pending.timer);
+        window.__QUOLAB_PENDING_NOTEBOOK_EXPOSITION = null;
+        if (d.ok === true && Number(d.cells) > 0) {
+          console.log('✅ Quantum Notebook confirmó el renderizado de ' + d.cells + ' celdas en modo exposición.');
+        } else {
+          notify('Quantum Notebook recibió el proyecto, pero no pudo representar sus celdas. Revisa el contenido del notebook.');
         }
-        return false;
-      };
+      }
+      return;
+    }
 
-      let attempts = 0;
-      const retry = setInterval(() => {
-        attempts++;
-        if (sendExpo()) {
-          clearInterval(retry);
-          console.log('✅ Notebook exposition enviado al iframe');
-        } else if (attempts > 40) {
-          clearInterval(retry);
-          console.warn('❌ No se pudo enviar el notebook al iframe tras 10s');
+    if (d.type === 'OPENQ_OPEN_NB_EXPOSITION') {
+      const nb = d.nb;
+      if (!nb || !Array.isArray(nb.cells) || nb.cells.length === 0) {
+        notify('Projects envió un notebook vacío o sin celdas. No se abrirá una pantalla en blanco.');
+        return;
+      }
+      const previous = window.__QUOLAB_PENDING_NOTEBOOK_EXPOSITION;
+      if (previous && previous.timer) clearInterval(previous.timer);
+      nav('architect-pro');
+      { const nid = nb.id || nb.repo_id || nb.nbId || d.id || d.nbId;
+        if (nid) { const ttl = nb.title || nb.name || ''; _shareCtx = { hash: _withSlug('notebook/' + nid, ttl), title: ttl }; _setHash(_shareCtx.hash); _updateShareFab(); try { document.title = (ttl ? ttl + ' · ' : '') + 'Quolab'; } catch (e) {} } }
+      const transferId = 'expo-' + Date.now() + '-' + Math.random().toString(36).slice(2,9);
+      const pending = { transferId, attempts: 0, lastSentAt: 0, timer: null };
+      window.__QUOLAB_PENDING_NOTEBOOK_EXPOSITION = pending;
+      pending.timer = setInterval(() => {
+        if (window.__QUOLAB_PENDING_NOTEBOOK_EXPOSITION !== pending) {
+          clearInterval(pending.timer);
+          return;
+        }
+        pending.attempts++;
+        const notebookFrame = iframes['architect-pro'];
+        if (notebookFrame && notebookFrame.isConnected && notebookFrame.contentWindow &&
+            notebookFrame.contentDocument && notebookFrame.contentDocument.readyState === 'complete' &&
+            (!pending.lastSentAt || Date.now() - pending.lastSentAt >= 1250)) {
+          try {
+            notebookFrame.contentWindow.postMessage({ ...d, __qnTransferId: transferId }, location.origin);
+            pending.lastSentAt = Date.now();
+          } catch (error) {
+            console.warn('Quantum Notebook handoff attempt failed:', error);
+          }
+        }
+        if (pending.attempts >= 48) {
+          clearInterval(pending.timer);
+          if (window.__QUOLAB_PENDING_NOTEBOOK_EXPOSITION === pending) {
+            window.__QUOLAB_PENDING_NOTEBOOK_EXPOSITION = null;
+            notify('Quantum Notebook did not confirm the project load. The notebook was not marked as opened.');
+            console.error('Notebook exposition handoff timed out:', { transferId, title: nb.title || nb.name, cells: nb.cells.length });
+          }
         }
       }, 250);
       return;
