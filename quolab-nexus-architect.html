@@ -3755,6 +3755,9 @@ window.addEventListener('message', e => {
             clearCircuit();
         }
         notify('⚛ Editing Notebook cell — press ← SAVE AND RETURN when done');
+        // Confirm that the destination listener processed the handoff, not merely that
+        // the shell posted a message to an iframe.
+        postCore('OPENQ_ARCHITECT_EDIT_READY', { handoffId: d.handoffId || null, cellId: _notebookCellId });
         return;
     }
     if (d.type === 'QCOL_USER') {
