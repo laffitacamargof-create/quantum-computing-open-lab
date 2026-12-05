@@ -1620,7 +1620,7 @@ class QuOLabNexusConfigSyncReader {
       } catch (_) {}
       const target = iframes[ctx.screen];
       if (!target || !target.contentWindow) { notify('Research saved, but the original tool is not available.'); return; }
-      nav(ctx.screen);
+      navigateResearchReturn(ctx.screen);
       try { target.contentWindow.postMessage({ type:'OPENQ_RESEARCH_RETURN', snapshot:record, circuitData, cellId:ctx.cellId, source:ctx.screen }, location.origin); } catch (_) {}
       notify('Research saved. Returned to ' + ctx.screen + '.');
       window.__QUOLAB_RESEARCH_RETURN = null;
@@ -1630,7 +1630,7 @@ class QuOLabNexusConfigSyncReader {
       const rf = iframes['circuit-researcher'];
       if (!rf || e.source !== rf.contentWindow) return;
       const bctx = window.__QUOLAB_RESEARCH_RETURN;
-      if (bctx && bctx.screen && bctx.screen !== 'circuit-researcher' && iframes[bctx.screen]) nav(bctx.screen); else nav('home');
+      if (bctx && bctx.screen && bctx.screen !== 'circuit-researcher' && iframes[bctx.screen]) navigateResearchReturn(bctx.screen); else navigateResearchReturn('home');
       window.__QUOLAB_RESEARCH_RETURN = null;
       return;
     }
@@ -1899,6 +1899,16 @@ class QuOLabNexusConfigSyncReader {
   function goBack() {
     const prev = _navStack.length ? _navStack.pop() : 'home';
     _backing = true; try { nav(prev); } finally { _backing = false; }
+  }
+
+  // Returning from Researcher is a completion of the handoff, not a new
+  // navigation history entry. Remove the source entry and avoid leaving a
+  // stale Researcher screen behind the tool that was just restored.
+  function navigateResearchReturn(target) {
+    const destination = target || 'home';
+    if (_navStack.length && _navStack[_navStack.length - 1] === destination) _navStack.pop();
+    _backing = true;
+    try { nav(destination); } finally { _backing = false; }
   }
 
   function nav(screen) {
