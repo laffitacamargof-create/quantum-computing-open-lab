@@ -32,7 +32,7 @@ const vm = require('node:vm');
     'Scientific validation errors must not be hidden by a local fallback');
 
   const projects = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
-  assert.match(projects, /window\\.NEXUS_MODULE_BUILD = '20261205-projects-bootstrap-fix-1'/,
+  assert.match(projects, /window\\.NEXUS_MODULE_BUILD = '20261205-handoff-ack-5'/,
     'Projects bootstrap must write the build marker on the real window object');
   assert.doesNotMatch(projects, /window\\.window\\.window\\.NEXUS_MODULE_BUILD/,
     'Projects bootstrap must not dereference window.window.window');
