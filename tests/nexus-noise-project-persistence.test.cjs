@@ -37,6 +37,8 @@ const vm = require('node:vm');
     'The notebook editor must retain the selected repository ID for subsequent database saves');
   assert.match(notebookPage, /RepoSync\.ownKey\(id\)\|\|\(RepoSync\.getFounderKey&&RepoSync\.getFounderKey\(\)\)/,
     'Notebook edits must persist with the owner key or founder key');
+  assert.match(notebookPage, /const linked=window\.__QNEXUS_CLOUD_NOTEBOOK_ID\|\|RepoSync\.getLinked\(localName\)/,
+    'Saving a Projects notebook again must update its selected repository row instead of creating a duplicate');
   const repoReadMigration = fs.readFileSync('supabase/migrations/20261205103339_restore_repo_items_public_read_policy.sql', 'utf8');
   assert.match(repoReadMigration, /create policy repo_items_public_read[\s\S]*for select[\s\S]*to anon, authenticated[\s\S]*using \(true\)/i,
     'Published project and notebook rows must be readable under RLS by public catalogue clients');
