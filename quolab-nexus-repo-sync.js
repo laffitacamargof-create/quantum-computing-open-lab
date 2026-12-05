@@ -210,11 +210,28 @@
       if (fields[f] !== undefined && fields[f] !== null) body[map[f]] = fields[f];
     });
     await request('rpc/repo_update', { method: 'POST', body: body });
+    if (fields.content !== undefined) {
+      var cacheKey = 'qcol_repo_content_' + String(id), snapshot = lsGet(cacheKey, null);
+      if (snapshot && Array.isArray(snapshot.content)) { snapshot.content = fields.content; lsSet(cacheKey, snapshot); }
+    }
+    var cachedRows = getCached();
+    if (Array.isArray(cachedRows)) {
+      var cachedIndex = cachedRows.findIndex(function (row) { return String(row.id) === String(id); });
+      if (cachedIndex >= 0) {
+        Object.keys(fields).forEach(function (key) {
+          var column = ({ title:'title', description:'description', tags:'tags', cell_count:'cell_count', est_minutes:'est_minutes', file_url:'file_url' })[key];
+          if (column) cachedRows[cachedIndex][column] = fields[key];
+        });
+        cachedRows[cachedIndex].updated_at = new Date().toISOString();
+        lsSet(LS_CACHE, cachedRows);
+      }
+    }
     return true;
   }
 
   async function remove(id, key) {
     await request('rpc/repo_delete', { method: 'POST', body: { p_id: id, p_key: key } });
+    lsSet(LS_CACHE, getCached().filter(function (row) { return String(row.id) !== String(id); }));
     delOwnKey(id);
     unlinkId(id);
     return true;
@@ -237,6 +254,13 @@
         pollInFlight = false;
         if (queuedRefresh) { queuedRefresh = false; tick(true); }
       }
+    }
+    // Render the last durable catalogue immediately; the network refresh below reconciles it.
+    // This avoids a blank/loading screen on mobile links and during Supabase cold starts.
+    var cachedRows = getCached();
+    if (Array.isArray(cachedRows) && cachedRows.length) {
+      lastSig = JSON.stringify(cachedRows);
+      try { cb(cachedRows, null); } catch (e) {}
     }
     tick(true);
     pollTimer = setInterval(function () { if (!document.hidden) tick(false); }, ms || 30000);
