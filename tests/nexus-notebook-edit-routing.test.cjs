@@ -7,10 +7,10 @@ const projects = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
 const notebook = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
 const core = fs.readFileSync('quolab-nexus-core.js', 'utf8');
 
-assert.match(projects, /type:\s*'NEXUS_OPEN_NB_EDIT'/,
-  'Projects must emit the canonical edit request');
-assert.match(core, /function legacyType\(type\)[\s\S]*?'OPENQ_' \+ canonical\.slice\(PREFIX\.length\)/,
-  'The core must normalize NEXUS messages to the legacy shell protocol');
+assert.match(projects, /type:'OPENQ_OPEN_NB_EDIT'/,
+  'Projects must emit the exact edit protocol consumed by the shell');
+assert.match(projects, /type:'OPENQ_OPEN_NB_EXPOSITION'/,
+  'Projects must emit the exact exposition protocol consumed by the shell');
 assert.match(shell, /d\.type === 'OPENQ_OPEN_NB_EDIT'[\s\S]*?frame\.contentWindow\.postMessage\(\{\s*type:'OPENQ_LOAD_NB'/,
   'The shell must route edit requests to the Quantum Notebook iframe');
 assert.match(shell, /nb\.id = repoId;\s*nb\.repo_id = repoId;/,
