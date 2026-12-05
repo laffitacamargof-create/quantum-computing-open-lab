@@ -24,6 +24,16 @@ assert.match(puzzle, /document\.write\(['"]<script defer src="quolab-nexus-keybo
 assert.doesNotMatch(puzzle, /(?:quolab-nexus-quantum-sync\.js|quolab-nexus-app-studio\.html|quolab-nexus-keyboard\.js)\?v=202611/,
   'Quantum Puzzle must not retain stale fixed November cache keys');
 
+const htmlFiles = fs.readdirSync('.').filter(file => /^quolab-nexus-.*\\.html$/.test(file));
+const keyboardPages = htmlFiles.filter(file => fs.readFileSync(file, 'utf8').includes('quolab-nexus-keyboard.js'));
+for (const file of keyboardPages) {
+  const html = fs.readFileSync(file, 'utf8');
+  assert.match(html, /document\\.write\\(['"]<script defer src="quolab-nexus-keyboard\\.js\\?v=['"]\\+encodeURIComponent\\(window\\.NEXUS_MODULE_BUILD/,
+    file + ' must load the keyboard asset with the shared module build');
+  assert.doesNotMatch(html, /quolab-nexus-keyboard\\.js\\?v=202611/,
+    file + ' must not retain a stale keyboard cache key');
+}
+
 assert.match(puzzle, /let\s+currentUser\s*=\s*null/,
   'Quantum Puzzle must define its user binding before sync callbacks run');
 assert.match(puzzle, /window\.showNotification\s*=\s*showNotification/,
