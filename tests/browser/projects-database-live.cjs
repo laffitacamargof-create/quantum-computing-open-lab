@@ -39,7 +39,36 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.equal(state.loading, false, 'Projects must leave the loading state');
     assert.equal(state.empty, false, 'Projects must not show the empty-catalogue state when records exist');
     assert.equal(state.cloudError, false, 'Projects must not report a cloud connection error');
-    console.log('PASS: Projects loads public repo_items from Supabase and renders ' + state.cards + ' cards');
+
+    // Exercise the complete user path, not just catalogue rendering:
+    // Supabase row -> RepoSync.getContent -> Projects postMessage -> shell -> Notebook iframe.
+    const notebookCard = frame.locator('#content .card').filter({ hasText: 'NOTEBOOK' }).first();
+    assert.ok(await notebookCard.count(), 'At least one public notebook card must be available');
+    const expectedTitle = (await notebookCard.locator('.card-title').innerText()).trim();
+    await notebookCard.locator('.btn-exec').click();
+    let notebookFrame = null;
+    for (let attempt = 0; attempt < 80 && !notebookFrame; attempt++) {
+      notebookFrame = page.frames().find(f => f.url().includes('quolab-nexus-quantum-notebook.html')) || null;
+      if (!notebookFrame) await page.waitForTimeout(125);
+    }
+    assert.ok(notebookFrame, 'Quantum Notebook iframe must be opened from Projects');
+    await notebookFrame.waitForFunction((title) => {
+      const name = document.getElementById('nb-name-inp');
+      const badge = document.getElementById('expo-badge');
+      const cells = document.querySelectorAll('#nb-scroll .nb-cell');
+      return !!name && name.value === title &&
+        !!badge && getComputedStyle(badge).display !== 'none' &&
+        cells.length > 0;
+    }, expectedTitle, { timeout: 20000 });
+    const opened = await notebookFrame.evaluate(() => ({
+      title: document.getElementById('nb-name-inp')?.value || '',
+      cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
+      exposition: getComputedStyle(document.getElementById('expo-badge')).display !== 'none'
+    }));
+    assert.equal(opened.title, expectedTitle, 'The database notebook title must reach Quantum Notebook');
+    assert.ok(opened.cells > 0, 'The database notebook cells must render in Quantum Notebook');
+    assert.equal(opened.exposition, true, 'Public notebooks must open in read-only exposition mode');
+    console.log('PASS: Projects loads ' + state.cards + ' Supabase cards and opens notebook "' + opened.title + '" with ' + opened.cells + ' database-backed cells');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
