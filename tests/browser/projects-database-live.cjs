@@ -74,6 +74,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
       gateArray: Array.isArray(cells.find(c => c.type === 'circuit')?.circuitData?.gates),
       sourceMatches: (document.querySelector('.circ-source-preview')?.textContent || '').trim() === (cells.find(c => c.type === 'circuit')?.hiddenCode || '').trim(),
+      normalModeCircuitSource: (() => {
+        const previousMode = _expositionMode;
+        try {
+          _expositionMode = false;
+          return buildCellEl(cells.find(c => c.type === 'circuit'), 0).querySelector('.circ-source-preview')?.textContent || '';
+        } finally { _expositionMode = previousMode; }
+      })(),
       cellTypes: cells.map(c => c.type)
     }));
     assert.equal(opened.title, expectedTitle, 'The database notebook title must reach Quantum Notebook');
@@ -83,6 +90,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.ok(opened.sourceLength > 0, 'New Notebook hiddenCode must be preserved');
     assert.equal(opened.gateArray, true, 'New Notebook circuitData.gates must remain an array');
     assert.equal(opened.sourceMatches, true, 'Rendered circuit source must match the original hiddenCode');
+    assert.equal(opened.normalModeCircuitSource.trim(), opened.circuitSource.trim(), 'Circuit source must also render in normal Notebook mode');
     assert.deepEqual(opened.cellTypes, ['circuit'], 'New Notebook cell order and type must be preserved');
     console.log('PASS: Projects loads ' + state.cards + ' Supabase cards and opens notebook "' + opened.title + '" with ' + opened.cells + ' database-backed cells');
     // Verify the larger, markdown-heavy record in the same single Projects repository.
@@ -109,6 +117,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
       gateArray: Array.isArray(cells.find(c => c.type === 'circuit')?.circuitData?.gates),
       sourceMatches: (document.querySelector('.circ-source-preview')?.textContent || '').trim() === (cells.find(c => c.type === 'circuit')?.hiddenCode || '').trim(),
+      normalModeCircuitSource: (() => {
+        const previousMode = _expositionMode;
+        try {
+          _expositionMode = false;
+          return buildCellEl(cells.find(c => c.type === 'circuit'), 0).querySelector('.circ-source-preview')?.textContent || '';
+        } finally { _expositionMode = previousMode; }
+      })(),
       cellTypes: cells.map(c => c.type)
     }));
     assert.equal(fullOpened.title, 'nanotecnologia_computacion_cuantica');
@@ -118,6 +133,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.ok(fullOpened.sourceLength > 0, 'The 8-cell notebook hiddenCode must be preserved');
     assert.equal(fullOpened.gateArray, true, 'The 8-cell notebook circuitData.gates must remain an array');
     assert.equal(fullOpened.sourceMatches, true, 'The 8-cell circuit source must match hiddenCode');
+    assert.equal(fullOpened.normalModeCircuitSource.trim(), fullOpened.circuitSource.trim(), 'The full notebook circuit source must render in normal Notebook mode');
     assert.equal(pageErrors.some(message => /typesetPromise/i.test(message)), false, 'Missing MathJax.typesetPromise must not break Markdown cell rendering');
     assert.deepEqual(fullOpened.cellTypes, ['markdown','markdown','markdown','markdown','markdown','markdown','markdown','circuit'], 'The original 7 Markdown + 1 circuit order must be preserved');
     console.log('PASS: the central Projects repository opens the full 8-cell notebook, including Markdown and circuit source');
