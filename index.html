@@ -1514,7 +1514,10 @@ class QuOLabNexusConfigSyncReader {
       d.type = window.QuOLabNexusCore.legacyType(d.type);
     }
 
-    if (d.type === 'OPENQ_RESEARCH_READY') {
+    // Researcher is intentionally lightweight and may announce readiness before
+    // the shell's optional protocol-core script finishes loading. Accept all
+    // three protocol spellings so an early READY event cannot be discarded.
+    if (['OPENQ_RESEARCH_READY','QUOLAB_RESEARCH_READY','NEXUS_RESEARCH_READY'].includes(d.type)) {
       const frame = iframes['circuit-researcher'];
       if (!frame || e.source !== frame.contentWindow) return;
       frame.dataset.researchReady = '1';
