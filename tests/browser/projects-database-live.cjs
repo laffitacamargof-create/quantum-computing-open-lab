@@ -17,9 +17,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => document.querySelectorAll('#menu-grid .menu-card').length >= 5 && document.getElementById('splash')?.classList.contains('hidden'), undefined, { timeout: 30000 });
     await page.locator('#menu-grid .menu-card').filter({ hasText: 'PROJECTS' }).first().click();
-    await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).some(f => f.src.includes('quolab-nexus-projects.html') && f.contentDocument?.readyState === 'complete'), undefined, { timeout: 15000 });
-    const frame = page.frames().find(f => f.url().includes('quolab-nexus-projects.html'));
-    assert.ok(frame, 'Projects module iframe must load');
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).some(f => f.src.includes('quolab-nexus-projects.html')), undefined, { timeout: 15000 });
+    let frame = null;
+    for (let attempt = 0; attempt < 50 && !frame; attempt++) {
+      frame = page.frames().find(f => f.url().includes('quolab-nexus-projects.html'));
+      if (!frame) await page.waitForTimeout(100);
+    }
+    assert.ok(frame, 'Projects module iframe must navigate');
     await frame.waitForFunction(() => {
       const grid = document.querySelector('#content .grid');
       return !!grid && grid.children.length > 0;
