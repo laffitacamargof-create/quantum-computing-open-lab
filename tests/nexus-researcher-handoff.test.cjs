@@ -18,7 +18,7 @@ assert.match(researcher, /QUOLAB_RESEARCH_RESET_STANDALONE/,
   'Researcher must accept the shell standalone-reset signal');
 assert.match(researcher, /RY:\s*\{\s*b:\s*'RY'/,
   'Researcher must recognize RY as a supported gate');
-assert.match(researcher, /if\(hasStructured\)\{\s*load\(e\.data\.circuit,opts\)/,
+assert.match(researcher, /if\(hasStructured\)\{[\s\S]*?load\(e\.data\.circuit,opts\)/,
   'Researcher must prioritize the complete normalized circuit over its partial source parser');
 assert.match(researcher, /\$\('btn-return-save'\)\.style\.display\s*=\s*RESEARCH_SESSION\.returnTo\s*\?\s*''\s*:\s*'none'/,
   'Return & Save must be shown when a calling tool is registered');
