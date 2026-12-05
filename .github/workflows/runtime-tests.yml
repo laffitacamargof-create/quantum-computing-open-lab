@@ -42,4 +42,5 @@ jobs:
           node tests/nexus-notebook-edit-routing.test.cjs
           node tests/nexus-researcher-handoff.test.cjs
           node tests/nexus-researcher-gate-interop.test.cjs
+          node tests/nexus-ai-auth-policy.test.cjs
           node tests/quolab-nexus-connectors.test.cjs
