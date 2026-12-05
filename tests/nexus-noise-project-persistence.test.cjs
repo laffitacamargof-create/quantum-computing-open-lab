@@ -8,6 +8,14 @@ const vm = require('node:vm');
   const projectsPage = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
   const notebookPage = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
   const architectPage = fs.readFileSync('quolab-nexus-architect.html', 'utf8');
+  assert.match(notebookPage, /id="nb-cloud-grid"/,
+    'Quantum Notebook must expose a separate shared-cloud notebook catalogue');
+  assert.match(notebookPage, /async function refreshCloudNbs[\\s\\S]*RepoSync\\.list\\(\\)/,
+    'Quantum Notebook must fetch the shared notebook catalogue from the database');
+  assert.match(notebookPage, /async function loadCloudNotebook[\\s\\S]*RepoSync\\.getContent\\(id/,
+    'A shared notebook must load its full cell content from the database');
+  assert.match(notebookPage, /type:'OPENQ_LOAD_NB',repoId:id/,
+    'A cloud notebook must enter the editable Quantum Notebook loading path with its database ID');
   const repoReadMigration = fs.readFileSync('supabase/migrations/20261205103339_restore_repo_items_public_read_policy.sql', 'utf8');
   assert.match(repoReadMigration, /create policy repo_items_public_read[\s\S]*for select[\s\S]*to anon, authenticated[\s\S]*using \(true\)/i,
     'Published project and notebook rows must be readable under RLS by public catalogue clients');
