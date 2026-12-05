@@ -122,7 +122,7 @@
   async function list() {
     try {
       var rows = await request('repo_items?select=' + LIST_COLS + '&order=created_at.desc&limit=1000', { timeout: 8000 });
-      rows = rows || [];
+      if (!Array.isArray(rows)) throw new Error('Projects catalogue response is not a valid list');
       lsSet(LS_CACHE, rows);
       return rows;
     } catch (error) {
@@ -131,7 +131,10 @@
       throw error;
     }
   }
-  function getCached() { return lsGet(LS_CACHE, []) || []; }
+  function getCached() {
+    var rows = lsGet(LS_CACHE, []);
+    return Array.isArray(rows) ? rows : [];
+  }
 
   async function getOne(id, cols, timeout) {
     var rows = await request('repo_items?id=eq.' + encodeURIComponent(id) +
