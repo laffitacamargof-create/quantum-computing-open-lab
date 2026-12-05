@@ -70,6 +70,20 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     await page.waitForTimeout(1500);
     const returned=await page.evaluate(()=>document.getElementById('screen-architect')?.classList.contains('active'));
     check(profile.name+' Circuit Researcher vuelve a Quantum Open Lab',returned);
+    const singleReturn=await researcher.evaluate(()=>document.querySelectorAll('#btn-return-save,#btn-return-back').length===1);
+    check(profile.name+' Researcher muestra un solo botón de regreso',singleReturn);
+    await page.evaluate(()=>QuOLabNexus.nav('home'));
+    await page.waitForTimeout(450);
+    const researcherCard=page.locator('#menu-grid .menu-card').filter({hasText:'QUANTUM CIRCUIT RESEARCHER'}).first();
+    await researcherCard.click();
+    await page.waitForTimeout(900);
+    const standalone=await researcher.evaluate(()=>({
+      returnVisible:getComputedStyle(document.getElementById('btn-return-save')).display!=='none',
+      gateCount:document.querySelectorAll('#csvg .gate').length,
+      meta:document.getElementById('meta').textContent
+    }));
+    check(profile.name+' acceso directo desde menú oculta Return and Save',!standalone.returnVisible);
+    check(profile.name+' acceso directo inicia sin circuito anterior',standalone.gateCount===0&&standalone.meta.includes('New research session'));
    }else check(profile.name+' retorno de Researcher omitido por botón ausente',false);
   }
   check(profile.name+' shell y módulos sin errores JS',errors.length===0,errors.slice(0,3).join(' | '));
