@@ -20,6 +20,13 @@ assert.match(shell, /const requestedReturn = String\(d\.returnTo \|\| ''\)[\s\S]
   'Shell must resolve the calling tool for the researcher return route');
 assert.match(shell, /if \(d\.type === 'QUOLAB_RESEARCH_RETURN_SAVE'\)[\s\S]*?OPENQ_RESEARCH_RETURN/,
   'Shell must save the research snapshot and send it back to the originating tool');
+assert.match(shell, /if \(d\.type === 'OPENQ_ARCHITECT_EDIT_READY'\)[\s\S]*?pending\.handoffId/,
+  'Shell must wait for Open Lab to acknowledge a Notebook edit handoff');
+assert.match(shell, /if \(d\.type === 'OPENQ_CIRCUIT_RETURNED'\)[\s\S]*?pending\.handoffId/,
+  'Shell must wait for Notebook to acknowledge a returned circuit');
+assert.match(shell, /OPENQ_RESEARCH_READY[\s\S]*?__QUOLAB_PENDING_RESEARCH/,
+  'Shell must wait for Circuit Researcher readiness before transferring a circuit');
+
 assert.match(notebook, /cell\.researchSnapshot=d\.snapshot;[\s\S]*?saveCurrentNb\(false\)/,
   'Notebook must persist the returned research snapshot on its originating cell');
 
