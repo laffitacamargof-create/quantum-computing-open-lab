@@ -34,3 +34,5 @@ jobs:
         run: npx playwright install chromium
       - name: Simulate desktop and mobile browsers
         run: node tests/browser/desktop-mobile-routing.cjs
+      - name: Verify Notebook to Open Lab handoff and Save and Return on desktop and mobile
+        run: node tests/browser/acknowledged-handoff.cjs
