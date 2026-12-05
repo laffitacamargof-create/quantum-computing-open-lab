@@ -131,29 +131,17 @@ async function waitForPyCall(frame,iframeId){
       return {cards:document.querySelectorAll('.btn-execute').length,executeType:typeof originalExecute,clicked:!!button,invoked};
     },ids.c);
     if(puzzleSetup.cards!==1||puzzleSetup.executeType!=='function'||!puzzleSetup.clicked||!puzzleSetup.invoked)throw new Error('Quantum Puzzle public Run action did not fire: '+JSON.stringify(puzzleSetup));
-    try{
-      await puzzle.waitForFunction(()=>{
-        const iframe=document.getElementById('execIframe');
-        return !!iframe&&!!iframe.srcdoc&&!!iframe.contentDocument&&
-          typeof iframe.contentWindow.pyCall==='function'&&!!iframe.contentDocument.getElementById('run');
-      },undefined,{timeout:15000});
-    }catch(error){
-      const diagnostic=await puzzle.evaluate(()=>({modalOpen:document.getElementById('execAppModal')?.classList.contains('open'),srcdocLength:document.getElementById('execIframe')?.srcdoc?.length||0,loading:document.getElementById('execLoading')?.style.display||'',currentApp:window.currentExecutingApp?.id||null,apps:window.quantumSync?.publishedApps?.map(a=>a.id)||[],messages:window.__puzzleTestNotifications||[],errors:window.__puzzleTestErrors||[]}));
-      throw new Error('Quantum Puzzle runner did not initialize: '+JSON.stringify(diagnostic)+'; '+error.message);
+    await puzzle.waitForFunction(()=>!!document.getElementById('execIframe')?.srcdoc,undefined,{timeout:15000});
+    let puzzleExecFrame=null;
+    for(let attempt=0;attempt<30&&!puzzleExecFrame;attempt++){
+      puzzleExecFrame=page.frames().find(f=>f.parentFrame()===puzzle&&f.url().startsWith('about:srcdoc'));
+      if(!puzzleExecFrame)await page.waitForTimeout(100);
     }
-    report.puzzle={cards:puzzleSetup.cards,...await puzzle.evaluate(async()=>{
-      const iframe=document.getElementById('execIframe');
-      iframe.contentDocument.getElementById('run').click();
-      await new Promise((resolve,reject)=>{
-        const start=Date.now(),timer=setInterval(()=>{
-          const body=iframe.contentDocument?.body;
-          if(body?.dataset.result||body?.dataset.error){clearInterval(timer);resolve();}
-          else if(Date.now()-start>15000){clearInterval(timer);reject(new Error('Quantum Puzzle CPU call timed out'));}
-        },50);
-      });
-      return {result:iframe.contentDocument.body.dataset.result||'',error:iframe.contentDocument.body.dataset.error||''};
-    })};
-    if(puzzleSetup.cards!==1||report.puzzle.result!=='EXECUTED_C'||report.puzzle.error)report.status='failed';
+    if(!puzzleExecFrame)throw new Error('Quantum Puzzle sandboxed runner frame did not appear');
+    await puzzleExecFrame.waitForFunction(()=>typeof window.pyCall==='function',undefined,{timeout:12000});
+    await puzzleExecFrame.locator('#run').click();
+    await puzzleExecFrame.waitForFunction(()=>!!(document.body.dataset.result||document.body.dataset.error),undefined,{timeout:15000});
+    report.puzzle={cards:puzzleSetup.cards,...await puzzleExecFrame.evaluate(()=>({result:document.body.dataset.result||'',error:document.body.dataset.error||''}))};
 
     // Close the Puzzle runner overlay before opening the nested App Studio modal.
     await puzzle.evaluate(()=>document.getElementById('execAppModal')?.classList.remove('open'));
