@@ -50,7 +50,7 @@
     var requestBody = isRpc ? { action:path.slice(4), params:opts.body || {} } : opts.body;
     var method = opts.method || 'GET';
     // Read-only requests tolerate unstable mobile links; mutations are never replayed.
-    var attempts = method === 'GET' ? 2 : 1;
+    var attempts = opts.attempts || (method === 'GET' ? 2 : 1);
     var lastError = null;
     for (var attempt = 0; attempt < attempts; attempt++) {
       var ctrl = new AbortController();
@@ -136,7 +136,7 @@
   async function getOne(id, cols, timeout) {
     var rows = await request('repo_items?id=eq.' + encodeURIComponent(id) +
                              '&select=' + (cols || LIST_COLS) + '&limit=1',
-                             { timeout: timeout || 10000 });
+                             { timeout: timeout || 10000, attempts: 1 });
     return rows && rows[0] ? rows[0] : null;
   }
   async function getContent(id, onRetry) {
