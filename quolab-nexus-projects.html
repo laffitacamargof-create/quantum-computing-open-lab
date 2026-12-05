@@ -198,13 +198,13 @@ function legacySlug(p){
 }
 function legacyImportCandidates(){
   const slugs=new Set(items.map(p=>String(p.slug||'')));
-  const titles=new Set(items.map(p=>String(p.title||'').trim().toLowerCase()));
+  const titles=new Set(items.map(p=>String(p.type||'nb')+':'+String(p.title||'').trim().toLowerCase()));
   return getLegacyProjects().filter(p=>{
     const title=String(p.title||p.name||'').trim();
     const type=String(p.type||'nb').toLowerCase();
     return !!title && ['nb','pdf','video'].includes(type) &&
       (type!=='video'||!!String(p.url||'').trim()) &&
-      !slugs.has(legacySlug(p)) && !titles.has(title.toLowerCase());
+      !slugs.has(legacySlug(p)) && !titles.has(type+':'+title.toLowerCase());
   });
 }
 async function migrateLegacyProjects(){
