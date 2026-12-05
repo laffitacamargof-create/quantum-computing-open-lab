@@ -802,7 +802,7 @@ function updateModal() {
 function setStep(k, animate = true) {
   const L = APP.sim.layers.length; k = Math.max(0, Math.min(L, k | 0));
   const from = curVecs(); APP.step = k;
-  APP.anim = animate ? { from, t0: performance.now(), dur: 450 } : null;
+  APP.anim = animate ? { from, t0: performance.now(), dur: Math.max(120, 850 / APP.speed) } : null;
   $('tl').value = k; $('stepinfo').textContent = k + ' / ' + L;
   const modalTimeline = $('m-tl'), modalInfo = $('m-stepinfo');
   if (modalTimeline) { modalTimeline.max = L; modalTimeline.value = k; }
@@ -846,6 +846,7 @@ function load(input, opts = {}) {
   pause(); APP.sim = sim; APP.step = 0; APP.anim = null;
   $('meta').textContent = (sim.title ? sim.title + ' · ' : '') + sim.n + ' qubit' + (sim.n > 1 ? 's' : '') + ' · ' + sim.layers.length + ' step' + (sim.layers.length === 1 ? '' : 's') + (opts.source ? ' · from ' + opts.source : '');
   $('tl').max = sim.layers.length; $('tl').value = 0; $('stepinfo').textContent = '0 / ' + sim.layers.length;
+  $('m-tl').max = sim.layers.length; $('m-tl').value = 0; $('m-stepinfo').textContent = '0 / ' + sim.layers.length;
   renderCircuit(); highlight(); renderMath(); updateModal(); requestAnimationFrame(drawAll);
   return { n: sim.n, steps: sim.layers.length };
 }
