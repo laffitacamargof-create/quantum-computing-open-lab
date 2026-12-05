@@ -52,8 +52,10 @@ const vm = require('node:vm');
     'Notebook retries must not multiply with the generic GET retry loop');
   assert.match(sync, /notebook_load_failed/,
     'Notebook loading must return an actionable terminal error when no cache exists');
-  assert.match(sync, /hasCachedCatalogue/,
-    'An empty cached project catalogue must still render an explicit empty state');
+  assert.match(sync, /function hasCachedCatalogue\(\)[\s\S]*Array\.isArray\(JSON\.parse\(raw\)\)/,
+    'Only a valid cached catalogue, including an empty one, may be used offline');
+  assert.match(sync, /if \(hasCachedCatalogue\(\)\) return cached/,
+    'A previously cached empty catalogue must survive a failed cloud refresh');
   assert.match(sync, /function getCached\(\)[\s\S]*Array\.isArray\(rows\)/,
     'Corrupt local project cache data must not break update or delete callbacks');
   assert.match(sync, /Projects catalogue response is not a valid list/,
