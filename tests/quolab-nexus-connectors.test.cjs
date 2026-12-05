@@ -80,6 +80,8 @@ assert.match(core, /openai: \{ label: 'OpenAI', url: 'https:\/\/api\.openai\.com
 assert.match(core, /openrouter: \{ label: 'OpenRouter', url: 'https:\/\/openrouter\.ai\/api\/v1\/chat\/completions'/);
 assert.doesNotMatch(core, /huggingface:\s*\{\s*label:\s*'Hugging Face'/, 'Hugging Face CPU must not be registered as an AI provider');
 assert.match(core, /isQcolMotor/);
+assert.match(core, /const requestedPath = String\(path \|\| ''\)\.trim\(\);[\s\S]*?host === 'francilaffita1027-qcol-motor\.hf\.space'[\s\S]*?qcol\\/health[\s\\S]*?\? '\/health' : requestedPath/,
+  'The QCOL Motor CPU health probe /qcol/health must be normalized to its actual /health route');
 assert.match(core, /path: isQcolMotor \? 'health' : ''/);
 assert.match(ui, /bHFCPUPreset/);
 assert.match(ui, /https:\/\/francilaffita1027-qcol-motor\.hf\.space/);
