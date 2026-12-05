@@ -350,7 +350,7 @@ function render(){
   if(all.length===0){
     c.innerHTML=banner+`<div class="empty"><div class="empty-icon">📂</div>
       <div class="empty-title">${q?'No results':'No projects yet'}</div>
-      <div class="empty-desc">${q?'No projects found for "'+escapeHtml(q)+'"':'Nothing has been published yet. Publish a notebook from Quantum Notebook → 📤 PUBLISH.'}</div>
+      <div class="empty-desc">${q?'No projects found for "'+escapeHtml(q)+'"':'No projects have been saved to the shared repository yet. Create or edit a notebook in Quantum Notebook and save it to Projects.'}</div>
     </div>`;return;
   }
   c.innerHTML=banner+'<div class="grid">'+all.map(p=>{
@@ -412,8 +412,8 @@ async function execProj(id) {
           output:'', exec_count:null, mdEdit:false
         }]
       };
-      // El core enruta este mensaje al Quantum Notebook (modo exposición)
-      window.parent.postMessage({ type:'NEXUS_OPEN_NB_EXPOSITION', nb:nb, expositionMode:true }, '*');
+      // The shell routes this database-backed notebook into Quantum Notebook read-only exposition mode.
+      window.parent.postMessage({ type:'OPENQ_OPEN_NB_EXPOSITION', nb:nb, expositionMode:true }, '*');
       notify('👁 Opening in exposition mode...');
     }catch(e){
       notify(e.message==='not_found' ? '⚠️ This notebook no longer exists' : '❌ '+errMsg(e));
@@ -452,7 +452,7 @@ async function delProj(id){
 }
 
 // ==================== EDIT ====================
-// Los notebooks se editan en Quantum Notebook (nombre, descripción, celdas).
+// Projects owns the shared database catalogue; Quantum Notebook is only the editor for a selected repository record.
 // Los PDFs/Videos se editan en el modal local (título, URL, tags, etc.).
 async function editProj(id){
   const proj=items.find(p=>p.id===id);
@@ -460,7 +460,7 @@ async function editProj(id){
   // ✅ Solo el autor original o el founder pueden editar
   if(!canManage(proj)){ notify('🔒 You can only edit notebooks you published from this device'); return; }
 
-  // 📓 NOTEBOOK → abrir Quantum Notebook en modo edición
+  // 📓 Load the selected repository record into Quantum Notebook edit mode
   if(proj.type === 'nb'){
     notify('⏳ Opening notebook editor...');
     try{
@@ -480,7 +480,7 @@ async function editProj(id){
       };
       // Enviar al core: abrir Quantum Notebook SIN modo exposición (modo edición)
       window.parent.postMessage({
-        type:'NEXUS_OPEN_NB_EDIT',
+        type:'OPENQ_OPEN_NB_EDIT',
         nb: nb,
         repoId: id
       }, '*');
