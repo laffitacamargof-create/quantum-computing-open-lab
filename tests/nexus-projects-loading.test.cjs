@@ -33,7 +33,27 @@ const vm = require('node:vm');
   let timeoutError;
   try { await context.testRequest('repo_items', { timeout: 10 }); } catch (error) { timeoutError = error; }
   assert.match(timeoutError && timeoutError.message, /timed out/i);
-  assert.equal(timeoutCalls, 2, 'Each retry must use a fresh AbortController and bounded timeout');
+  assert.equal(timeoutCalls, 3, 'Each retry must use a fresh AbortController and bounded timeout');
+
+
+  const contentStart = sync.indexOf('async function getContent(id, onRetry)');
+  const contentEnd = sync.indexOf('/* ---------- escritura', contentStart);
+  assert(contentStart >= 0 && contentEnd > contentStart, 'RepoSync getContent must exist');
+  const contentSource = sync.slice(contentStart, contentEnd) + '\\nglobalThis.testGetContent=getContent;';
+  let contentCalls = 0;
+  const contentContext = vm.createContext({
+    getOne: async () => { contentCalls++; throw new Error('temporary network failure'); },
+    lsGet: () => ({ id:'project-1', title:'Cached', content:[{type:'markdown',code:'saved'}] }),
+    lsSet: () => {},
+    navigator: { onLine:true },
+    window: { addEventListener:()=>{}, removeEventListener:()=>{} },
+    setTimeout: fn => { fn(); return 1; }, clearTimeout:()=>{},
+    Math, Error
+  });
+  vm.runInContext(contentSource, contentContext, { timeout:1000 });
+  const recovered = await contentContext.testGetContent('project-1');
+  assert.equal(contentCalls, 3, 'Notebook content reads must use a bounded three-attempt retry');
+  assert.equal(recovered.content[0].code, 'saved', 'A transient outage must fall back to the last complete notebook snapshot');
 
   const projects = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
   const applyStart = projects.indexOf('function applyRows(rows,err)');
@@ -63,7 +83,7 @@ const vm = require('node:vm');
     render: () => { rendered++; }
   });
   vm.runInContext(projects.slice(watchdogStart, watchdogEnd) + String.fromCharCode(10) + 'armLoadWatchdog();', watchdogContext);
-  assert.equal(watchdogDelay, 20000, 'Watchdog should allow the bounded network retries to finish');
+  assert.equal(watchdogDelay, 35000, 'Watchdog should allow the bounded network retries to finish');
   assert.equal(typeof watchdogCallback, 'function');
   watchdogCallback();
   assert.equal(watchdogContext.loading, false, 'Watchdog must clear the loading state even if callback never arrives');
