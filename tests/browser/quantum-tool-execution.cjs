@@ -131,7 +131,12 @@ async function waitForPyCall(frame,iframeId){
       return {cards:document.querySelectorAll('.btn-execute').length,executeType:typeof originalExecute,clicked:!!button,invoked};
     },ids.c);
     if(puzzleSetup.cards!==1||puzzleSetup.executeType!=='function'||!puzzleSetup.clicked||!puzzleSetup.invoked)throw new Error('Quantum Puzzle public Run action did not fire: '+JSON.stringify(puzzleSetup));
-    await puzzle.waitForFunction(()=>!!document.getElementById('execIframe')?.srcdoc,undefined,{timeout:15000});
+    try{
+      await puzzle.waitForFunction(()=>!!document.getElementById('execIframe')?.srcdoc,undefined,{timeout:15000});
+    }catch(error){
+      const diagnostic=await puzzle.evaluate(()=>({modalOpen:document.getElementById('execAppModal')?.classList.contains('open'),srcdocLength:document.getElementById('execIframe')?.srcdoc?.length||0,loading:document.getElementById('execLoading')?.style.display||'',messages:window.__puzzleTestNotifications||[],errors:window.__puzzleTestErrors||[]}));
+      throw new Error('Quantum Puzzle did not create its runner document: '+JSON.stringify(diagnostic)+'; '+error.message);
+    }
     let puzzleExecFrame=null;
     for(let attempt=0;attempt<30&&!puzzleExecFrame;attempt++){
       puzzleExecFrame=page.frames().find(f=>f.parentFrame()===puzzle&&f.url().startsWith('about:srcdoc'));
