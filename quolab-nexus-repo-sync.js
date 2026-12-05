@@ -203,6 +203,24 @@
     if (item.slug) body.p_slug = item.slug;
     var id = await request('rpc/repo_create', { method: 'POST', body: body });
     if (kind === 'nb') setOwnKey(id, editKey);
+    // Make a confirmed cloud creation visible immediately, even if the next catalogue
+    // refresh is offline or the browser is reloaded before polling completes.
+    var now = new Date().toISOString();
+    var cachedRows = getCached().filter(function (row) { return String(row.id) !== String(id); });
+    cachedRows.unshift({
+      id:id, kind:kind, slug:item.slug || null, title:item.title,
+      description:item.description || '', tags:item.tags || '',
+      cell_count:Number(item.cell_count) || 0, est_minutes:Number(item.est_minutes) || 10,
+      author_name:item.author || '', file_url:item.file_url || '',
+      version:1, created_at:now, updated_at:now
+    });
+    lsSet(LS_CACHE, cachedRows);
+    if (kind === 'nb' && Array.isArray(item.content)) {
+      lsSet('qcol_repo_content_' + String(id), {
+        id:id, title:item.title, description:item.description || '',
+        content:item.content, updated_at:now
+      });
+    }
     return id;
   }
 
