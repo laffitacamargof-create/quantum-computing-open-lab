@@ -50,11 +50,11 @@
     var requestBody = isRpc ? { action:path.slice(4), params:opts.body || {} } : opts.body;
     var method = opts.method || 'GET';
     // Read-only requests tolerate unstable mobile links; mutations are never replayed.
-    var attempts = method === 'GET' ? 2 : 1;
+    var attempts = method === 'GET' ? 3 : 1;
     var lastError = null;
     for (var attempt = 0; attempt < attempts; attempt++) {
       var ctrl = new AbortController();
-      var timeout = opts.timeout || 20000;
+      var timeout = opts.timeout || 15000;
       var timer = setTimeout(function (controller) { return function () { controller.abort(); }; }(ctrl), timeout);
       try {
         var res = await fetch(url, {
@@ -80,7 +80,7 @@
         if (attempt >= attempts - 1) throw lastError;
       } finally { clearTimeout(timer); }
       if (attempt < attempts - 1) {
-        await new Promise(function (resolve) { setTimeout(resolve, Math.min(1000 * Math.pow(2, attempt), 12000)); });
+        await new Promise(function (resolve) { setTimeout(resolve, Math.min(750 * Math.pow(2, attempt), 4000)); });
       }
     }
     throw lastError || new Error('Supabase request failed');
@@ -121,7 +121,7 @@
   /* ---------- lectura ---------- */
   async function list() {
     try {
-      var rows = await request('repo_items?select=' + LIST_COLS + '&order=created_at.desc&limit=1000', { timeout: 8000 });
+      var rows = await request('repo_items?select=' + LIST_COLS + '&order=created_at.desc&limit=1000', { timeout: 10000 });
       rows = rows || [];
       lsSet(LS_CACHE, rows);
       return rows;
@@ -141,15 +141,13 @@
   async function getContent(id, onRetry) {
     var cacheKey = 'qcol_repo_content_' + String(id);
     var cached = lsGet(cacheKey, null);
-    var attempt = 0;
-    // If the browser knows it is offline, open the last complete snapshot immediately.
+    var maxAttempts = 3, lastError = null;
+    // Offline opens immediately from the last verified snapshot.
     if (!navigator.onLine && cached && Array.isArray(cached.content)) return cached;
-    // Keep trying transient failures until the cloud notebook arrives. If a prior
-    // complete snapshot exists, use it after two failed rounds rather than showing an empty notebook.
-    while (true) {
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         var row = await getOne(id, 'id,title,description,content');
-        if (!row) throw new Error('not_found');
+        if (!row) { var missing = new Error('not_found'); missing.status = 404; throw missing; }
         var content = row.content;
         if (typeof content === 'string') { try { content = JSON.parse(content); } catch (e) { content = null; } }
         if (!Array.isArray(content)) throw new Error('Notebook content is not a valid cell array');
@@ -157,19 +155,22 @@
         lsSet(cacheKey, row);
         return row;
       } catch (error) {
-        if (error && (error.message === 'not_found' || (error.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429))) throw error;
-        attempt++;
-        if (cached && Array.isArray(cached.content) && attempt >= 1) return cached;
+        lastError = error;
+        if (error && (error.message === 'not_found' || (error.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 425 && error.status !== 429))) throw error;
         if (typeof onRetry === 'function') { try { onRetry(error, attempt); } catch (e) {} }
-        var wait = Math.min(1500 * Math.pow(2, Math.min(attempt - 1, 5)), 30000);
-        await new Promise(function (resolve) {
-          var done = false;
-          var timer = setTimeout(function () { if (!done) { done = true; window.removeEventListener('online', online); resolve(); } }, wait);
-          function online() { if (!done) { done = true; clearTimeout(timer); window.removeEventListener('online', online); resolve(); } }
-          window.addEventListener('online', online, { once:true });
-        });
+        if (attempt < maxAttempts) {
+          var wait = Math.min(800 * Math.pow(2, attempt - 1), 3200);
+          await new Promise(function (resolve) {
+            var done = false;
+            var timer = setTimeout(function () { if (!done) { done = true; window.removeEventListener('online', online); resolve(); } }, wait);
+            function online() { if (!done) { done = true; clearTimeout(timer); window.removeEventListener('online', online); resolve(); } }
+            window.addEventListener('online', online, { once:true });
+          });
+        }
       }
     }
+    if (cached && Array.isArray(cached.content)) return cached;
+    throw lastError || new Error('Notebook could not be loaded after bounded retries');
   }
 
   /* ---------- escritura (siempre vía funciones SQL) ---------- */
