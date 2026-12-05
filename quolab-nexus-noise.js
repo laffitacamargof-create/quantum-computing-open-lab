@@ -298,7 +298,17 @@
   const tvd = (a, b) => { const na = Object.values(a).reduce((x, y) => x + y, 0), nb = Object.values(b).reduce((x, y) => x + y, 0); let s = 0; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { s += Math.abs((a[k] || 0) / na - (b[k] || 0) / nb); }); return s / 2; };
   const ENG_NAME = { 'qcol-browser': 'QuOLab Nexus', 'mqt-yaqs': 'MQT YAQS', 'qiskit-aer': 'Qiskit Aer' }, ENG_ROLE = { 'qcol-browser': 'instant', 'mqt-yaqs': 'refEngine', 'qiskit-aer': 'validator' };
   const BROWSER = 'qcol-browser';
-  const runAny = o => o.engine === BROWSER ? simulateBrowser(o.qasm, o.noise, o.shots, o.seed, o.extra) : run(o);
+  const runAny = o => {
+    if (o.engine === BROWSER) return simulateBrowser(o.qasm, o.noise, o.shots, o.seed, o.extra);
+    return run(o).catch(async error => {
+      // A missing remote route or unavailable Space must never disable the local simulator.
+      if (!(error && (error.status === 404 || error.name === 'TypeError' || /failed to fetch|network|timed out/i.test(error.message || '')))) throw error;
+      const local = await simulateBrowser(o.qasm, o.noise, o.shots, o.seed, o.extra);
+      local.warnings = (local.warnings || []).concat('Remote noise service unavailable (' + (error.status || 'network') + '); this result was computed locally in the browser.');
+      local.fallbackFrom = o.engine;
+      return local;
+    });
+  };
   const engName = e => ENG_NAME[e] || e;
 
   // ───────── Preconfiguraciones (órdenes de magnitud típicos; NO calibración en vivo) ─────────
