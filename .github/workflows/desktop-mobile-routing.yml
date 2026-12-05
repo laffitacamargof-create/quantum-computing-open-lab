@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-mobile-routing-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   browser-routing:
     runs-on: ubuntu-24.04
