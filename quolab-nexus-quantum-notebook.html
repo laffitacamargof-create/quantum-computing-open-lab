@@ -2295,19 +2295,21 @@ async function publishNb(){
   const meta={title:title,description:desc,tags:tags,cell_count:clean.length,est_minutes:Math.max(5,clean.length*2),content:clean};
   try{
     let updated=false;
-    const linked=RepoSync.getLinked(localName);
-    const key=linked?RepoSync.ownKey(linked):null;
+    const linked=window.__QNEXUS_CLOUD_NOTEBOOK_ID||RepoSync.getLinked(localName);
+    const key=linked?(RepoSync.ownKey(linked)||(RepoSync.getFounderKey&&RepoSync.getFounderKey())):null;
+    if(linked&&!key)throw new Error('This Projects notebook is read-only for the current account.');
     if(linked&&key){
       try{
         await RepoSync.update(linked,key,meta);
         updated=true;
       }catch(e){
-        if(!/not_found/i.test(e.message))throw e;   // si lo borraron, se publica de nuevo
+        if(!/not_found/i.test(e.message))throw e;
       }
     }
     if(!updated){
       const id=await RepoSync.create(Object.assign({kind:'nb',author:authorName},meta));
       RepoSync.link(localName,id);
+      window.__QNEXUS_CLOUD_NOTEBOOK_ID=id;
     }
     closePublish();
     notify((updated?'✅ Updated in Projects: ':'✅ Saved to Projects: ')+title);
