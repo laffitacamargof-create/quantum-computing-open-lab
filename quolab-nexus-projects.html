@@ -155,7 +155,7 @@ textarea.fi{resize:vertical;min-height:70px;line-height:1.6;}
 <script>
 let curUser=null,isAdmin=false,isFounder=false,cfg={},filt='all';
 let editingProjId=null;
-let items=[],loading=true,loadError=null,refreshFn=null,loadWatchdog=null;
+let items=(window.RepoSync&&Array.isArray(RepoSync.getCached())?RepoSync.getCached():[]).map(fromRow),loading=true,loadError=null,refreshFn=null,loadWatchdog=null;
 
 function postCore(t,d={}){const name=String(t||'').replace(/^(?:OPENQ|QCOL|NEXUS)_/,'');window.parent.postMessage({type:'NEXUS_'+name,protocol:'QUOLAB_NEXUS_V1',...d},location.origin);}
 function notify(msg){const n=document.getElementById('notif');n.textContent=msg;n.classList.add('show');clearTimeout(n._t);n._t=setTimeout(()=>n.classList.remove('show'),3000);postCore('OPENQ_NOTIFY',{msg});}
@@ -274,10 +274,10 @@ function armLoadWatchdog(){
   loadWatchdog=setTimeout(()=>{
     if(loading){
       loading=false;
-      loadError=new Error('Projects did not finish loading within 20 seconds');
+      loadError=new Error('Projects did not finish loading within 35 seconds');
       render();
     }
-  },20000);
+  },35000);
 }
 function reload(){ if(refreshFn) return refreshFn(); }
 
@@ -540,7 +540,7 @@ document.getElementById('edit-modal').addEventListener('click',e=>{if(e.target==
 
 // ==================== INICIO ====================
 window.render=render;
-render();
+render(); // pinta la última copia local mientras llega la actualización de Supabase
 if(window.RepoSync){
   armLoadWatchdog();
   try{
