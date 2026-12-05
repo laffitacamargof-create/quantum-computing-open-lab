@@ -104,7 +104,11 @@ textarea{width:100%;min-height:200px;background:#050a14;border:1px solid var(--b
     <div id="mleft">
       <canvas id="mcv"></canvas>
       <div class="ctrl" style="margin-top:.5rem">
-        <button id="m-prev">◀</button><button id="m-next">▶|</button>
+        <button id="m-prev" type="button" title="Previous operation">◀</button>
+        <button id="m-play" type="button" title="Play or pause the enlarged Bloch evolution">▶ Play</button>
+        <button id="m-next" type="button" title="Next operation">▶|</button>
+        <input id="m-tl" type="range" min="0" max="0" value="0" aria-label="Bloch evolution timeline" style="flex:1;min-width:120px;accent-color:var(--ac)">
+        <span id="m-stepinfo" class="mu" style="min-width:64px;text-align:center">0 / 0</span>
         <button id="m-reset">Reset view</button>
         <button id="m-trail" class="on">Trail</button>
         <span class="sp"></span><button id="m-close">✕ Close</button>
@@ -631,7 +635,27 @@ function curVecs() {
   const n = APP.sim.n, to = Array.from({ length: n }, (_, q) => vecOf(APP.step, q));
   const a = APP.anim; if (!a) return to;
   const t = Math.min(1, (performance.now() - a.t0) / a.dur), e = t * t * (3 - 2 * t);
-  return to.map((v, q) => v.map((c, i) => a.from[q][i] + (c - a.from[q][i]) * e));
+  return to.map((v, q) => {
+    const u = a.from[q], ru = Math.hypot(...u), rv = Math.hypot(...v);
+    if (ru < 1e-8 || rv < 1e-8) return v.map((c, i) => u[i] + (c - u[i]) * e);
+    const dot = Math.max(-1, Math.min(1, (u[0]*v[0] + u[1]*v[1] + u[2]*v[2])/(ru*rv)));
+    const angle = Math.acos(dot), sinAngle = Math.sin(angle);
+    let dir;
+    if (dot < -0.999999) {
+      const axis = Math.abs(u[0]/ru) < 0.8 ? [1,0,0] : [0,1,0];
+      const tangent = [u[1]*axis[2]-u[2]*axis[1], u[2]*axis[0]-u[0]*axis[2], u[0]*axis[1]-u[1]*axis[0]];
+      const tn = Math.hypot(...tangent) || 1;
+      dir = u.map((c,i) => Math.cos(Math.PI*e)*c/ru + Math.sin(Math.PI*e)*tangent[i]/tn);
+    } else if (Math.abs(sinAngle) < 1e-6) {
+      const raw = u.map((c,i) => (1-e)*c/ru + e*v[i]/rv), norm = Math.hypot(...raw) || 1;
+      dir = raw.map(c => c/norm);
+    } else {
+      const x = Math.sin((1-e)*angle)/sinAngle, y = Math.sin(e*angle)/sinAngle;
+      dir = u.map((c,i) => x*c/ru + y*v[i]/rv);
+    }
+    const radius = ru + (rv-ru)*e;
+    return dir.map(c => c*radius);
+  });
 }
 
 /* ---------------- Bloch sphere drawing ---------------- */
@@ -783,16 +807,32 @@ function updateModal() {
 function setStep(k, animate = true) {
   const L = APP.sim.layers.length; k = Math.max(0, Math.min(L, k | 0));
   const from = curVecs(); APP.step = k;
-  APP.anim = animate ? { from, t0: performance.now(), dur: 450 } : null;
+  APP.anim = animate ? { from, t0: performance.now(), dur: Math.max(120, 850 / APP.speed) } : null;
   $('tl').value = k; $('stepinfo').textContent = k + ' / ' + L;
+  const modalTimeline = $('m-tl'), modalInfo = $('m-stepinfo');
+  if (modalTimeline) { modalTimeline.max = L; modalTimeline.value = k; }
+  if (modalInfo) modalInfo.textContent = k + ' / ' + L;
   highlight(); renderMath(); updateModal(); tick();
 }
-function pause() { APP.playing = false; clearTimeout(APP.timer); $('b-play').textContent = '▶ Play'; $('b-play').classList.remove('on'); }
+function pause() {
+  APP.playing = false; clearTimeout(APP.timer);
+  $('b-play').textContent = '▶ Play'; $('b-play').classList.remove('on');
+  const modalPlay = $('m-play');
+  if (modalPlay) { modalPlay.textContent = '▶ Play'; modalPlay.classList.remove('on'); }
+}
 function play() {
   const L = APP.sim.layers.length; if (!L) return;
   if (APP.step >= L) setStep(0, false);
   APP.playing = true; $('b-play').textContent = '⏸ Pause'; $('b-play').classList.add('on');
-  const next = () => { if (!APP.playing) return; if (APP.step < L) { setStep(APP.step + 1); APP.timer = setTimeout(next, 1500 / APP.speed); } else pause(); };
+  const modalPlay = $('m-play');
+  if (modalPlay) { modalPlay.textContent = '⏸ Pause'; modalPlay.classList.add('on'); }
+  const next = () => {
+    if (!APP.playing) return;
+    if (APP.step < L) {
+      setStep(APP.step + 1);
+      APP.timer = setTimeout(next, 1050 / APP.speed);
+    } else pause();
+  };
   next();
 }
 
@@ -811,6 +851,7 @@ function load(input, opts = {}) {
   pause(); APP.sim = sim; APP.step = 0; APP.anim = null;
   $('meta').textContent = (sim.title ? sim.title + ' · ' : '') + sim.n + ' qubit' + (sim.n > 1 ? 's' : '') + ' · ' + sim.layers.length + ' step' + (sim.layers.length === 1 ? '' : 's') + (opts.source ? ' · from ' + opts.source : '');
   $('tl').max = sim.layers.length; $('tl').value = 0; $('stepinfo').textContent = '0 / ' + sim.layers.length;
+  $('m-tl').max = sim.layers.length; $('m-tl').value = 0; $('m-stepinfo').textContent = '0 / ' + sim.layers.length;
   renderCircuit(); highlight(); renderMath(); updateModal(); requestAnimationFrame(drawAll);
   return { n: sim.n, steps: sim.layers.length };
 }
@@ -822,7 +863,9 @@ $('b-play').onclick = () => APP.playing ? pause() : play();
 $('tl').oninput = e => { pause(); setStep(+e.target.value); };
 $('speed').onchange = e => { APP.speed = +e.target.value; };
 $('m-prev').onclick = () => { pause(); setStep(APP.step - 1); };
+$('m-play').onclick = () => APP.playing ? pause() : play();
 $('m-next').onclick = () => { pause(); setStep(APP.step + 1); };
+$('m-tl').oninput = e => { pause(); setStep(+e.target.value); };
 $('m-close').onclick = () => $('modal').classList.remove('open');
 $('m-reset').onclick = () => { APP.mview = { yaw: -0.6, pitch: 0.35, zoom: 1 }; drawAll(); };
 $('m-trail').onclick = e => { APP.trail = !APP.trail; e.target.classList.toggle('on', APP.trail); drawAll(); };
