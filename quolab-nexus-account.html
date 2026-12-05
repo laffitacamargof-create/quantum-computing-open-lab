@@ -52,7 +52,7 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
 .fi{width:100%;background:rgba(0,0,0,.4);border:1px solid var(--b2);border-radius:7px;padding:.5rem .8rem;color:var(--tx);font-family:var(--exo);font-size:.78rem;outline:none;}
 .fi:focus{border-color:rgba(0,136,255,.7);}
 </style>
-<script defer src="quolab-nexus-keyboard.js?v=20261125-keyboard-1"></script>
+<script>document.write('<script defer src="quolab-nexus-keyboard.js?v='+encodeURIComponent(window.NEXUS_MODULE_BUILD || new URLSearchParams(location.search).get('v') || 'dev')+'"><\/script>');</script>
 <script>
 /* NEXUS_BUILD_SYNC: every embedded tool reports its shell build before initialization. */
 (function nexusBuildHandshake(){

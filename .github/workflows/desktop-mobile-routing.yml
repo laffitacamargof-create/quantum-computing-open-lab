@@ -17,10 +17,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-mobile-routing-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   browser-routing:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -36,3 +40,11 @@ jobs:
         run: node tests/browser/desktop-mobile-routing.cjs
       - name: Verify Notebook to Open Lab handoff and Save and Return on desktop and mobile
         run: node tests/browser/acknowledged-handoff.cjs
+      - name: Verify Quantum Puzzle uses the current shared sync-module build
+        run: node tests/nexus-puzzle-sync-cache.test.cjs
+      - name: Verify Quantum Puzzle and App Studio CPU execution through assigned connectors
+        run: node tests/browser/quantum-tool-execution.cjs
+      - name: Verify Projects loads the persisted Supabase catalogue
+        run: node tests/browser/projects-database-live.cjs
+      - name: Verify live Noise Lab REST endpoints and both simulator engines
+        run: node tests/browser/noise-lab-live-smoke.cjs

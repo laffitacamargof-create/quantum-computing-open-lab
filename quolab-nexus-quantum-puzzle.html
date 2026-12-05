@@ -568,7 +568,7 @@ body::before{
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 </style>
-<script defer src="quolab-nexus-keyboard.js?v=20261125-keyboard-1"></script>
+<script>document.write('<script defer src="quolab-nexus-keyboard.js?v='+encodeURIComponent(window.NEXUS_MODULE_BUILD || new URLSearchParams(location.search).get('v') || 'dev')+'"><\/script>');</script>
 <script>
 /* NEXUS_BUILD_SYNC: every embedded tool reports its shell build before initialization. */
 (function nexusBuildHandshake(){
@@ -603,7 +603,9 @@ body::before{
 document.addEventListener('DOMContentLoaded', async function initQuantumSync() {
     try {
         const { QUOLAB_NEXUS_SUPABASE_CONFIG } = await import('./quolab-nexus-supabase-config.js');
-        const { default: QuOLabNexusQuantumSync } = await import('./quolab-nexus-quantum-sync.js?v=20261118-pending-retry-2');
+        const syncBuild = window.NEXUS_MODULE_BUILD || new URLSearchParams(location.search).get('v') || 'dev';
+        const syncModuleUrl = './quolab-nexus-quantum-sync.js?v=' + encodeURIComponent(syncBuild);
+        const { default: QuOLabNexusQuantumSync } = await import(syncModuleUrl);
         
         console.log('📦 Módulos importados correctamente');
         console.log('📌 Supabase endpoint:', QUOLAB_NEXUS_SUPABASE_CONFIG.supabaseUrl);
@@ -718,7 +720,7 @@ document.addEventListener('DOMContentLoaded', async function initQuantumSync() {
             <span>🌀 QUANTUM APP STUDIO · Quantum application editor</span>
             <button class="btn-cancel" onclick="closeStudioModal()" style="margin:0;">CLOSE</button>
         </div>
-        <iframe id="studioIframe" class="studio-iframe" src="quolab-nexus-app-studio.html?v=20261125-nexus-routing-api-3" sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-same-origin"></iframe>
+        <iframe id="studioIframe" class="studio-iframe" src="about:blank" sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-modals allow-same-origin"></iframe>
     </div>
 </div>
 
@@ -1538,6 +1540,10 @@ const _execPyCalls = new Map();
 // ========== COMMUNICATION WITH QUANTUM APP STUDIO ==========
 const studioModal = document.getElementById('studioModalReal');
 const studioIframe = document.getElementById('studioIframe');
+if (studioIframe) {
+    const studioBuild = window.NEXUS_MODULE_BUILD || new URLSearchParams(location.search).get('v') || 'dev';
+    studioIframe.src = 'quolab-nexus-app-studio.html?v=' + encodeURIComponent(studioBuild) + '&cb=' + Date.now();
+}
 
 function openQuantumAppStudio() {
     if (!studioModal) {

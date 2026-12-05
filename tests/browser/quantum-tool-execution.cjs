@@ -106,6 +106,9 @@ async function waitForPyCall(frame,iframeId){
     await openModule(page,MODULES[2]);
     const puzzle=await findFrame(page,MODULES[2].file);
     await puzzle.waitForFunction(()=>!!window.quantumSync&&window.quantumSync.isReady===true,undefined,{timeout:15000});
+    const puzzleGlobals=await puzzle.evaluate(()=>({currentUserType:typeof currentUser,notificationType:typeof window.showNotification}));
+    if(puzzleGlobals.currentUserType==='undefined'||puzzleGlobals.notificationType!=='function')
+      throw new Error('Quantum Puzzle globals are not initialized: '+JSON.stringify(puzzleGlobals));
     const puzzleSetup=await puzzle.evaluate(async connectorId=>{
       const app={
         id:'ci-puzzle-execution',title:'CPU route test',name:'CPU route test',desc:'Automated runner check',
@@ -155,6 +158,9 @@ async function waitForPyCall(frame,iframeId){
     const studio=page.frames().find(f=>f.url().includes('quolab-nexus-app-studio.html'));
     if(!studio)throw new Error('Nested Quantum App Studio iframe missing');
     await studio.evaluate(()=>window.QuOLabNexusReady);
+    const studioRepository=await studio.evaluate(()=>Array.from(document.querySelectorAll('.project-card')).map(card=>card.innerText||''));
+    if(studioRepository.some(text=>text.includes('CPU route test')))
+      throw new Error('Quantum App Studio must not merge Puzzle public apps into its private local repository');
     await studio.locator('#new-project-btn').click();
     await studio.waitForFunction(()=>!document.getElementById('editor-screen').classList.contains('hidden'),undefined,{timeout:10000});
     await studio.locator('#python-editor').fill('def ping():\n    return "APP_STUDIO_CPU_OK"');
