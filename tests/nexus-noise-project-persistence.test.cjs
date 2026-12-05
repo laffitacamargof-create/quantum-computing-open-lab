@@ -1,0 +1,43 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+(async () => {
+  const noise = fs.readFileSync('quolab-nexus-noise.js', 'utf8');
+  assert.match(noise, /r\.status === 404[\s\S]*Noise API route/,
+    'A missing health route must fail fast with a clear HTTP 404');
+  assert.match(noise, /local\.fallbackFrom = o\.engine/,
+    'Remote noise execution must report when it falls back locally');
+
+  const start = noise.indexOf('  const runAny = o => {');
+  const end = noise.indexOf('\n  const engName', start);
+  assert(start >= 0 && end > start, 'runAny fallback implementation must exist');
+  const context = vm.createContext({
+    BROWSER: 'qcol-browser',
+    run: async () => { throw Object.assign(new Error('not found'), { status: 404 }); },
+    simulateBrowser: async () => ({ ok: true, counts: { '0': 10 }, warnings: [] })
+  });
+  vm.runInContext(noise.slice(start, end) + '\nglobalThis.testRunAny = runAny;', context);
+  const recovered = await context.testRunAny({ engine: 'mqt-yaqs', qasm: 'q', noise: {}, shots: 10 });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.fallbackFrom, 'mqt-yaqs');
+  assert.match(recovered.warnings[0], /computed locally/i);
+
+  context.run = async () => { throw Object.assign(new Error('invalid noise'), { status: 422 }); };
+  let validationError;
+  try { await context.testRunAny({ engine: 'mqt-yaqs', qasm: 'q', noise: {}, shots: 10 }); }
+  catch (error) { validationError = error; }
+  assert.equal(validationError && validationError.status, 422,
+    'Scientific validation errors must not be hidden by a local fallback');
+
+  const sync = fs.readFileSync('quolab-nexus-repo-sync.js', 'utf8');
+  assert.match(sync, /Render the last durable catalogue immediately/,
+    'Project catalogue must render from durable cache before cloud refresh');
+  assert.match(sync, /snapshot\.content = fields\.content/,
+    'A successful notebook save must update the local durable snapshot');
+  assert.match(sync, /lsSet\(LS_CACHE, getCached\(\)\.filter/,
+    'A successful project delete must remove the stale cached row');
+
+  console.log('PASS: noise 404 fail-fast, local fallback, validation preservation, cache-first project loading, and notebook cache persistence');
+})().catch(error => { console.error(error); process.exitCode = 1; });
