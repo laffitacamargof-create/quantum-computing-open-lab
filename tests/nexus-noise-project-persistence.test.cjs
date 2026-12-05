@@ -50,6 +50,10 @@ const vm = require('node:vm');
     'Notebook loading must return an actionable terminal error when no cache exists');
   assert.match(sync, /hasCachedCatalogue/,
     'An empty cached project catalogue must still render an explicit empty state');
+  assert.match(sync, /function getCached\(\)[\s\S]*Array\.isArray\(rows\)/,
+    'Corrupt local project cache data must not break update or delete callbacks');
+  assert.match(sync, /Projects catalogue response is not a valid list/,
+    'Unexpected cloud catalogue payloads must not overwrite the last good cache');
   assert.match(sync, /Render the last durable catalogue immediately/,
     'Project catalogue must render from durable cache before cloud refresh');
   assert.match(sync, /snapshot\.content = fields\.content/,
