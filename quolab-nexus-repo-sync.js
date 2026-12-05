@@ -127,13 +127,19 @@
       return rows;
     } catch (error) {
       var cached = getCached();
-      if (cached.length) return cached;
+      if (hasCachedCatalogue()) return cached;
       throw error;
     }
   }
   function getCached() {
     var rows = lsGet(LS_CACHE, []);
     return Array.isArray(rows) ? rows : [];
+  }
+  function hasCachedCatalogue() {
+    try {
+      var raw = localStorage.getItem(LS_CACHE);
+      return raw !== null && Array.isArray(JSON.parse(raw));
+    } catch (e) { return false; }
   }
 
   async function getOne(id, cols, timeout) {
@@ -290,9 +296,8 @@
     }
     // Render the last durable catalogue immediately; the network refresh below reconciles it.
     // This avoids a blank/loading screen on mobile links and during Supabase cold starts.
-    var cachedRows = getCached(), hasCachedCatalogue = false;
-    try { hasCachedCatalogue = localStorage.getItem(LS_CACHE) !== null; } catch (e) {}
-    if (hasCachedCatalogue && Array.isArray(cachedRows)) {
+    var cachedRows = getCached();
+    if (hasCachedCatalogue() && Array.isArray(cachedRows)) {
       lastSig = JSON.stringify(cachedRows);
       try { cb(cachedRows, null); } catch (e) {}
     }
