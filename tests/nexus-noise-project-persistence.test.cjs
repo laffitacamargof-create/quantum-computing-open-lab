@@ -44,6 +44,8 @@ const vm = require('node:vm');
   const sync = fs.readFileSync('quolab-nexus-repo-sync.js', 'utf8');
   assert.match(sync, /maxAttempts = 3/,
     'Notebook loading must use bounded retries instead of spinning forever');
+  assert.match(sync, /attempts: 1/,
+    'Notebook retries must not multiply with the generic GET retry loop');
   assert.match(sync, /notebook_load_failed/,
     'Notebook loading must return an actionable terminal error when no cache exists');
   assert.match(sync, /hasCachedCatalogue/,
