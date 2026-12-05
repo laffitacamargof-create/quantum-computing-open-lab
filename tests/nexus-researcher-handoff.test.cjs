@@ -12,6 +12,16 @@ assert.match(notebook, /if\(p!==undefined\)out\.p=Array\.isArray\(p\)\?p:\[p\]/,
   'Notebook must preserve gate parameters when creating the structured research payload');
 assert.equal((researcher.match(/id="btn-return-/g)||[]).length, 1,
   'Researcher must render exactly one return control');
+assert.match(researcher, /id="m-play"/,
+  'Enlarged Bloch sphere must have its own Play/Pause control');
+assert.match(researcher, /id="m-tl"/,
+  'Enlarged Bloch sphere must expose a synchronized step timeline');
+assert.match(researcher, /\$\('m-play'\)\.onclick\s*=\s*\(\)\s*=>\s*APP\.playing\s*\?\s*pause\(\)\s*:\s*play\(\)/,
+  'Enlarged Bloch sphere Play/Pause must drive the shared circuit playback');
+assert.match(researcher, /modalTimeline\.value = k/,
+  'Enlarged Bloch timeline must follow the active circuit step');
+assert.match(researcher, /const angle = Math\.acos\(dot\)/,
+  'Bloch-vector animation must use smooth spherical interpolation between calculated step states');
 assert.match(researcher, /function resetStandaloneResearch\(\)[\s\S]*?returnTo:null[\s\S]*?gates:\[\]/,
   'Direct menu access must reset to an empty standalone research session');
 assert.match(researcher, /QUOLAB_RESEARCH_RESET_STANDALONE/,
