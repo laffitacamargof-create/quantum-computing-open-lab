@@ -15,7 +15,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.waitForFunction(() => document.querySelectorAll('#menu-grid .menu-card').length >= 5, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelectorAll('#menu-grid .menu-card').length >= 5 && document.getElementById('splash')?.classList.contains('hidden'), undefined, { timeout: 30000 });
     await page.locator('#menu-grid .menu-card').filter({ hasText: 'PROJECTS' }).first().click();
     const frame = await page.waitForEvent('framenavigated', f => f.url().includes('quolab-nexus-projects.html'), { timeout: 15000 })
       .then(f => f).catch(() => page.frames().find(f => f.url().includes('quolab-nexus-projects.html')));
