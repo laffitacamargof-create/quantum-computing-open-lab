@@ -882,15 +882,17 @@ window.addEventListener('message', e => {
     // Prefer the normalized structured circuit supplied by a QuOLab tool. It preserves
     // exact gate identities, qubit operands and parameters (including RY/RX/RZ) and is
     // independent of the Researcher's framework-specific source parser.
-    if(imported){
-      // Prefer a successfully parsed framework source: it can expand framework-defined
-      // gates and custom functions that the visual palette represents only as blocks.
+    if(hasStructured){
+      // The host's normalized circuit is authoritative: it carries exact gate
+      // parameters and topology. Source parsing is only a fallback because a
+      // successful parse can still silently drop metadata such as RY angles.
+      load(e.data.circuit,opts);
+      if(imported && Array.isArray(imported.warnings) && imported.warnings.length)APP.sim.warnings.push(...imported.warnings);
+      if(sourceError)APP.sim.warnings.push('Source parser could not expand every operation; the structured circuit was preserved: '+sourceError);
+      if(Array.isArray(e.data.importWarnings))APP.sim.warnings.push(...e.data.importWarnings.map(String));
+    }else if(imported){
       load({n:imported.n,init:Array(imported.n).fill('0'),gates:imported.gates,title:imported.title},opts);
       if(imported.warnings.length)APP.sim.warnings.push(...imported.warnings);
-    }else if(hasStructured){
-      load(e.data.circuit,opts);
-      if(sourceError)APP.sim.warnings.push('Source parser could not expand every operation; the structured fallback was loaded: '+sourceError);
-      if(Array.isArray(e.data.importWarnings))APP.sim.warnings.push(...e.data.importWarnings.map(String));
     }else if(sourceError) throw new Error(sourceError);
     else throw new Error('The host did not provide a readable source or structured circuit.');
     if(e.source)e.source.postMessage({type:'QUOLAB_RESEARCH_LOADED',ok:true,sourceFallback:!!sourceError},e.origin);
