@@ -70,5 +70,31 @@ const vm = require('node:vm');
   assert(watchdogContext.loadError, 'Watchdog must expose a timeout error');
   assert.equal(rendered, 1, 'Watchdog must render the recovery state');
 
-  console.log('PASS: project retry, per-attempt timeout, callback failure, and watchdog recovery simulations');
+  const legacyStart = projects.indexOf('function getLegacyProjects()');
+  const legacyEnd = projects.indexOf('function applyRows(rows,err)', legacyStart);
+  assert(legacyStart >= 0 && legacyEnd > legacyStart, 'Projects must include the previous QCOL local-storage migration');
+  const legacySource = projects.slice(legacyStart, legacyEnd) +
+    '\\nglobalThis.testLegacyCandidates=legacyImportCandidates; globalThis.testLegacyMigration=migrateLegacyProjects;';
+  const oldProjects = [{ id:'old-notebook-7', title:'Legacy Notebook', type:'nb', desc:'Recovered cells', tags:'legacy', size:2, time:5,
+    cells:[{ id:'old-cell', type:'code', code:'print(7)', output:'', exec_count:null }] }];
+  const imported = [];
+  const legacyContext = vm.createContext({
+    localStorage:{ getItem:key=>key==='qcol_projs'?JSON.stringify(oldProjects):null },
+    items:[], isFounder:true, curUser:{name:'Founder'}, cfg:{}, refreshFn:null,
+    confirm:()=>true, notify:()=>{}, render:()=>{}, applyRows:()=>{},
+    RepoSync:{
+      getFounderKey:()=>'', create:async item=>{imported.push(item);return 'cloud-id';},
+      list:async()=>[], verifyFounder:async()=>true, setFounderKey:()=>{}, clearFounderKey:()=>{}
+    }
+  });
+  vm.runInContext(legacySource, legacyContext, { timeout:1000 });
+  assert.equal(legacyContext.testLegacyCandidates().length,1,'Previous QCOL projects must be detected when not in Supabase');
+  await legacyContext.testLegacyMigration();
+  assert.equal(imported.length,1,'Founder-approved legacy notebook must be imported into Supabase');
+  assert.equal(imported[0].kind,'nb');
+  assert.equal(imported[0].content[0].code,'print(7)','Legacy notebook cells must be preserved');
+  assert.match(imported[0].slug,/^legacy-qcol-/,'Imported legacy records need a stable duplicate-safe slug');
+  assert.equal(legacyContext.localStorage.getItem('qcol_projs'),JSON.stringify(oldProjects),'Original local data must remain as a backup');
+
+  console.log('PASS: project retry, per-attempt timeout, watchdog recovery, and legacy QCOL migration');
 })().catch(error => { console.error(error); process.exitCode = 1; });
