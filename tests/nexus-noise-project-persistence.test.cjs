@@ -9,7 +9,9 @@ const vm = require('node:vm');
   const projectsPage = fs.readFileSync('quolab-nexus-projects.html', 'utf8');
   const notebookPage = fs.readFileSync('quolab-nexus-quantum-notebook.html', 'utf8');
   const architectPage = fs.readFileSync('quolab-nexus-architect.html', 'utf8');
-  const sharedBuild = '20261205-cloud-notebook-db-1';
+  const sharedBuildMatch = shellPage.match(/const NEXUS_BUILD = '([^']+)'/);
+  assert.ok(sharedBuildMatch, 'The shell must declare its active runtime build');
+  const sharedBuild = sharedBuildMatch[1];
   assert.match(shellPage, new RegExp("const NEXUS_BUILD = '" + sharedBuild + "'"));
   for (const page of [projectsPage, notebookPage, architectPage]) {
     assert.ok(page.includes("NEXUS_MODULE_BUILD = '" + sharedBuild + "'"),
