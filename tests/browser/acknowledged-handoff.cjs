@@ -59,9 +59,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    const researcher=page.frames().find(f=>f.url().includes('quolab-nexus-circuit-researcher.html'));
    let researcherButton=false;
    if(researcher){
-    await researcher.waitForFunction(()=>{const b=document.getElementById('btn-return-save');return !!b&&getComputedStyle(b).display!=='none';},{timeout:8000}).catch(()=>{});
+    await researcher.waitForFunction(()=>{const b=document.getElementById('btn-return-save');return !!b&&getComputedStyle(b).display!=='none';},null,{timeout:8000}).catch(()=>{});
     researcherButton=await researcher.evaluate(()=>{const b=document.getElementById('btn-return-save');return !!b&&getComputedStyle(b).display!=='none';});
    }
+   const diag=await page.evaluate(()=>({frames:[...document.querySelectorAll('iframe[data-openq]')].map(f=>({module:f.dataset.openq,ready:f.dataset.researchReady||null,src:f.src})),pending:!!window.__QUOLAB_PENDING_RESEARCH,active:document.querySelector('.screen.active')?.id,notice:document.querySelector('#toast')?.textContent||document.querySelector('.toast')?.textContent||''}));
+   console.log(profile.name+' researcher diagnostic '+JSON.stringify({frame:!!researcher,diag}));
    check(profile.name+' Circuit Researcher muestra Return and Save al recibir el circuito',researcherButton);
    if(researcherButton){
     await researcher.evaluate(()=>document.getElementById('btn-return-save').click());
