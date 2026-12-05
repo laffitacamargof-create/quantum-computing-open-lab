@@ -70,7 +70,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       exposition: getComputedStyle(document.getElementById('expo-badge')).display !== 'none',
       circuitSource: document.querySelector('.circ-source-preview')?.textContent || '',
       sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
-      gateCount: cells.find(c => c.type === 'circuit')?.circuitData?.gates?.length ?? -1,
+      gateArray: Array.isArray(cells.find(c => c.type === 'circuit')?.circuitData?.gates),
+      sourceMatches: (document.querySelector('.circ-source-preview')?.textContent || '').trim() === (cells.find(c => c.type === 'circuit')?.hiddenCode || '').trim(),
       cellTypes: cells.map(c => c.type)
     }));
     assert.equal(opened.title, expectedTitle, 'The database notebook title must reach Quantum Notebook');
@@ -78,7 +79,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.equal(opened.exposition, true, 'Public notebooks must open in read-only exposition mode');
     assert.match(opened.circuitSource, /from qiskit/i, 'Saved circuit source must be visible in exposition mode');
     assert.ok(opened.sourceLength > 0, 'New Notebook hiddenCode must be preserved');
-    assert.ok(opened.gateCount >= 0, 'New Notebook circuitData.gates must remain an array');
+    assert.equal(opened.gateArray, true, 'New Notebook circuitData.gates must remain an array');
+    assert.equal(opened.sourceMatches, true, 'Rendered circuit source must match the original hiddenCode');
     assert.deepEqual(opened.cellTypes, ['circuit'], 'New Notebook cell order and type must be preserved');
     console.log('PASS: Projects loads ' + state.cards + ' Supabase cards and opens notebook "' + opened.title + '" with ' + opened.cells + ' database-backed cells');
     // Verify the larger, markdown-heavy record in the same single Projects repository.
@@ -90,6 +92,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await notebookFrame.waitForFunction(() => {
       const cells = Array.from(document.querySelectorAll('#nb-scroll .nb-cell'));
       return cells.length === 8 &&
+        window.__QUOLAB_EXPOSITION_ACK?.title === 'nanotecnologia_computacion_cuantica' &&
+        window.__QUOLAB_EXPOSITION_ACK?.ok === true &&
         !!document.querySelector('#nb-scroll .cell-md-rendered') &&
         (document.querySelector('#nb-scroll .cell-md-rendered')?.innerText || '').includes('Nanotecnología');
     }, undefined, { timeout: 20000 });
@@ -99,7 +103,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       markdown: Array.from(document.querySelectorAll('#nb-scroll .cell-md-rendered')).map(x => x.innerText).join('\\n'),
       circuitSource: document.querySelector('.circ-source-preview')?.textContent || '',
       sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
-      gateCount: cells.find(c => c.type === 'circuit')?.circuitData?.gates?.length ?? -1,
+      gateArray: Array.isArray(cells.find(c => c.type === 'circuit')?.circuitData?.gates),
+      sourceMatches: (document.querySelector('.circ-source-preview')?.textContent || '').trim() === (cells.find(c => c.type === 'circuit')?.hiddenCode || '').trim(),
       cellTypes: cells.map(c => c.type)
     }));
     assert.equal(fullOpened.title, 'nanotecnologia_computacion_cuantica');
@@ -107,7 +112,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.match(fullOpened.markdown, /Nanotecnología/);
     assert.match(fullOpened.circuitSource, /from qiskit/i, 'The final circuit cell source must be visible');
     assert.ok(fullOpened.sourceLength > 0, 'The 8-cell notebook hiddenCode must be preserved');
-    assert.ok(fullOpened.gateCount >= 0, 'The 8-cell notebook circuitData.gates must remain an array');
+    assert.equal(fullOpened.gateArray, true, 'The 8-cell notebook circuitData.gates must remain an array');
+    assert.equal(fullOpened.sourceMatches, true, 'The 8-cell circuit source must match hiddenCode');
     assert.deepEqual(fullOpened.cellTypes, ['markdown','markdown','markdown','markdown','markdown','markdown','markdown','circuit'], 'The original 7 Markdown + 1 circuit order must be preserved');
     console.log('PASS: the central Projects repository opens the full 8-cell notebook, including Markdown and circuit source');
   } catch (error) {
