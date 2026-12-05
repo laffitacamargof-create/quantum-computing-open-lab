@@ -209,7 +209,7 @@
     if (item.slug) body.p_slug = item.slug;
     var id = await request('rpc/repo_create', { method: 'POST', body: body });
     if (kind === 'nb') setOwnKey(id, editKey);
-    // Make a confirmed cloud creation visible immediately, even if the next catalogue
+    // confirmed cloud creation is visible immediately, even if the next catalogue
     // refresh is offline or the browser is reloaded before polling completes.
     var now = new Date().toISOString();
     var cachedRows = getCached().filter(function (row) { return String(row.id) !== String(id); });
