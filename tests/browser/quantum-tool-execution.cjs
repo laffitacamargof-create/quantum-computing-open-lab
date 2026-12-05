@@ -3,7 +3,6 @@
 const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/';
-const VIRTUAL = 'https://nexus-connectors.invalid';
 const MODULES = [
   { title:'QUANTUM OPEN LAB', screen:'architect', file:'quolab-nexus-architect.html', tool:'open_lab' },
   { title:'QUANTUM NOTEBOOK', screen:'architect-pro', file:'quolab-nexus-quantum-notebook.html', tool:'notebook' },
@@ -108,7 +107,6 @@ async function waitForPyCall(frame,iframeId){
     const puzzle=await findFrame(page,MODULES[2].file);
     const puzzleExecFramePromise=page.waitForEvent('framenavigated',f=>f.parentFrame()===puzzle&&f.url().startsWith('about:srcdoc'),{timeout:15000});
     const puzzleSetup=await puzzle.evaluate(()=>{
-      const resolved=resolvePuzzleServerUrl('');
       const app={
         id:'ci-puzzle-execution',name:'CPU route test',
         python_code:'def ping():\n    return "PUZZLE_CPU_OK"',
@@ -117,14 +115,14 @@ async function waitForPyCall(frame,iframeId){
       };
       document.getElementById('execAppModal')?.classList.add('open');
       executeWithStudio(app);
-      return {resolved};
+      return {started:document.getElementById('execLoading')?.style.display==='flex'};
     });
     const puzzleExecFrame=await puzzleExecFramePromise;
     await puzzleExecFrame.waitForFunction(()=>typeof window.pyCall==='function',{timeout:12000});
     await puzzleExecFrame.locator('#run').click();
     await puzzleExecFrame.waitForFunction(()=>!!(document.body.dataset.result||document.body.dataset.error),{timeout:15000});
-    report.puzzle={resolved:puzzleSetup.resolved,...await puzzleExecFrame.evaluate(()=>({result:document.body.dataset.result||'',error:document.body.dataset.error||''}))};
-    if(report.puzzle.resolved!==VIRTUAL||report.puzzle.result!=='EXECUTED_C'||report.puzzle.error)report.status='failed';
+    report.puzzle={started:puzzleSetup.started,...await puzzleExecFrame.evaluate(()=>({result:document.body.dataset.result||'',error:document.body.dataset.error||''}))};
+    if(!report.puzzle.started||report.puzzle.result!=='EXECUTED_C'||report.puzzle.error)report.status='failed';
 
     // Close the Puzzle runner overlay before opening the nested App Studio modal.
     await puzzle.evaluate(()=>document.getElementById('execAppModal')?.classList.remove('open'));
