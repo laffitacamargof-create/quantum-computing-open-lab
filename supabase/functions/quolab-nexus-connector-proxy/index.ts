@@ -64,7 +64,7 @@ Deno.serve(async(req:Request)=>{
  for(const [key,value] of Object.entries(supplied)){if(/^(accept|content-type|x-requested-with)$/i.test(key)&&typeof value==="string"&&value.length<200)headers[key]=value;}
  const config=connector.config&&typeof connector.config==="object"?connector.config as Record<string,unknown>:{};
  if(connector.auth_type==="bearer"||connector.auth_type==="oauth")headers.Authorization="Bearer "+secret;
- else if(connector.auth_type==="api_key"){headers[String(config.headerName||"X-API-Key")]=secret;}
+ else if(connector.auth_type==="api_key"){const keyHeader=String(config.headerName||"X-API-Key");if(!/^[A-Za-z0-9-]{1,64}$/.test(keyHeader))return reply(400,{error:"invalid_api_key_header"});headers[keyHeader]=secret;}
  else if(connector.auth_type==="basic"){try{const pair=JSON.parse(secret);headers.Authorization="Basic "+btoa(String(pair.user||"")+":"+String(pair.pass||""));}catch(_){return reply(503,{error:"founder_basic_credential_invalid"});}}
  let body:BodyInit|undefined;
  if(!["GET","HEAD"].includes(method)&&payload.body!==undefined&&payload.body!==null){body=typeof payload.body==="string"?payload.body:JSON.stringify(payload.body);if(String(body).length>500000)return reply(413,{error:"request_body_too_large"});if(!headers["Content-Type"])headers["Content-Type"]="application/json";}
