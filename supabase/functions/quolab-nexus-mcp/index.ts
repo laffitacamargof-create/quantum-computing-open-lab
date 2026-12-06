@@ -1048,7 +1048,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  const {data:profile,error:profileError}=await db.from("nexus_user_profiles").select("account_status").eq("user_id",user.id).maybeSingle();
  if(profileError||!profile)return reply(403,{error:"secure_user_profile_required"},origin);
  if(profile.account_status!=="active")return reply(403,{error:"account_not_active"},origin);
- let clientAccess:{clientId:string|null;permissions:Set<string>};
+ let clientAccess:{clientId:string|null;permissions:Set<string>;callerType:"internal_qnexusai"|"external_ai"};
  try{clientAccess=await resolveClientAccess(db,user.id);}catch(e){return reply(403,{error:e instanceof Error?e.message:"oauth_client_not_authorized"},origin);}
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
  if(isRest){if(clientAccess.callerType==="external_ai")return reply(403,{error:"external_rest_api_not_exposed",message:"External AI clients must use the curated standard MCP task interface."},origin);return await routeRest(req,requestUrl,db,user.id,token,clientAccess.permissions,clientAccess.clientId,clientAccess.callerType);}
