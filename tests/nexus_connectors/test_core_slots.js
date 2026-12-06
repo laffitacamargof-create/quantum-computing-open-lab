@@ -118,6 +118,9 @@ require('../../quolab-nexus-connectors-core.js');
   const publishedCpu = await make('Published App CPU','classical');
   NC.Assignments.bind(publishedCpu.id,'published_app','cpu');
   assert.equal(NC.Assignments.get('quantum-app','cpu'), publishedCpu.id);
+  const publishedStorage = await make('Published App Storage','storage');
+  NC.Assignments.bind(publishedStorage.id,'published_app','storage');
+  assert.equal(NC.Assignments.get('quantum-app','storage'), publishedStorage.id);
   assert.equal(NC.Assignments.get('quantum-puzzle','cpu').includes(publishedCpu.id), false);
 
   const ai = await NC.Make.ai({name:'AI once',provider:'other',usage:'once'});
@@ -139,6 +142,7 @@ require('../../quolab-nexus-connectors-core.js');
   assert.equal(routeError,'assigned-unavailable');
   NC.Store.remove(offCpu.id);
   NC.Store.remove(publishedCpu.id);
+  NC.Store.remove(publishedStorage.id);
   await NC.Assignments.flush();
   console.log('Nexus Connectors slot and API boundary checks passed');
 })().catch(err => { console.error(err); process.exitCode=1; });
