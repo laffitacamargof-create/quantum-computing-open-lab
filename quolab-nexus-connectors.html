@@ -143,7 +143,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
   <div class="mem" id="memBadge">● 0 CONNECTIONS REMEMBERED</div>
 </header>
 <main>
-  <p class="intro">Manage AI, hardware, storage APIs and local connectors. Only one AI API can be active for QNexusAi, and only one external API can be assigned to each tool outside Quantum Puzzle. Different connector types can coexist; Quantum Puzzle keeps its own multi-connector routing. Secrets remain encrypted in this browser vault.</p>
+  <p class="intro">Manage AI, hardware, storage APIs and local connectors. Multiple AI providers can be enabled and tried in saved priority order. Each tool has independent CPU, QPU and Storage assignments; Quantum Puzzle supports multiple connectors per slot. Secrets are stored in Supabase Vault and encrypted in the local device cache.</p>
   <section id="routeWarnings" aria-live="polite" style="display:none;margin:1rem 0;padding:.9rem 1rem;border:1px solid rgba(255,68,102,.45);background:rgba(255,68,102,.06);border-radius:9px">
     <strong style="display:block;color:var(--rd);font-family:var(--orb);font-size:.62rem;letter-spacing:.1em;margin-bottom:.55rem">NEXUS ROUTING NEEDS ATTENTION</strong>
     <div id="routeWarningsList" style="display:grid;gap:.65rem"></div>
