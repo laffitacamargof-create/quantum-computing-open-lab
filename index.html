@@ -1263,21 +1263,6 @@ class QuOLabNexusConfigSyncReader {
     }
     return null;
   }
-  function founderRouteFor(mod, kind) {
-    const slot = apiSlots[mod + '.' + kind];
-    let engineBase = window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : '';
-    if (slot && slot.founder === 'engine' || (!slot?.founder && ['cpu','qpu'].includes(kind))) {
-      return engineBase && /^https:\/\//i.test(engineBase) ? { type:'engine', base:engineBase.replace(/\/$/, ''), name:'Founder · Quantum Engine' } : null;
-    }
-    if (slot && /^https:\/\//i.test(slot.founder)) return { type:'url', base:slot.founder.replace(/\/$/, ''), name:'Founder · Configured API' };
-    if (kind === 'storage') {
-      try {
-        const github = JSON.parse(localStorage.getItem('qcol_gh') || '{}');
-        if (github.token && github.user && github.repo) return { type:'github', base:'https://api.github.com', name:'Founder · GitHub Storage', github };
-      } catch (_) {}
-    }
-    return null;
-  }
   function hasNexusRoute(mod, kind, requested) {
     const nx = NXC(), tool = TOOL_OF[mod] || 'chat', expected = connectorCategory(kind);
     if (!nx || !nx.Store || !nx.Assignments || !nx.Policy) return false;
