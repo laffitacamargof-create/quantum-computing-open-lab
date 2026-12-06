@@ -62,7 +62,9 @@ require('../../quolab-nexus-connectors-core.js');
   NC.Assignments.bind(storage1.id,'app_studio','storage');
   NC.Assignments.bind(storage2.id,'app_studio','storage');
   assert.equal(NC.Assignments.get('quantum-app-studio','storage'), storage2.id);
-  assert.throws(() => NC.Assignments.bind(storage1.id,'apps','storage'), /only allows 0 STORAGE/);
+  NC.Assignments.bind(storage1.id,'apps','storage');
+  NC.Assignments.bind(storage2.id,'apps','storage');
+  assert.deepEqual(NC.Assignments.get('quantum-puzzle','storage'),[storage1.id,storage2.id]);
 
   assert.throws(() => NC.Assignments.set('architect','cpu',[cpu1.id,cpu2.id]), /only allows 1 CPU/);
   global.localStorage.setItem('nexus_assignments_v1', JSON.stringify({architect:{cpu:[cpu1.id,cpu2.id],storage:[storage1.id,storage2.id]},'quantum-puzzle':{cpu:[cpu1.id,cpu2.id],qpu:[qpu1.id,qpu2.id]}}));
