@@ -26,7 +26,7 @@
   const LS_BRIDGE = 'nexus_bridge_v1';
 
   /* ───────────────────────── catalogues ───────────────────────── */
-  const TOOLS = { open_lab: 'Quantum Open Lab', notebook: 'Quantum Notebook', apps: 'Quantum App', chat: 'QNexusAi' };
+  const TOOLS = { open_lab: 'Quantum Open Lab', notebook: 'Quantum Notebook', apps: 'Quantum Puzzle', app_studio: 'Quantum App Studio', chat: 'QNexusAi' };
   const PERMS = {
     'ble.scan': 'Scan for Bluetooth devices',
     'ble.link': 'Connect to / disconnect from devices',
@@ -189,7 +189,6 @@
   /* ───────────────────────── Policy ───────────────────────── */
   const Policy = {
     allowed(rec, tool) {
-      tool = canonicalTool(tool);
       if (!rec) return false;
       if (rec.usage === 'off') return false;
       if (rec.kind === 'ai') return tool === 'chat';
@@ -579,16 +578,11 @@
   // require multiple model turns. Normalize legacy once records to always.
   Store.byKind('ai').forEach(r => { if (r.usage === 'once') Store.patch(r.id, x => { x.usage = 'always'; }); });
 
-  // Quantum App and Quantum Publish are entry points into ONE application tool.
-  // Legacy module/tool identifiers are normalized to this canonical route.
-  const APP_TOOL_ALIASES = new Set(['apps','app_studio','quantum-puzzle','quantum-app-studio','quantum-app']);
-  const canonicalTool = tool => APP_TOOL_ALIASES.has(String(tool || '')) ? 'apps' : String(tool || '');
-  const canonicalModule = moduleId => APP_TOOL_ALIASES.has(String(moduleId || '')) ? 'quantum-app' : String(moduleId || '');
   const SLOT_RULES = {
     open_lab:{cpu:1,qpu:1,storage:1}, notebook:{cpu:1,qpu:1,storage:1},
-    apps:{cpu:Infinity,qpu:Infinity,storage:1}
+    apps:{cpu:Infinity,qpu:Infinity,storage:0}, app_studio:{cpu:1,qpu:1,storage:1}
   };
-  const TOOL_MODULE = {open_lab:'architect',notebook:'architect-pro',apps:'quantum-app'};
+  const TOOL_MODULE = {open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',app_studio:'quantum-app-studio'};
   const ASSIGN_KIND = {classical:'cpu',quantum:'qpu',storage:'storage'};
   const Assignments = {
     all() { try { return JSON.parse(localStorage.getItem(LS_ASSIGNMENTS) || '{}') || {}; } catch (_) { return {}; } },
@@ -596,18 +590,8 @@
     // says 'founder') but the user enabled an external connector for this tool (record.tools), that
     // connector is used; Founder is used only when no connector is attached to the tool.
     get(moduleId, kind) {
-      moduleId = canonicalModule(moduleId);
-      const a = this.all();
-      let v = a[moduleId] && a[moduleId][kind];
-      if (v == null && moduleId === 'quantum-app') {
-        const legacy = ['quantum-puzzle','quantum-app-studio'].flatMap(key => {
-          const value = a[key] && a[key][kind];
-          return value == null || value === 'founder' ? [] : (Array.isArray(value) ? value : [value]);
-        });
-        const merged = Array.from(new Set(legacy));
-        if (merged.length) v = merged;
-      }
-      if (v != null && v !== 'founder' && !(Array.isArray(v) && !v.length)) return Array.isArray(v) && v.length === 1 ? v[0] : v;
+      const a = this.all(); const v = a[moduleId] && a[moduleId][kind];
+      if (v != null && v !== 'founder' && !(Array.isArray(v) && !v.length)) return v;
       const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
       if (rule && Object.prototype.hasOwnProperty.call(rule, kind)) {
         const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
@@ -618,7 +602,6 @@
       return 'founder';
     },
     set(moduleId, kind, value) {
-      moduleId = canonicalModule(moduleId);
       const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
       if (!rule || !Object.prototype.hasOwnProperty.call(rule, kind)) throw NexusError('slot', 'This tool does not support the ' + kind + ' slot.');
       if (value !== 'founder') {
@@ -637,7 +620,6 @@
       emitChange(false); return value;
     },
     bind(connectorId, tool, kind) {
-      tool = canonicalTool(tool);
       const moduleId = TOOL_MODULE[tool], rec = Store.get(connectorId), rule = SLOT_RULES[tool];
       if (!moduleId || !rule || !Object.prototype.hasOwnProperty.call(rule, kind)) throw NexusError('slot', 'This tool does not support the ' + kind + ' slot.');
       if (!rec || rec.kind !== 'ext' || !rec.ext || ASSIGN_KIND[rec.ext.category] !== kind) throw NexusError('category', 'Connector category does not match the ' + kind + ' slot.');
@@ -657,7 +639,6 @@
       return this.get(moduleId, kind);
     },
     unbind(connectorId, tool) {
-      tool = canonicalTool(tool);
       const moduleId = TOOL_MODULE[tool], rec = Store.get(connectorId);
       if (!moduleId || !rec) return false;
       const kind = ASSIGN_KIND[rec.ext && rec.ext.category]; if (!kind) return false;
@@ -678,23 +659,6 @@
     },
     normalize() {
       const assignments = this.all();
-      const canonical = Object.assign({}, assignments['quantum-app'] || {});
-      for (const kind of ['cpu','qpu','storage']) {
-        const legacy = ['quantum-puzzle','quantum-app-studio'].flatMap(key => {
-          const value = assignments[key] && assignments[key][kind];
-          return value == null || value === 'founder' ? [] : (Array.isArray(value) ? value : [value]);
-        });
-        const current = canonical[kind] == null || canonical[kind] === 'founder' ? [] : (Array.isArray(canonical[kind]) ? canonical[kind] : [canonical[kind]]);
-        const merged = Array.from(new Set([...current, ...legacy]));
-        canonical[kind] = merged.length ? (merged.length === 1 ? merged[0] : merged) : 'founder';
-      }
-      assignments['quantum-app'] = canonical;
-      delete assignments['quantum-puzzle'];
-      delete assignments['quantum-app-studio'];
-      Store.byKind('ext').forEach(rec => {
-        const tools = Array.from(new Set((rec.tools || []).map(canonicalTool)));
-        if (JSON.stringify(tools) !== JSON.stringify(rec.tools || [])) Store.patch(rec.id, item => { item.tools = tools; });
-      });
       Object.keys(TOOL_MODULE).forEach(tool => {
         const moduleId = TOOL_MODULE[tool], rule = SLOT_RULES[tool], slots = assignments[moduleId] || {};
         Object.keys(rule).forEach(kind => {
@@ -715,7 +679,6 @@
     resolve(moduleId, kind) { const value = this.get(moduleId, kind); if (value === 'founder') return null; return (Array.isArray(value) ? value : [value]).map(id => Store.get(id)).filter(Boolean); }
   };
   async function validateAssignedRoute(moduleId, kind, tool) {
-    moduleId = canonicalModule(moduleId); tool = canonicalTool(tool);
     const assigned = Assignments.get(moduleId, kind);
     if (assigned === 'founder') return { source:'founder', name:'Founder' };
     const ids = Array.isArray(assigned) ? assigned : (assigned ? [assigned] : []);
@@ -755,7 +718,7 @@
   // and keep the legacy Founder endpoint behind the same broker.
   async function requestAssigned(o) {
     o = o || {};
-    const moduleId = canonicalModule(o.moduleId), kind = String(o.kind || '').toLowerCase(), tool = canonicalTool(o.tool);
+    const moduleId = String(o.moduleId || ''), kind = String(o.kind || '').toLowerCase(), tool = String(o.tool || '');
     if (!moduleId || !['cpu','qpu','storage'].includes(kind) || !tool || TOOL_MODULE[tool] !== moduleId) throw NexusError('route', 'Invalid Nexus route identity: module and tool do not match.');
     const assigned = Assignments.get(moduleId, kind);
     const ids = Array.isArray(assigned) ? assigned : (assigned && assigned !== 'founder' ? [assigned] : []);
