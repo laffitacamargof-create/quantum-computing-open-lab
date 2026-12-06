@@ -403,13 +403,13 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
     const item={step_id:step.step_id,tool:step.tool,status:ok?"completed":"failed",result:safeResult,evidence:ok?{kind:"tool_result",reference:requestId+":"+step.step_id}:undefined,error_code:ok?undefined:"tool_execution_failed"};
     results.push(item);
     await queueDb.rpc("qnexus_operator_finish_step",{p_job_id:job.job_id,p_step_id:step.step_id,p_state:ok?"completed":"failed",p_result:safeResult,p_evidence:item.evidence||null,p_error_code:ok?null:"tool_execution_failed"});
-    await queueDb.from("qnexus_operator_usage").insert({user_id:userId,oauth_client_id:clientId||"native",job_id:job.job_id,event_type:ok?"step_completed":"step_failed",units:1,metadata:{step_id:step.step_id,tool:step.tool}});
+    await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:ok?"step_completed":"step_failed",p_units:1,p_metadata:{step_id:step.step_id,tool:step.tool}});
     if(!ok)break;
    }catch(e){
     const code=e instanceof Error?e.message.slice(0,160):"operation_failed";
     results.push({step_id:step.step_id,tool:step.tool,status:"failed",error_code:code});
     await queueDb.rpc("qnexus_operator_finish_step",{p_job_id:job.job_id,p_step_id:step.step_id,p_state:"failed",p_result:null,p_evidence:null,p_error_code:code});
-    await queueDb.from("qnexus_operator_usage").insert({user_id:userId,oauth_client_id:clientId||"native",job_id:job.job_id,event_type:"step_failed",units:1,metadata:{step_id:step.step_id,tool:step.tool}});
+    await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:"step_failed",p_units:1,p_metadata:{step_id:step.step_id,tool:step.tool}});
     break;
    }
   }
@@ -417,7 +417,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const finalState=execution.status==="completed"?"completed":execution.status==="partial"?"partial":"failed";
   const {error:finishError}=await queueDb.rpc("qnexus_operator_finish_job",{p_job_id:job.job_id,p_worker_id:workerId,p_state:finalState,p_result:safeOperatorStorage(execution),p_error_code:null});
   if(finishError)console.warn("operator_job_finish_failed",finishError.code);
-  await queueDb.from("qnexus_operator_usage").insert({user_id:userId,oauth_client_id:clientId||"native",job_id:job.job_id,event_type:finalState==="completed"?"job_completed":finalState==="partial"?"job_partial":"job_failed",units:1,metadata:{plan_id:plan.plan_id,steps:results.length}});
+  await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:finalState==="completed"?"job_completed":finalState==="partial"?"job_partial":"job_failed",p_units:1,p_metadata:{plan_id:plan.plan_id,steps:results.length}});
   await audit(db,userId,null,"external_ai","operator.execute",{request_id:requestId,job_id:job.job_id,plan_id:plan.plan_id,protocol_version:OPERATOR_PROTOCOL_VERSION,steps:results.length,status:execution.status});
   return toolResult({available:true,job_id:job.job_id,mode:"operator",...execution,next_action:execution.status==="completed"?"Return the results to the large model for domain-level correctness review against the original request.":"The plan stopped at the first failed step. The large model must inspect partial results and continue from the first uncompleted step; do not replay completed steps."});
  }
