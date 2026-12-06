@@ -41,7 +41,7 @@ class NexusConnectorsModuleTests(unittest.TestCase):
         ai = self.ui[self.ui.index('id="p-ai"'):self.ui.index('id="p-ext"')]
         ext = self.ui[self.ui.index('id="p-ext"'):self.ui.index('id="p-loc"')]
         self.assertNotIn("data-tools", ai + ext)
-    def test_connector_slot_rules_allow_multiplicity_only_in_puzzle(self): self.assertIn("apps:{cpu:Infinity,qpu:Infinity,storage:0}", self.core); self.assertIn("open_lab:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("notebook:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("normalizeExclusiveState", self.ui)
+    def test_connector_slot_rules_allow_multiplicity_only_in_puzzle(self): self.assertIn("apps:{cpu:Infinity,qpu:Infinity,storage:Infinity}", self.core); self.assertIn("open_lab:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("notebook:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("normalizeExclusiveState", self.ui)
     def test_published_quantum_apps_have_independent_route(self):
         self.assertIn("published_app:{cpu:1,qpu:1,storage:1}", self.core)
         self.assertIn("published_app:'quantum-app'", self.core)
