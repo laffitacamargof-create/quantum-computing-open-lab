@@ -750,7 +750,6 @@
           const payload = await response.json().catch(() => null);
           if (!response.ok) {
             if (response.status === 409 || /Route changed in another session/i.test(JSON.stringify(payload))) {
-              await this.refresh();
               throw NexusError('route-conflict', 'This route was changed in another tab or device. The latest Supabase selection has been reloaded; review it before saving again.');
             }
             throw NexusError('routes-save', 'Supabase rejected the connector route (HTTP ' + response.status + '): ' + String(payload && (payload.message || payload.details) || 'unknown error'));
@@ -766,11 +765,26 @@
           try { bc && bc.postMessage({ type:'routes-updated', moduleId, kind, revision:Number(row.revision) }); } catch (_) {}
           emitChange(false);
         } catch (error) {
-          if (error.code !== 'route-conflict') {
-            this._lastError = error;
-            // Recover the authoritative route before the next queued write.
-            await this.refresh().catch(() => {});
+          this._lastError = error;
+          // Recover the authoritative route before the next queued write, then
+          // reconcile the card metadata so failed writes cannot leave old tool tags.
+          await this.refresh().catch(() => {});
+          if (this._ready) {
+            const authoritative = this._cache[key];
+            const authoritativeIds = authoritative == null || authoritative === 'founder'
+              ? [] : (Array.isArray(authoritative) ? authoritative : [authoritative]).map(String);
+            const keep = new Set(authoritativeIds);
+            const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
+            Store.byKind('ext').filter(rec => rec.ext && rec.ext.category === expected).forEach(rec => {
+              const hasTool = (rec.tools || []).includes(tool), shouldHaveTool = keep.has(String(rec.id));
+              if (hasTool !== shouldHaveTool) Store.patch(rec.id, current => {
+                current.tools = shouldHaveTool
+                  ? Array.from(new Set([...(current.tools || []), tool]))
+                  : (current.tools || []).filter(name => name !== tool);
+              });
+            });
           }
+          emitChange(true);
           throw error;
         }
       });
