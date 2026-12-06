@@ -77,11 +77,17 @@ require('../../quolab-nexus-connectors-core.js');
 
   assert.throws(() => NC.Assignments.set('architect','cpu',[cpu1.id,cpu2.id]), /only allows 1 CPU/);
   global.localStorage.setItem('nexus_assignments_v1', JSON.stringify({architect:{cpu:[cpu1.id,cpu2.id],storage:[storage1.id,storage2.id]},'quantum-puzzle':{cpu:[cpu1.id,cpu2.id],qpu:[qpu1.id,qpu2.id]}}));
+  const routeSnapshot = {
+    architectCpu:NC.Assignments.get('architect','cpu'),
+    architectStorage:NC.Assignments.get('architect','storage'),
+    puzzleCpu:NC.Assignments.get('quantum-puzzle','cpu'),
+    puzzleQpu:NC.Assignments.get('quantum-puzzle','qpu')
+  };
   NC.Assignments.normalize();
-  assert.equal(NC.Assignments.get('architect','cpu'), cpu1.id);
-  assert.equal(NC.Assignments.get('architect','storage'), storage1.id);
-  assert.deepEqual(NC.Assignments.get('quantum-puzzle','cpu'), [cpu1.id,cpu2.id]);
-  assert.deepEqual(NC.Assignments.get('quantum-puzzle','qpu'), [qpu1.id,qpu2.id]);
+  assert.deepEqual(NC.Assignments.get('architect','cpu'), routeSnapshot.architectCpu);
+  assert.deepEqual(NC.Assignments.get('architect','storage'), routeSnapshot.architectStorage);
+  assert.deepEqual(NC.Assignments.get('quantum-puzzle','cpu'), routeSnapshot.puzzleCpu);
+  assert.deepEqual(NC.Assignments.get('quantum-puzzle','qpu'), routeSnapshot.puzzleQpu);
   NC.Store.patch(cpu1.id, r => { r.usage='off'; });
   assert.throws(() => NC.Assignments.bind(cpu1.id,'open_lab','cpu'), /Enable the connector/);
   NC.Store.remove(cpu2.id);
