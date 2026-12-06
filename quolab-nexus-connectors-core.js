@@ -112,7 +112,7 @@
      Everything a user creates stays on THIS device unless they explicitly share a local connector. */
   const listeners = new Set();
   let bc = null;
-  try { bc = new BroadcastChannel('nexus'); bc.onmessage = () => emitChange(true); } catch (e) {}
+  try { bc = new BroadcastChannel('nexus'); bc.onmessage = (event) => { const data=event && event.data || {}; emitChange(true); if (data.type === 'routes-updated' && typeof Assignments !== 'undefined' && Assignments._ready) Assignments.refresh().catch(() => {}); }; } catch (e) {}
   root.addEventListener && root.addEventListener('storage', (e) => { if (e.key === LS_STORE) emitChange(true); });
   function emitChange(remote) { listeners.forEach(f => { try { f(remote) } catch (e) {} }); }
   const Store = {
@@ -730,6 +730,7 @@
           this._revision[key] = Number(row.revision);
           this._cache[key] = ids.length ? (ids.length === 1 && moduleId !== 'quantum-puzzle' ? ids[0] : ids) : 'founder';
           this._lastError = null;
+          try { bc && bc.postMessage({ type:'routes-updated', moduleId, kind, revision:Number(row.revision) }); } catch (_) {}
           emitChange(false);
         } catch (error) {
           if (error.code !== 'route-conflict') {
@@ -799,6 +800,7 @@
   // Cloud-backed external API and AI connector metadata. Local/private connectors
   // remain device-only; credentials are written to Supabase Vault, never to config JSON.
   const CloudStore = {
+    _loadedAt: 0,
     _userId(token) {
       try { const part = String(token || '').split('.')[1]; const json = JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/'))); return String(json.sub || ''); } catch (_) { return ''; }
     },
@@ -813,6 +815,7 @@
       return data;
     },
     async load() {
+      if (this._loadedAt && Date.now() - this._loadedAt < 30000) return true;
       if (!(await Community.init())) return false;
       const token = await Assignments._accessToken();
       const userId = this._userId(token);
@@ -867,6 +870,7 @@
       }
       const existing = Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id)));
       if (existing.length) Store.save(Store.all().filter(r => !existing.some(x => x.id === r.id)));
+      this._loadedAt = Date.now();
       return true;
     },
     async save(rec) {
@@ -914,6 +918,7 @@
         throw NexusError('cloud-connectors-secret', 'The connector metadata was saved without a credential. Enter its API key or token and save again.');
       }
       rec.cloud = true; rec.cloudSecretAvailable = !!secret || !!rec.cloudSecretAvailable;
+      this._loadedAt = 0;
       return true;
     },
     async remove(id) {
@@ -923,6 +928,7 @@
         body:JSON.stringify({ p_connector_id:id })
       }).catch(() => {});
       await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(id), { method:'DELETE' });
+      this._loadedAt = 0;
       return true;
     }
   };
