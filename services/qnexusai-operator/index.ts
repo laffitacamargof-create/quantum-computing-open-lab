@@ -8,7 +8,7 @@ const SERVICE_KEY = Deno.env.get("OPERATOR_SERVICE_API_KEY") || "";
 const MODEL_BASE_URL = (Deno.env.get("OPERATOR_MODEL_BASE_URL") || "").replace(/\/+$/, "");
 const MODEL_API_KEY = Deno.env.get("OPERATOR_MODEL_API_KEY") || "";
 const MODEL_NAME = Deno.env.get("OPERATOR_MODEL") || "";
-const MAX_BODY = 48_000;
+const MAX_BODY = 160_000;
 const REQUEST_TIMEOUT_MS = 25_000;
 const SYSTEM_PROMPT = `You are the QuOLab Nexus operational planner, not the domain reasoning model. It is the single shared operational core for both internal QNexusAi requests and authorized external-AI delegations.
 Return ONLY a JSON object matching this exact shape:
