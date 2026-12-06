@@ -350,6 +350,42 @@ $;
 revoke all on function public.qnexus_operator_record_usage(uuid,text,uuid,text,integer,jsonb) from public, anon, authenticated;
 grant execute on function public.qnexus_operator_record_usage(uuid,text,uuid,text,integer,jsonb) to service_role;
 
+
+create or replace function public.qnexus_operator_get_job(
+  p_job_id uuid,p_user_id uuid,p_oauth_client_id text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_result jsonb;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  select jsonb_build_object('job',to_jsonb(j),'steps',coalesce((
+    select jsonb_agg(to_jsonb(s) order by s.ordinal)
+      from private.qnexus_operator_job_steps s where s.job_id=j.id
+  ),'[]'::jsonb))
+  into v_result
+  from private.qnexus_operator_jobs j
+  where j.id=p_job_id and j.user_id=p_user_id and j.oauth_client_id=left(p_oauth_client_id,128);
+  return v_result;
+end;
+$;
+
+create or replace function public.qnexus_operator_cancel_job(p_job_id uuid,p_user_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = pg_catalog, private
+as $ select private.qnexus_request_operator_cancel(p_job_id,p_user_id); $;
+
+revoke all on function public.qnexus_operator_get_job(uuid,uuid,text) from public, anon, authenticated;
+revoke all on function public.qnexus_operator_cancel_job(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.qnexus_operator_get_job(uuid,uuid,text) to service_role;
+grant execute on function public.qnexus_operator_cancel_job(uuid,uuid) to service_role;
+
 comment on table private.qnexus_operator_jobs is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
 comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
 comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
