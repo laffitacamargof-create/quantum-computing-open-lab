@@ -1386,8 +1386,8 @@ class QuOLabNexusConfigSyncReader {
   async function handleModuleMsg(event, data) {
     const rootMod = moduleOf(event.source); if (!rootMod) return;
     const appId = rootMod.startsWith('app:') ? rootMod.slice(4) : null;
-    // Studio and Puzzle are separate execution principals. They share the
-    // publication core, never connector assignments or route identities.
+    // Studio and Puzzle are separate execution principals with separate route keys.
+    // They share the same publication/data core, not connector assignments.
     const mod = appId ? 'quantum-puzzle' : rootMod;
     if (data.module && data.module !== mod) return;
     const reply = payload => { try { event.source.postMessage(payload, '*'); } catch (_) {} };
@@ -1404,14 +1404,6 @@ class QuOLabNexusConfigSyncReader {
       const studioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
       if (!studioFrame || event.source !== studioFrame.contentWindow) return;
     } else if (!TOOL_OF[rootMod]) return;
-    if (data.type === 'OPENQ_API_REGISTER') { reply({type:'OPENQ_API_ROUTES',id:data.id,ok:false,error:'Published apps cannot register or change Nexus routes.'}); return; }
-    } else if (rootMod === 'quantum-puzzle') {
-      const puzzleFrame = iframes['quantum-puzzle'];
-      const studioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
-      const fromPuzzle = !!puzzleFrame && event.source === puzzleFrame.contentWindow;
-      const fromStudio = mod === 'quantum-app-studio' && !!studioFrame && event.source === studioFrame.contentWindow;
-      if (!fromPuzzle && !fromStudio) return;
-    }
     if (data.type === 'OPENQ_API_REGISTER') {
       const apiMod = mod;
       const slot = String(data.slot || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
@@ -1421,7 +1413,11 @@ class QuOLabNexusConfigSyncReader {
       apiSlots[apiMod + '.' + kind] = { label:String(data.label || (apiMod + ' · ' + kind.toUpperCase())).slice(0,80), founder };
       reply({ type:'OPENQ_API_ROUTES', id:data.id, routes:await routesFor(apiMod) }); return;
     }
-    if (data.type === 'OPENQ_GET_API_ROUTES') { const apiMod = mod; reply({ type:'OPENQ_API_ROUTES', id:data.id, ok:true, routes:await routesFor(apiMod) }); return; }
+    if (data.type === 'OPENQ_GET_API_ROUTES') {
+      const apiMod = mod;
+      reply({ type:'OPENQ_API_ROUTES', id:data.id, ok:true, routes:await routesFor(apiMod) });
+      return;
+    }
     if (data.type === 'OPENQ_AI_CHAT') {
       reply({ type:'OPENQ_AI_RESULT', id:data.id, ok:false, error:'AI access is restricted to QNexusAi. Module and app messages cannot invoke AI providers.' });
       return;
@@ -1429,7 +1425,6 @@ class QuOLabNexusConfigSyncReader {
     if (data.type === 'OPENQ_API_REQUEST') {
       const apiMod = mod;
       const slotInput = String(data.slot || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
-      // Normalize legacy aliases exactly as OPENQ_API_REGISTER does.
       const slot = slotInput === 'engine' ? 'cpu' : slotInput === 'quantum' ? 'qpu' : slotInput;
       const key = apiMod + '.' + slot, method = String(data.method || 'GET').toUpperCase();
       try {
@@ -1456,11 +1451,7 @@ class QuOLabNexusConfigSyncReader {
         }
         if (hasNexusRoute(apiMod, slot, data.connector)) {
           if (!nx || typeof nx.requestAssigned !== 'function') throw new Error('Nexus Connectors broker is unavailable');
-          result = await nx.requestAssigned({
-            moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat',
-            connector:data.connector, method,
-            path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout
-          });
+          result = await nx.requestAssigned({ moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat', connector:data.connector, method, path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout });
         } else {
           if (!founderFallbackAllowed(apiMod, slot)) throw new Error('No automatic Founder fallback is permitted. Assign a Nexus connector or explicitly authorize “Return to Founder” in Nexus Connectors.');
           result = await requestFounderFallback(apiMod, slot, data, method);
