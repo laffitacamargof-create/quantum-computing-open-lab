@@ -1146,6 +1146,7 @@ async function previewPendingApp(appId) {
     const apps = await getPendingApps();
     const app = apps.find(item => String(item.id) === String(appId));
     if (!app) { showNotification('Pending app not found'); return; }
+    window.__QUANTUM_ACTIVE_APP_ID = String(app.id);
     const frame = document.getElementById('previewIframe');
     const modal = document.getElementById('previewAppModal');
     if (!frame || !modal) { showNotification('Preview panel unavailable'); return; }
