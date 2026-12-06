@@ -21,4 +21,5 @@ jobs:
       - name: Type-check operator service and contract
         run: |
           deno check services/qnexusai-operator/index.ts
-          deno test --check supabase/functions/_shared/qnexusai-operator-contract.test.ts
+          deno check supabase/functions/quolab-nexus-mcp/index.ts
+          deno test supabase/functions/_shared/qnexusai-operator-contract.test.ts
