@@ -8,6 +8,7 @@ on:
       - "supabase/functions/_shared/qnexusai-operator-contract.ts"
       - "supabase/functions/_shared/qnexusai-operator-contract.test.ts"
       - "supabase/functions/quolab-nexus-mcp/index.ts"
+      - "supabase/functions/quolab-nexus-mcp/security.test.ts"
       - "supabase/migrations/20261206090000_qnexusai_durable_operator_jobs.sql"
       - "supabase/migrations/qnexusai-durable-operator-jobs.test.ts"
       - "services/qnexusai-operator/**"
@@ -24,4 +25,4 @@ jobs:
         run: |
           deno check services/qnexusai-operator/index.ts
           deno check supabase/functions/quolab-nexus-mcp/index.ts
-          deno test --allow-read=supabase/migrations supabase/functions/_shared/qnexusai-operator-contract.test.ts supabase/migrations/qnexusai-durable-operator-jobs.test.ts
+          deno test --allow-read=supabase/migrations,supabase/functions/quolab-nexus-mcp supabase/functions/_shared/qnexusai-operator-contract.test.ts supabase/migrations/qnexusai-durable-operator-jobs.test.ts supabase/functions/quolab-nexus-mcp/security.test.ts
