@@ -319,7 +319,7 @@ async function setCardTool(id,tool,enabled){
   const persistIds=new Set([String(id),...displaced.map(String)]);
   await Promise.all(Array.from(persistIds).map(connectorId=>{
    const record=S.get(connectorId);
-   return record&&record.cloud?NC.CloudStore.save(record):Promise.resolve(true);
+   return record&&(connectorId===String(id)||record.cloud)?NC.CloudStore.save(record):Promise.resolve(true);
   }));
   render();toast(enabled?'Connector assigned to '+names[tool]+'.':'Connector removed from '+names[tool]+'.');
  }catch(e){
