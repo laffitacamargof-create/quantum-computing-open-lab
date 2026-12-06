@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { OPERATOR_PROTOCOL_VERSION, buildOperatorExecution, redactOperatorContext, validateOperatorPlan, validateOperatorRequest } from "../_shared/qnexusai-operator-contract.ts";
 
 const ALLOWED_ORIGINS = new Set(["https://laffitacamargof-create.github.io","https://quantum-computing-open-lab.vercel.app","http://localhost:4173","http://localhost:5173","http://127.0.0.1:4173","http://127.0.0.1:5173"]);
 const PROTOCOL_VERSION = "2026-07-28";
@@ -320,36 +321,57 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   finally{clearTimeout(timeout);}
  }
  if(name==="quolab.operator.execute"){
-  const goal=str(a.goal,"goal",12000,true)!;const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
+  const goal=str(a.goal,"goal",12000,true)!;
+  const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
   if(!allowed.length||allowed.length>24||allowed.some((x:unknown)=>typeof x!=="string"||!toolDefs.some(t=>t.name===x)||x==="quolab.operator.execute"))throw new Error("invalid_allowed_tools");
-  const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\/+$/,"");const apiKey=env("QUOLAB_OPERATOR_API_KEY");
-  if(!endpoint||!apiKey||!safeEndpoint(endpoint))return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
-  const context=obj(a.context);const serializedContext=JSON.stringify(context,(key,value)=>/secret|token|password|api.?key|credential/i.test(key)?"[REDACTED]":value);const safeContext=serializedContext.length>24000?{truncated:true,serialized_preview:serializedContext.slice(0,23000)}:JSON.parse(serializedContext);
+  const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\\/+$/,"");
+  const apiKey=env("QUOLAB_OPERATOR_API_KEY");
+  if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
+  const requestId=crypto.randomUUID();
+  const request={
+   protocol_version:OPERATOR_PROTOCOL_VERSION,
+   request_id:requestId,
+   goal,
+   catalog_version:"1.0.0",
+   available_tools:toolDefs.filter(t=>allowed.includes(t.name)).map(t=>({name:t.name,inputSchema:t.inputSchema})),
+   context:redactOperatorContext(obj(a.context)),
+   agent:"qnexusai" as const
+  };
+  if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",next_action:"Continue directly with the authenticated large model; no operator operation was executed."});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
   try{
-   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({request_id:crypto.randomUUID(),goal,catalog_version:"0.2.0",available_tools:toolDefs.filter(t=>allowed.includes(t.name)),modules:catalog,context:safeContext,agent:String(a.agent||"external_ai").slice(0,80)})});
-   if(!response.ok)throw new Error("operator_http_"+response.status);plan=await response.json();
-  }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",next_action:"Continue directly with the available quolab.* tools; do not wait for the small operator."});}
-  finally{clearTimeout(timeout);}
-  if(!plan||plan.status!=="planned"||!Array.isArray(plan.steps)||!plan.steps.length||plan.steps.length>20)return toolResult({available:false,mode:"direct",reason:"operator_invalid_plan",next_action:"Continue directly with the available quolab.* tools."});
+   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({...request,modules:catalog})});
+   if(!response.ok)throw new Error("operator_http_"+response.status);
+   plan=await response.json();
+  }catch(e){
+   return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",next_action:"Continue directly with the authenticated large model; no operator operation was executed."});
+  }finally{clearTimeout(timeout);}
+  if(!validateOperatorPlan(plan,request))return toolResult({available:false,mode:"direct",reason:"operator_v1_plan_invalid_or_legacy",protocol_version:OPERATOR_PROTOCOL_VERSION,next_action:"The operator must implement protocol v1.0.0 and echo request_id with unique step_id values. No plan step was executed; continue directly with the large model."});
   try{
    for(const step of plan.steps){
-    if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments))throw new Error("operator_step_invalid_or_not_allowed");
-    if(JSON.stringify(step.arguments).length>64000)throw new Error("operator_arguments_too_large");
-    const definition=toolDefs.find(item=>item.name===step.tool);if(!definition)throw new Error("operator_tool_definition_missing");
+    const definition=toolDefs.find(item=>item.name===step.tool);
+    if(!definition)throw new Error("operator_tool_definition_missing");
     validateToolSchema(step.arguments,definition.inputSchema);
    }
-  }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_plan_preflight_failed",next_action:"Continue directly with the available quolab.* tools; no plan step was executed."});}
+  }catch(e){
+   return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_plan_preflight_failed",next_action:"Continue directly with the authenticated large model; no plan step was executed."});
+  }
   const results:any[]=[];
   for(let i=0;i<plan.steps.length;i++){
-   const step=plan.steps[i];if(!step||typeof step.tool!=="string"||!allowed.includes(step.tool)||!step.arguments||typeof step.arguments!=="object"||Array.isArray(step.arguments)){results.push({index:i,status:"rejected",error:"operator_step_invalid_or_not_allowed"});break;}
-   if(JSON.stringify(step.arguments).length>64000){results.push({index:i,status:"rejected",error:"operator_arguments_too_large"});break;}
-   try{const outcome=await callTool(step.tool,step.arguments,db,userId,accessToken,clientPermissions,clientId);results.push({index:i,tool:step.tool,purpose:String(step.purpose||"").slice(0,300),verification:String(step.verification||"").slice(0,300),status:outcome.isError?"failed":"completed",result:outcome.structuredContent||outcome.content});if(outcome.isError)break;}
-   catch(e){results.push({index:i,tool:step.tool,status:"failed",error:e instanceof Error?e.message:"operation_failed"});break;}
+   const step=plan.steps[i];
+   try{
+    const outcome=await callTool(step.tool,step.arguments,db,userId,accessToken,clientPermissions,clientId);
+    const ok=!outcome.isError;
+    results.push({step_id:step.step_id,tool:step.tool,status:ok?"completed":"failed",result:outcome.structuredContent||outcome.content,evidence:ok?{kind:"tool_result",reference:requestId+":"+step.step_id}:undefined,error_code:ok?undefined:"tool_execution_failed"});
+    if(!ok)break;
+   }catch(e){
+    results.push({step_id:step.step_id,tool:step.tool,status:"failed",error_code:e instanceof Error?e.message.slice(0,160):"operation_failed"});
+    break;
+   }
   }
-  const completed=results.length===plan.steps.length&&results.every(x=>x.status==="completed");
-  await audit(db,userId,null,"external_ai","operator.execute",{plan_id:String(plan.plan_id||""),steps:results.length,completed});
-  return toolResult({available:true,mode:"operator",plan_id:String(plan.plan_id||""),completed,partial:!completed,steps:results,next_action:completed?"Return the verified operation results to the large model for domain-level correctness review.":"The plan stopped at the first failed step. The large model must inspect the partial results and continue directly; do not replay completed steps."});
+  const execution=buildOperatorExecution(requestId,plan.plan_id,results);
+  await audit(db,userId,null,"external_ai","operator.execute",{request_id:requestId,plan_id:plan.plan_id,protocol_version:OPERATOR_PROTOCOL_VERSION,steps:results.length,status:execution.status});
+  return toolResult({available:true,mode:"operator",...execution,next_action:execution.status==="completed"?"Return the results to the large model for domain-level correctness review against the original request.":"The plan stopped at the first failed step. The large model must inspect partial results and continue from the first uncompleted step; do not replay completed steps."});
  }
  if(name==="quolab.ecosystem.describe")return toolResult({name:"QuOLab Nexus",roles:{small_operator:"Optional operational specialist; interprets requests, knows tools and performs deterministic operations. It is not the physics/programming reasoner.",large_reasoner:"Selected by native agent through Nexus Connectors, or supplied by external AI; performs deep reasoning, mathematics, physics and programming."},fallback:"If the small operator is unavailable, the large model/client calls the same operation tools directly. Native large-model selection remains independent.",modules:catalog});
  if(name==="quolab.runtime.status"||name==="quolab.runtime.execute_python"){
