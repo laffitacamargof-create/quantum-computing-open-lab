@@ -18,7 +18,7 @@ This branch implements Supabase-backed connector configuration without changing 
 | Quantum Open Lab | `architect` | CPU, QPU, Storage |
 | Quantum Notebook | `architect-pro` | CPU, QPU, Storage |
 | Quantum Puzzle and its Publish interface | `quantum-puzzle` | CPU, QPU |
-| Published Quantum App runtime | `quantum-app` | CPU, QPU |
+| Published Quantum App runtime | `quantum-app` | CPU, QPU, Storage |
 | Quantum App Studio | `quantum-app-studio` | CPU, QPU, Storage |
 
 The published app runtime has its own route identity. It no longer inherits the Quantum Puzzle/Publish or Studio connector assignment. Studio's selected connector is not copied into the published app; a published app resolves its own runtime route.
