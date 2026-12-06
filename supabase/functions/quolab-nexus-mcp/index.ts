@@ -26,7 +26,7 @@ const toolDefs = [
  {name:"quolab.operator.status",description:"Read the optional operator service status without exposing service or model credentials.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Internal compatibility entry point for the shared operator. General external MCP clients use the goal-oriented QuOLab Nexus task tools instead.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal"],additionalProperties:false}},
  {name:"quolab.nexus.capabilities",description:"Discover high-level QuOLab Nexus capabilities available under this authenticated account. Does not expose internal tool names or schemas.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
- {name:"quolab.nexus.task.submit",description:"Submit a natural-language objective to the shared QuOLab operator. The gateway selects authorized internal capabilities; callers must not provide tool names, schemas, user IDs or execution plans.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},correlation_id:{type:"string",minLength:8,maxLength:128},parent_task_id:{type:"string",format:"uuid"},context:{type:"object"}},required:["goal"],additionalProperties:false}},
+ {name:"quolab.nexus.task.submit",description:"Submit a natural-language objective to the shared QuOLab operator. The gateway selects authorized internal capabilities; callers must not provide tool names, schemas, user IDs or execution plans.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},correlation_id:{type:"string",minLength:8,maxLength:128},parent_task_id:{type:"string",format:"uuid"},desired_format:{type:"string",maxLength:80},context:{type:"object"}},required:["goal"],additionalProperties:false}},
  {name:"quolab.nexus.task.get",description:"Retrieve an owned task status, progress, result, execution evidence and collaboration history.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"}},required:["task_id"],additionalProperties:false}},
  {name:"quolab.nexus.task.message",description:"Attach analysis, review, correction proposals or context to an owned task. Messages are attributed to the authenticated MCP participant and do not execute by themselves.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"},message_type:{type:"string",enum:["analysis","review","correction","context","follow_up"]},content:{type:"string",minLength:1,maxLength:12000},correlation_id:{type:"string",minLength:8,maxLength:128}},required:["task_id","message_type","content"],additionalProperties:false}},
  {name:"quolab.nexus.task.cancel",description:"Request cancellation of an owned task. The operator checks cancellation between execution steps.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"}},required:["task_id"],additionalProperties:false}},
@@ -298,7 +298,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    if(parentError||!parent)throw new Error("operator_parent_task_not_found");
    history=Array.isArray(parent.events)?parent.events.slice(-20).map((event:any)=>({participant_type:event.participant_type,message_type:event.message_type,correlation_id:event.correlation_id,content:event.content,created_at:event.created_at})):[];
   }
-  const enriched={...context,collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId,history}:{})}};
+  const desiredFormat=str(a.desired_format,"desired_format",80);
+  const enriched={...context,...(desiredFormat?{desired_format:desiredFormat}:{}),collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId,history}:{})}};
   const submitted=await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId);
   if(parentTaskId&&!submitted.isError){
    const childId=submitted.structuredContent?.data?.job_id||null;
@@ -326,7 +327,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const elevated=adminDb();
   const {data:job,error:jobError}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
   if(jobError||!job)throw new Error("operator_task_not_found");
-  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:"external_ai",p_participant_id:clientId||"first_party",p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
+  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:clientId===null?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
   if(eventError||!event)throw new Error("operator_task_message_store_failed");
   await audit(db,userId,null,"external_ai","operator.task.message",{task_id:taskId,event_id:event.id,message_type:messageType});
   return toolResult({accepted:true,task_id:taskId,event:sanitizeExternalTask(event)});
@@ -1066,7 +1067,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  if(msg.method==="server/discover"&&modernProtocol)return reply(200,result(msg.id,{
   resultType:"complete",supportedVersions:SUPPORTED_PROTOCOLS,
   capabilities:{tools:{},resources:{}},
-  _meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}},
+  _meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.3.0"}},
   instructions:"QuOLab Nexus exposes private app drafts, shared workspaces, connector inventory/proposals, Puzzle discovery and Projects resource search. Native QNexusAi has a browser-only domain adapter for Notebook, Open Lab and guarded UI workflows; this hosted MCP endpoint does not tunnel into a user browser tab, so consult resources/list for exact remote MCP coverage. The external large model remains responsible for deep reasoning. A small operational model is optional; if unavailable, call the same remote tools directly.",
   ttlMs:3600000,cacheScope:"public"
  }),origin);
