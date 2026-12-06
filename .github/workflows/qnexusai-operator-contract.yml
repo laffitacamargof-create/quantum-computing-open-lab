@@ -8,6 +8,8 @@ on:
       - "supabase/functions/_shared/qnexusai-operator-contract.ts"
       - "supabase/functions/_shared/qnexusai-operator-contract.test.ts"
       - "supabase/functions/quolab-nexus-mcp/index.ts"
+      - "supabase/migrations/20261206090000_qnexusai_durable_operator_jobs.sql"
+      - "supabase/migrations/qnexusai-durable-operator-jobs.test.ts"
       - "services/qnexusai-operator/**"
       - ".github/workflows/qnexusai-operator-contract.yml"
 jobs:
