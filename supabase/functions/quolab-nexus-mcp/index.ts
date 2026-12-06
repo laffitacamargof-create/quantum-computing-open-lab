@@ -126,11 +126,15 @@ async function recordOperatorEvent(
   const elevated=adminDb();
   const {error}=await elevated.rpc("qnexus_operator_add_event",{
    p_job_id:jobId,p_user_id:userId,p_oauth_client_id:clientId||"native",
-   p_participant_type:participantType,p_participant_id:participantType==="operator"?"shared-operator":clientId||"first_party",
+   p_participant_type:participantType,p_participant_id:participantType==="operator"?"shared-operator":await participantIdFor(clientId,clientId===null?"internal_qnexusai":"external_ai"),
    p_message_type:messageType,p_correlation_id:correlationId,p_content:safeOperatorStorage(content)
   });
   if(error)console.warn("operator_event_record_failed",error.code);
  }catch(e){console.warn("operator_event_record_failed",e instanceof Error?e.message:"event_unavailable");}
+}
+async function participantIdFor(clientId:string|null,callerType:"internal_qnexusai"|"external_ai"){
+ if(callerType==="internal_qnexusai")return "first_party";
+ return "external_ai:"+ (await sha256Hex(clientId||"unknown")).slice(0,16);
 }
 function trimTrailingSlashes(value:string){let result=value;while(result.endsWith("/"))result=result.slice(0,-1);return result;}
 function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
@@ -311,7 +315,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(parentTaskId&&!submitted.isError){
    const childId=submitted.structuredContent?.data?.job_id||null;
    const elevated=adminDb();
-   const {error:linkError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
+   const {error:linkError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:await participantIdFor(clientId,callerType),p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
    if(linkError){
     const submittedData=submitted.structuredContent?.data;
     return submittedData?toolResult({...sanitizeExternalTask(submittedData),follow_up_link_recorded:false}):submitted;
@@ -338,7 +342,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const elevated=adminDb();
   const {data:job,error:jobError}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
   if(jobError||!job)throw new Error("operator_task_not_found");
-  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
+  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:await participantIdFor(clientId,callerType),p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
   if(eventError||!event)throw new Error("operator_task_message_store_failed");
   await audit(db,userId,null,"external_ai","operator.task.message",{task_id:taskId,event_id:event.id,message_type:messageType});
   return toolResult({accepted:true,task_id:taskId,event:sanitizeExternalTask(event)});
