@@ -291,7 +291,6 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
             <span id="auto-status" class="auto-status" style="display:none;"></span>
         </div>
         <button class="btn-primary" id="save-project-editor">💾 Save project</button>
-        <button class="btn-primary" id="publish-project-editor" style="background:linear-gradient(135deg,#075985,#0891b2);">☁ Publish</button>
         <button class="btn-secondary" id="preview-run-btn">▶ Test run</button>
         <button class="btn-secondary" id="back-to-repo-editor">← Back</button>
     </div>
@@ -347,7 +346,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     let pendingReviewApps = [];
     const PENDING_REVIEW_STORAGE_KEY = 'quolab_nexus_pending_review_apps_v1';
     let currentEditId = null;
-    let currentNexusRoute = { module:'quantum-app', slot:'cpu', connector:'' };
+    let currentNexusRoute = { module:'quantum-app-studio', slot:'cpu', connector:'' };
     let remoteSessionStatus = false;
     let isEmbedded = false;
     let parentOrigin = null;          // trusted origin when embedded
@@ -356,9 +355,6 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     let pendingSaveInFlight = false;
     let pendingSaveRequestId = null;
     let pendingSaveDraft = null;
-    let publishInFlight = false;
-    let publishRequestId = null;
-    let publishTimeout = null;
 
     // ═══════════════════════════════════════════════════════════
     // 🛡️ PROTECTION: Force English AI + Clean editor on project switch
@@ -425,13 +421,13 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     function nexusRouteFrom(app) {
         const r = app || {};
         return {
-            module: 'quantum-app',
+            module: r.nexusModule || r.nexus_module || 'quantum-app-studio',
             slot: r.nexusSlot || r.nexus_slot || 'cpu',
             connector: r.nexusConnectorId || r.nexus_connector_id || ''
         };
     }
     function selectedNexusRoute() {
-        const route = Object.assign({ module:'quantum-app', slot:'cpu', connector:'' }, currentNexusRoute || {}, { module:'quantum-app' });
+        const route = Object.assign({ module:'quantum-app-studio', slot:'cpu', connector:'' }, currentNexusRoute || {});
         const select = document.getElementById('nexus-hardware-select');
         if (select && ['cpu','qpu','storage'].includes(select.value)) route.slot = select.value;
         return route;
@@ -471,26 +467,6 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
 
         // --- From here the message comes from a trusted origin ---
         
-        if (data.type === 'QCOL_STUDIO_SYNC_CONFIRMED') {
-            if (!publishInFlight || !data.requestId || data.requestId !== publishRequestId) return;
-            publishInFlight = false;
-            if (publishTimeout) clearTimeout(publishTimeout);
-            publishTimeout = null;
-            const publishButton = document.getElementById('publish-project-editor');
-            if (publishButton) publishButton.disabled = false;
-            if (data.success) {
-                const state = data.status === 'published' ? 'published' : 'pending';
-                notify(state === 'published'
-                    ? 'Application published successfully and confirmed in the public repository.'
-                    : 'Application submitted successfully to Quantum Publish for review.' + (data.warning ? ' ' + data.warning : ''), 6500);
-                publishRequestId = null;
-                showScreen('repo');
-                renderRepository();
-            } else {
-                notify('Publication failed: ' + (data.error || 'The shared publication service did not confirm the operation.') + '. Your editor content remains open.', 7000);
-            }
-            return;
-        }
         if (data.type === 'QCOL_STUDIO_ADMIN_SAVE_RESULT') {
             if (pendingSaveInFlight && (!data.requestId || data.requestId === pendingSaveRequestId)) {
                 pendingSaveInFlight = false;
@@ -1146,7 +1122,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     async function buildAppBlob(pythonCode, htmlCode, serverUrl, nexusRoute) {
         const connectorUrl = new URL('quolab-nexus-tool-connector.js?v=' + encodeURIComponent(window.NEXUS_MODULE_BUILD || new URLSearchParams(location.search).get('v') || ''), location.href).href;
         const bridge = `
-        <script>window.__QUOLAB_NEXUS_TOOL='quantum-app';<\/script>
+        <script>window.__QUOLAB_NEXUS_TOOL='quantum-app-studio';<\/script>
         <script src="${connectorUrl}"><\/script>
         <script>
         window.__serverUrl = ${JSON.stringify(serverUrl || '')};
@@ -1380,52 +1356,6 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
         renderRepository();
     }
 
-    function publishCurrentEdit() {
-        if (publishInFlight) { notify('Publication is already being processed. Wait for its confirmation.', 5000); return; }
-        if (window.parent === window) { notify('Open Quantum App from the QuOLab menu to publish through the shared Quantum Publish service.', 6000); return; }
-        const nameVal = document.getElementById('project-name-input').value.trim();
-        const pythonCode = document.getElementById('python-editor').value;
-        const htmlCode = document.getElementById('html-editor').value;
-        if (!nameVal) { notify('Enter an application name before publishing.'); return; }
-        if (!htmlCode.trim()) { notify('The application needs an HTML interface before publishing.'); return; }
-        if (externalEditContext && externalEditContext.type === 'published') {
-            notify('This application is already public. Use Save project to update its public version.');
-            return;
-        }
-        const isPending = !!(externalEditContext && externalEditContext.type === 'pending');
-        const prompt = isPending
-            ? 'Publish this pending application to the public Quantum App repository? Its latest editor changes will be saved first.'
-            : 'Send this application to the shared Quantum Publish system? Founder applications are published immediately; other submissions enter the review queue.';
-        if (!window.confirm(prompt)) return;
-        const route = selectedNexusRoute();
-        const appData = {
-            id: isPending ? String(externalEditContext.id) : String(currentEditId || generateId()),
-            name:nameVal, title:nameVal, description:externalEditContext?.description || '',
-            tags:externalEditContext?.tags || '', duration:externalEditContext?.duration || 8,
-            pythonCode, htmlCode,
-            serverUrl:(window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : '') || '',
-            nexusModule:'quantum-app', nexusSlot:route.slot, nexusConnectorId:route.connector
-        };
-        publishRequestId = generateId();
-        publishInFlight = true;
-        const button = document.getElementById('publish-project-editor');
-        if (button) button.disabled = true;
-        sendToParent(isPending ? {
-            type:'QCOL_STUDIO_PUBLISH_PENDING', requestId:publishRequestId,
-            sourceAppId:String(externalEditContext.id), appData
-        } : {
-            type:'QCOL_STUDIO_SYNC_APP', requestId:publishRequestId,
-            appId:appData.id, appData
-        });
-        notify('Sending application to the shared publication core…', 5000);
-        publishTimeout = setTimeout(() => {
-            if (!publishInFlight) return;
-            publishInFlight = false;
-            if (button) button.disabled = false;
-            notify('No publication confirmation arrived. The editor is preserved. Check Quantum Publish before retrying; the same application ID is reused to prevent duplicates.', 8000);
-        }, 60000);
-    }
-
     function deleteProject(id) {
         if (projects.length === 1) { notify("There must be at least one project"); return; }
         if (confirm("Delete application?")) {
@@ -1487,7 +1417,6 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
             currentNexusRoute = Object.assign({module:'quantum-app-studio',slot:'cpu',connector:''}, currentNexusRoute || {}, {slot:hardwareSelect.value,connector:''});
         });
         document.getElementById('save-project-editor').onclick = saveCurrentEdit;
-        document.getElementById('publish-project-editor').onclick = publishCurrentEdit;
         document.getElementById('back-to-repo-editor').onclick = () => showScreen('repo');
         document.getElementById('back-to-repo-runner').onclick = () => showScreen('repo');
         document.getElementById('preview-run-btn').onclick = runPreview;
