@@ -111,7 +111,7 @@ check('Open Lab Bloch sphere applies exact axis and phase rotations',()=>{
  const t=run('T',Math.PI/2,0);
  if(!close(t.phi,Math.PI/4))throw new Error('T must rotate phase by pi/4');
  const rx=run('RX',0,0,Math.PI/2);
- if(!close(rx.theta,Math.PI/2)||!close(Math.abs(rx.phi),Math.PI/2))throw new Error('RX did not rotate |0> about X');
+ if(!close(rx.theta,Math.PI/2)||!close(rx.phi,3*Math.PI/2))throw new Error('RX did not rotate |0> about X');
  const ry=run('RY',0,0,Math.PI/2);
  if(!close(ry.theta,Math.PI/2)||!close(ry.phi,0))throw new Error('RY did not rotate |0> about Y');
  const h=run('H');
