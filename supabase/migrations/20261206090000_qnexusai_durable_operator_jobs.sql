@@ -429,7 +429,7 @@ begin
   select j.id,j.user_id,j.oauth_client_id,p_participant_type,p_participant_id,p_message_type,p_correlation_id,coalesce(p_content,'{}'::jsonb)
     from private.qnexus_operator_jobs j
    where j.id=p_job_id and j.user_id=p_user_id and j.oauth_client_id=left(p_oauth_client_id,128)
-  returning to_jsonb(private.qnexus_operator_job_events.*) into v_event;
+  returning jsonb_build_object('id',id,'job_id',job_id,'participant_type',participant_type,'participant_id',participant_id,'message_type',message_type,'correlation_id',correlation_id,'content',content,'created_at',created_at) into v_event;
   return v_event;
 end;
 $;
