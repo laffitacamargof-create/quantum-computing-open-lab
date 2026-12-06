@@ -358,6 +358,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const goal=str(a.goal,"goal",12000,true)!;const agent=str(a.agent,"agent",80)||"qnexusai";
   if(agent!=="qnexusai")throw new Error("native_operator_agent_required");
   const endpoint=trimTrailingSlashes(safeEndpoint(env("QUOLAB_OPERATOR_URL")));
+  const apiKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",steps:[],next_action:"Execute the large-model action plan directly."});
   const nativeTools=[
    {name:"quolab.browser.navigate",description:"Navigate the native QNexusAi shell to a supported QuOLab module before operating it.",inputSchema:{type:"object",properties:{screen:{type:"string",enum:["projects","architect","architect-pro","circuit-researcher","quantum-puzzle","quantum-app-studio","nexus-connectors","help"]}},required:["screen"],additionalProperties:false}},
