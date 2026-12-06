@@ -111,8 +111,8 @@ async function runProfile(browser, profile) {
     }
     if(url.pathname.endsWith('/functions/v1/quolab-nexus-connector-proxy')&&req.method()==='POST') {
       const body=JSON.parse(req.postData()||'{}');
-      if(body.resource_kind==='cpu'&&body.module_id==='architect-pro') hits.founder++;
-      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:200,headers:{'content-type':'application/json'},text:JSON.stringify({marker:'founder'})})});
+      if(body.resource_kind==='cpu'&&body.module_id==='architect-pro'&&String(body.path||'').endsWith('/route-probe')) hits.founder++;
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:200,source:'founder',connector:'founder-cpu',headers:{'content-type':'application/json'},text:JSON.stringify({marker:'founder'})})});
     }
     return route.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'});
   });
