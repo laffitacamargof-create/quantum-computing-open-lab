@@ -107,7 +107,7 @@ const controlledCases = [
   ['MCZ',[0,1],[2],[]],['CSWAP',[0],[1,2],[]]
 ];
 for (const [gate,controls,targets,p] of controlledCases) {
-  const n=controls.length===2?3:2;
+  const n=(controls.length===2||gate==='CSWAP')?3:2;
   const sim=buildSim({n,init:Array(n).fill('1'),gates:[{g:gate,c:controls,t:targets,p}]});
   assert(Math.abs(normOf(sim.states.at(-1))-1)<1e-10,gate+' must preserve global state norm');
 }
