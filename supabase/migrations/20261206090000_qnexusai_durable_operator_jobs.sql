@@ -194,11 +194,7 @@ begin
     raise exception 'service_role_required' using errcode = '42501';
   end if;
   if p_ordinal < 0 or p_ordinal > 19 or p_tool_name not like 'quolab.%'
-     or p_arguments_hash !~ '^[0-9a-f]{64} is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
-comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
-comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
-comment on table private.qnexus_operator_job_events is 'Private task-scoped collaboration messages and provenance shared by native and external AI participants.';
- then
+     or p_arguments_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'invalid_operator_step';
   end if;
   insert into private.qnexus_operator_job_steps(job_id, step_id, ordinal, tool_name, arguments_hash, state, started_at)
@@ -451,3 +447,5 @@ grant execute on function public.qnexus_operator_cancel_job(uuid,uuid,text) to s
 comment on table private.qnexus_operator_jobs is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
 comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
 comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
+
+comment on table private.qnexus_operator_job_events is 'Private task-scoped collaboration messages and provenance shared by native and external AI participants.';
