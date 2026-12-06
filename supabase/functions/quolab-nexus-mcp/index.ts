@@ -112,6 +112,21 @@ function sanitizeExternalTask(value:any):any{
  for(const [key,item] of Object.entries(value))if(!hidden.has(key))out[key]=sanitizeExternalTask(item);
  return out;
 }
+async function recordOperatorEvent(
+ userId:string,clientId:string|null,jobId:string,participantType:"native_qnexusai"|"external_ai"|"operator"|"system",
+ messageType:"analysis"|"review"|"correction"|"context"|"follow_up"|"progress"|"evidence",
+ correlationId:string|null,content:unknown
+){
+ try{
+  const elevated=adminDb();
+  const {error}=await elevated.rpc("qnexus_operator_add_event",{
+   p_job_id:jobId,p_user_id:userId,p_oauth_client_id:clientId||"native",
+   p_participant_type:participantType,p_participant_id:participantType==="operator"?"shared-operator":clientId||"first_party",
+   p_message_type:messageType,p_correlation_id:correlationId,p_content:safeOperatorStorage(content)
+  });
+  if(error)console.warn("operator_event_record_failed",error.code);
+ }catch(e){console.warn("operator_event_record_failed",e instanceof Error?e.message:"event_unavailable");}
+}
 function trimTrailingSlashes(value:string){let result=value;while(result.endsWith("/"))result=result.slice(0,-1);return result;}
 function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
 
@@ -130,7 +145,7 @@ function reply(status:number,body:unknown,origin:string|null,extra:Record<string
 }
 function result(id:unknown,value:unknown){return {jsonrpc:"2.0",id,result:value};}
 function error(id:unknown,code:number,message:string,data?:unknown){return {jsonrpc:"2.0",id,error:{code,message,...(data===undefined?{}:{data})}};}
-function toolResult(data:unknown){return {resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}},content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
+function toolResult(data:unknown){return {resultType:"complete",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.3.0"}},content:[{type:"text",text:JSON.stringify({ok:true,data})}],structuredContent:{ok:true,data}};}
 function toolError(message:string){return {resultType:"complete",content:[{type:"text",text:JSON.stringify({ok:false,message})}],isError:true};}
 async function body(req:Request){
  const declared=Number(req.headers.get("content-length")||0);if(declared>MAX_BODY)throw new Error("payload_too_large");
@@ -439,6 +454,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   }
   const {data:startData,error:startError}=await queueDb.rpc("qnexus_operator_start_job",{p_job_id:job.job_id,p_worker_id:workerId,p_lease_seconds:180});
   if(startError||startData!==true)return toolResult({available:true,mode:"queued",job_id:job.job_id,state:"queued",next_action:"The job was durably accepted but could not be claimed by this gateway instance. Do not replay it with a new request_id."});
+  await recordOperatorEvent(userId,clientId,job.job_id,"system","progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{state:"running",request_id:requestId});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
   try{
    const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify(request)});
@@ -469,6 +485,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    if(currentJobError){results.push({step_id:plan.steps[i].step_id,tool:plan.steps[i].tool,status:"rejected",error_code:"cancellation_state_unavailable"});break;}
    if(currentJob?.job?.cancel_requested_at){cancellationRequested=true;break;}
    const step=plan.steps[i];
+   await recordOperatorEvent(userId,clientId,job.job_id,"operator","progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{step_id:step.step_id,tool:step.tool,ordinal:i,state:"running"});
    const argsHash=await sha256Hex(JSON.stringify(step.arguments));
    const {data:stepStarted,error:stepStartError}=await queueDb.rpc("qnexus_operator_start_step",{p_job_id:job.job_id,p_step_id:step.step_id,p_ordinal:i,p_tool_name:step.tool,p_arguments_hash:argsHash});
    if(stepStartError||stepStarted!==true){results.push({step_id:step.step_id,tool:step.tool,status:"rejected",error_code:"step_idempotency_conflict"});break;}
@@ -479,6 +496,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
     const item={step_id:step.step_id,tool:step.tool,status:ok?"completed":"failed",result:safeResult,evidence:ok?{kind:"tool_result",reference:requestId+":"+step.step_id}:undefined,error_code:ok?undefined:"tool_execution_failed"};
     results.push(item);
     await queueDb.rpc("qnexus_operator_finish_step",{p_job_id:job.job_id,p_step_id:step.step_id,p_state:ok?"completed":"failed",p_result:safeResult,p_evidence:item.evidence||null,p_error_code:ok?null:"tool_execution_failed"});
+    await recordOperatorEvent(userId,clientId,job.job_id,"operator",ok?"evidence":"progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{step_id:step.step_id,tool:step.tool,status:item.status,evidence:item.evidence||null,error_code:item.error_code||null});
     await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:ok?"step_completed":"step_failed",p_units:1,p_metadata:{step_id:step.step_id,tool:step.tool}});
     if(!ok)break;
    }catch(e){
@@ -494,6 +512,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const {error:finishError}=await queueDb.rpc("qnexus_operator_finish_job",{p_job_id:job.job_id,p_worker_id:workerId,p_state:finalState,p_result:safeOperatorStorage(execution),p_error_code:null});
   if(finishError)console.warn("operator_job_finish_failed",finishError.code);
   await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:finalState==="completed"?"job_completed":finalState==="partial"?"job_partial":finalState==="cancelled"?"job_cancelled":"job_failed",p_units:1,p_metadata:{plan_id:plan.plan_id,steps:results.length}});
+  await recordOperatorEvent(userId,clientId,job.job_id,"system","progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{state:finalState,request_id:requestId,plan_id:plan.plan_id,completed_steps:results.filter((r:any)=>r.status==="completed").length,total_steps:plan.steps.length});
   await audit(db,userId,null,"external_ai","operator.execute",{request_id:requestId,job_id:job.job_id,plan_id:plan.plan_id,protocol_version:OPERATOR_PROTOCOL_VERSION,steps:results.length,status:execution.status});
   return toolResult({available:true,job_id:job.job_id,mode:"operator",...execution,next_action:execution.status==="completed"?"Return the results to the large model for domain-level correctness review against the original request.":execution.status==="cancelled"?"Cancellation was observed between steps. Review completed-step evidence before submitting any follow-up.":"The plan stopped at the first failed step. The large model must inspect partial results and continue from the first uncompleted step; do not replay completed steps."});
  }
