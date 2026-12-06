@@ -19,15 +19,13 @@ require('../../quolab-nexus-connectors-core.js');
   NC.Assignments._ready = true;
   NC.Assignments._cache = Object.create(null);
   NC.Assignments._revision = Object.create(null);
-  NC.Assignments._headers = async () => ({ apikey:'test', Authorization:'Bearer test', 'Content-Type':'application/json', Prefer:'return=representation' });
-  global.fetch = async (url, options={}) => {
-    if (String(url).includes('/rpc/nexus_set_connector_route')) {
-      const body = JSON.parse(options.body || '{}');
-      const key = body.p_module_id + '.' + body.p_resource_kind;
-      const revision = Number(NC.Assignments._revision[key] || 0) + 1;
-      return new Response(JSON.stringify({ module_id:body.p_module_id, resource_kind:body.p_resource_kind, connector_ids:body.p_connector_ids || [], revision }), { status:200, headers:{'Content-Type':'application/json'} });
-    }
-    return new Response('ok', { status:200, headers:{'Content-Type':'application/json'} });
+  // This unit test isolates local slot mechanics; Supabase persistence is covered by
+  // the shell integration checks and the deployed schema/RPC verification.
+  NC.Assignments.refresh = async () => true;
+  NC.Assignments.flush = async () => true;
+  NC.Assignments.set = function(moduleId, kind, value) {
+    this._cache[this._key(moduleId, kind)] = Array.isArray(value) ? value.slice() : value;
+    return value;
   };
   const make = async (name, category, tools=[]) => {
     const rec = await NC.Make.ext({ name, category, baseUrl:'https://api.example.test/v1', auth:'apikey', tools, usage:'always' });
