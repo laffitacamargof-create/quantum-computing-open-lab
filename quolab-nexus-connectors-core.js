@@ -872,7 +872,7 @@
         let nextAiPriority = Math.max(90, ...Store.byKind('ai').map(r => Number(r.ai && r.ai.priority || 0))) + 10;
         for (const rec of unsynced) {
           if (rec.kind === 'ai' && !(Number(rec.ai && rec.ai.priority) > 0)) rec.ai.priority = nextAiPriority, nextAiPriority += 10;
-          try { await this.save(rec); }
+          try { await this.save(rec); seen.add(String(rec.id)); }
           catch (error) { console.warn('[Nexus] Existing connector remains local because Supabase migration failed:', rec.name, error); }
         }
       }
