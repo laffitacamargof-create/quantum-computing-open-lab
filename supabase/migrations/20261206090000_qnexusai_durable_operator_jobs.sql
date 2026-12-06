@@ -1,0 +1,163 @@
+-- QNexusAi durable operator jobs. Branch-only migration: do not apply to production without review.
+-- All job data is private and service-role managed; end users access it only through
+-- authenticated MCP endpoints that enforce account status and OAuth grants.
+
+create schema if not exists private;
+
+create table if not exists private.qnexus_operator_jobs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  oauth_client_id text not null default 'native',
+  request_id text not null check (length(request_id) between 8 and 128),
+  protocol_version text not null default '1.0.0' check (protocol_version = '1.0.0'),
+  goal_hash text not null check (goal_hash ~ '^[0-9a-f]{64}$'),
+  state text not null default 'queued'
+    check (state in ('queued','running','completed','partial','failed','cancelled')),
+  request_payload jsonb not null default '{}'::jsonb,
+  result_payload jsonb,
+  attempts integer not null default 0 check (attempts >= 0),
+  max_attempts integer not null default 3 check (max_attempts between 1 and 10),
+  available_at timestamptz not null default now(),
+  lease_owner text,
+  lease_until timestamptz,
+  cancel_requested_at timestamptz,
+  error_code text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  completed_at timestamptz,
+  unique (user_id, oauth_client_id, request_id),
+  check ((state = 'running') = (lease_owner is not null and lease_until is not null))
+);
+
+create index if not exists qnexus_operator_jobs_queue_idx
+  on private.qnexus_operator_jobs (available_at, created_at)
+  where state = 'queued';
+create index if not exists qnexus_operator_jobs_lease_idx
+  on private.qnexus_operator_jobs (lease_until)
+  where state = 'running';
+create index if not exists qnexus_operator_jobs_user_idx
+  on private.qnexus_operator_jobs (user_id, created_at desc);
+
+create table if not exists private.qnexus_operator_job_steps (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null references private.qnexus_operator_jobs(id) on delete cascade,
+  step_id text not null check (length(step_id) between 8 and 128),
+  ordinal integer not null check (ordinal between 0 and 19),
+  tool_name text not null check (tool_name like 'quolab.%'),
+  arguments_hash text not null check (arguments_hash ~ '^[0-9a-f]{64}$'),
+  state text not null default 'pending'
+    check (state in ('pending','running','completed','failed','rejected','skipped')),
+  result_payload jsonb,
+  evidence jsonb,
+  error_code text,
+  started_at timestamptz,
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (job_id, step_id),
+  unique (job_id, ordinal)
+);
+create index if not exists qnexus_operator_job_steps_state_idx
+  on private.qnexus_operator_job_steps (job_id, state, ordinal);
+
+create table if not exists private.qnexus_operator_usage (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  oauth_client_id text not null default 'native',
+  job_id uuid references private.qnexus_operator_jobs(id) on delete set null,
+  event_type text not null check (event_type in ('job_enqueued','job_started','job_completed','job_partial','job_failed','job_cancelled','step_completed','step_failed')),
+  units integer not null default 1 check (units >= 0),
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists qnexus_operator_usage_user_idx
+  on private.qnexus_operator_usage (user_id, created_at desc);
+
+alter table private.qnexus_operator_jobs enable row level security;
+alter table private.qnexus_operator_job_steps enable row level security;
+alter table private.qnexus_operator_usage enable row level security;
+
+revoke all on schema private from anon, authenticated;
+revoke all on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage from anon, authenticated;
+grant usage on schema private to service_role;
+grant select, insert, update, delete on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage to service_role;
+grant usage, select on sequence private.qnexus_operator_usage_id_seq to service_role;
+
+-- A worker atomically claims the oldest available job. Expired leases are returned to
+-- the queue only while retry budget remains; exhausted leases become failed.
+create or replace function private.qnexus_claim_operator_job(p_worker_id text, p_lease_seconds integer default 60)
+returns setof private.qnexus_operator_jobs
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $$
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  if p_worker_id is null or length(p_worker_id) < 8 or length(p_worker_id) > 128
+     or p_lease_seconds < 15 or p_lease_seconds > 600 then
+    raise exception 'invalid_worker_lease';
+  end if;
+
+  update private.qnexus_operator_jobs
+     set state = case when attempts >= max_attempts then 'failed' else 'queued' end,
+         lease_owner = null, lease_until = null,
+         error_code = case when attempts >= max_attempts then 'lease_expired_retry_exhausted' else error_code end,
+         updated_at = now(),
+         completed_at = case when attempts >= max_attempts then now() else null end
+   where state = 'running' and lease_until < now();
+
+  return query
+  with candidate as (
+    select id from private.qnexus_operator_jobs
+     where state = 'queued' and available_at <= now()
+       and cancel_requested_at is null and attempts < max_attempts
+     order by available_at, created_at
+     for update skip locked
+     limit 1
+  )
+  update private.qnexus_operator_jobs j
+     set state = 'running', lease_owner = p_worker_id,
+         lease_until = now() + make_interval(secs => p_lease_seconds),
+         attempts = attempts + 1, updated_at = now()
+    from candidate c
+   where j.id = c.id
+  returning j.*;
+end;
+$$;
+
+create or replace function private.qnexus_finish_operator_job(
+  p_job_id uuid, p_worker_id text, p_state text,
+  p_result jsonb default null, p_error_code text default null
+) returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $$
+declare v_count integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  if p_state not in ('completed','partial','failed','cancelled') then
+    raise exception 'invalid_terminal_state';
+  end if;
+  update private.qnexus_operator_jobs
+     set state = p_state, result_payload = p_result,
+         error_code = left(p_error_code, 160),
+         lease_owner = null, lease_until = null,
+         updated_at = now(), completed_at = now()
+   where id = p_job_id and state = 'running' and lease_owner = p_worker_id;
+  get diagnostics v_count = row_count;
+  return v_count = 1;
+end;
+$$;
+
+revoke all on function private.qnexus_claim_operator_job(text, integer) from public, anon, authenticated;
+revoke all on function private.qnexus_finish_operator_job(uuid, text, text, jsonb, text) from public, anon, authenticated;
+grant execute on function private.qnexus_claim_operator_job(text, integer) to service_role;
+grant execute on function private.qnexus_finish_operator_job(uuid, text, text, jsonb, text) to service_role;
+
+comment on table private.qnexus_operator_jobs is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
+comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
+comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
