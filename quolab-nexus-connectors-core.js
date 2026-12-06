@@ -205,9 +205,9 @@
       const records = Store.byKind(kind).filter(r => (id ? r.id === id : true) && this.allowed(r, tool))
         .sort((a, b) => (a.usage === 'always' ? 0 : 1) - (b.usage === 'always' ? 0 : 1) ||
           String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
-      // AI is a single active route to QNexusAi. External hardware/storage
-      // connectors retain their multi-slot behavior (notably Quantum Puzzle).
-      return kind === 'ai' ? records.slice(0, 1) : records;
+      // AI providers form an ordered failover pool; hardware/storage retain their slot rules.
+      if (kind === 'ai') records.sort((a,b) => Number(a.ai && a.ai.priority || 100) - Number(b.ai && b.ai.priority || 100));
+      return records;
     },
     pick(kind, tool, id) { return this.list(kind, tool, id)[0] || null; },
     consume(rec) { if (rec && rec.usage === 'once') Store.patch(rec.id, r => { r.usage = 'off'; r.usedAt = now(); }); },
@@ -271,40 +271,30 @@
     setActive(id, active) {
       const selected = Store.get(id);
       if (!selected || selected.kind !== 'ai') throw NexusError('missing', 'AI connector not found');
-      if (active) Store.byKind('ai').forEach(r => { if (r.id !== id && r.usage !== 'off') Store.patch(r.id, x => { x.usage = 'off'; }); });
       Store.patch(id, r => { r.usage = active ? 'always' : 'off'; if (active) delete r.usedAt; });
       emitChange(false);
+      if (root.QuOLabNexusConnectors && root.QuOLabNexusConnectors.CloudStore) {
+        root.QuOLabNexusConnectors.CloudStore.save(Store.get(id)).catch(error => console.warn('[Nexus] AI provider state could not sync:', error));
+      }
       return { id, usage: active ? 'always' : 'off' };
     },
     async chat(o) {
       const connectors = Policy.list('ai', o.tool || 'chat', o.connector);
       if (!connectors.length) throw NexusError('no-connector', 'No AI connector is enabled for ' + (TOOLS[o.tool] || o.tool));
-      const failures = [], controllers = connectors.map(() => new AbortController());
-      // AI requests are intentionally fanned out: every enabled provider gets the
-      // same prompt, and the first valid answer wins. Losing browser requests are
-      // aborted as soon as possible; providers may still bill a request already received.
-      const reservations = new Map();
-      const attempts = connectors.map((rec, index) => {
-        let reservation;
-        try { reservation = reserveOnce(rec); reservations.set(rec.id, reservation); }
-        catch (error) { failures.push({id:rec.id,name:rec.name,provider:rec.ai.provider,error:error.message}); return Promise.reject(error); }
-        return this._call(rec, Object.assign({}, o, { signal:controllers[index].signal }))
-          .then(text => { reservation.commit(); return { text, rec }; })
-          .catch(error => {
-            reservation.release();
-            failures.push({ id:rec.id, name:rec.name, provider:rec.ai.provider, error:String(error && error.message || error) });
-            throw error;
-          });
-      });
-      try {
-        const winner = await Promise.any(attempts);
-        controllers.forEach((controller, index) => { if (connectors[index].id !== winner.rec.id) { controller.abort(); const r=reservations.get(connectors[index].id); if(r) r.release(); } });
-        return { text:winner.text, connector:winner.rec.id, name:winner.rec.name, provider:winner.rec.ai.provider,
-          model:winner.rec.ai.model || '', parallel:true, providers:connectors.map(r => r.name), failed:failures };
-      } catch (_) {
-        const summary = failures.map(x => x.name + ' (' + x.provider + '): ' + x.error).join(' | ');
-        throw NexusError('all-connectors-failed', 'All enabled AI connectors failed. ' + summary, { attempted:failures });
+      const failures = [];
+      // Ordered failover: each provider is tried by its saved Supabase priority.
+      // A provider is never selected or activated silently; only this request advances.
+      for (const rec of connectors) {
+        try {
+          const text = await this._call(rec, o);
+          return { text, connector:rec.id, name:rec.name, provider:rec.ai.provider,
+            model:rec.ai.model || '', parallel:false, providers:connectors.map(x => x.name), failed:failures };
+        } catch (error) {
+          failures.push({ id:rec.id, name:rec.name, provider:rec.ai.provider, error:String(error && error.message || error) });
+        }
       }
+      const summary = failures.map(x => x.name + ' (' + x.provider + '): ' + x.error).join(' | ');
+      throw NexusError('all-connectors-failed', 'All enabled AI providers failed in priority order. ' + summary, { attempted:failures });
     },
     async test(id) { // does not consume "once"
       const rec = Store.get(id); if (!rec) throw NexusError('missing', 'Connector not found');
@@ -886,8 +876,9 @@
       const auth = String(rec.kind === 'ai' ? (aiRec.auth || 'apikey') : (ext.auth || 'none')).toLowerCase();
       const authType = ({apikey:'api_key',api_key:'api_key',bearer:'bearer',basic:'basic',oauth:'oauth',none:'none'})[auth] || 'none';
       const config = rec.kind === 'ai'
-        ? { tools:rec.tools || [], priority:Number(aiRec.priority || 100), model:aiRec.model || '', provider:aiRec.provider || '' }
-        : { category:serviceKind, via:ext.via || 'https', method:ext.method || 'POST', timeout:Number(ext.timeout || 30000), tools:rec.tools || [], permissions:rec.permissions || [] };
+        ? { tools:rec.tools || [], priority:Number(aiRec.priority || (100 + Store.byKind('ai').filter(x => x.id !== rec.id).length * 10)), model:aiRec.model || '', provider:aiRec.provider || '' }
+        : { category:serviceKind, via:ext.via || 'https', method:ext.method || 'POST', timeout:Number(ext.timeout || 30000), headerName:ext.headerName || '', tools:rec.tools || [], permissions:rec.permissions || [] };
+      if (rec.kind === 'ai') aiRec.priority = Number(aiRec.priority || (100 + Store.byKind('ai').filter(x => x.id !== rec.id).length * 10));
       const payload = {
         id:rec.id, user_id:userId, service_kind:serviceKind,
         provider:rec.kind === 'ai' ? String(aiRec.provider || rec.name || 'custom') : String(ext.provider || rec.name || 'custom'),
@@ -916,6 +907,14 @@
         });
       } else if (authType !== 'none' && !rec.cloudSecretAvailable) {
         throw NexusError('cloud-connectors-secret', 'The connector metadata was saved without a credential. Enter its API key or token and save again.');
+      }
+      if (rec.kind === 'ai') {
+        const priority = Number(aiRec.priority || (100 + Store.byKind('ai').filter(x => x.id !== rec.id).length * 10));
+        await this._request('/rest/v1/nexus_ai_provider_routes?on_conflict=owner_id,connector_id', {
+          method:'POST', headers:Object.assign(await Assignments._headers(), { Prefer:'resolution=merge-duplicates,return=minimal' }),
+          body:JSON.stringify({ owner_id:userId, connector_id:rec.id, priority, enabled:rec.usage !== 'off', updated_at:new Date().toISOString() })
+        });
+        aiRec.priority = priority;
       }
       rec.cloud = true; rec.cloudSecretAvailable = !!secret || !!rec.cloudSecretAvailable;
       this._loadedAt = 0;
