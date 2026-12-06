@@ -43,6 +43,8 @@ class NexusShellRoutingTests(unittest.TestCase):
         self.assertIn("directStudioFrame = iframes['quantum-app-studio']", self.index)
         self.assertIn("QCOL_PUBLISH_READY", self.index)
         self.assertIn("QCOL_STUDIO_SYNC_CANCEL", self.index)
+        self.assertIn("isNestedRelay", self.index)
+        self.assertIn("__nexusNestedStudioRelay", self.puzzle)
         self.assertIn("nexusModule:'quantum-app'", self.studio)
 
     def test_studio_passes_per_app_route(self): self.assertIn("function nexusRouteFrom(app)", self.studio); self.assertIn("function selectedNexusRoute()", self.studio)
