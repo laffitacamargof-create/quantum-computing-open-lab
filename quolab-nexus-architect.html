@@ -3108,6 +3108,8 @@ function drawBloch() {
     document.getElementById('bloch-info').innerHTML = `<span>Qubit ${currentBlochQubit}</span><br>θ=${Math.round(theta*180/Math.PI)}° φ=${Math.round(phi*180/Math.PI)}°<br>P0=${(prob0*100).toFixed(1)}% P1=${(prob1*100).toFixed(1)}%`;
 }
 
+// Measurement probabilities determine z/theta only; they do not contain relative-phase information.
+// Keep the last phase estimate rather than fabricating a new one from counts.
 function updateBlochFromProbs(probs) {
     const n = circuit.qubits;
     for (let qi = 0; qi < n; qi++) {
