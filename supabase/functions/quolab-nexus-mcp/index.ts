@@ -109,6 +109,15 @@ function safeOperatorStorage(value:unknown):unknown{
  if(serialized.length>64000)return {truncated:true,preview:serialized.slice(0,60000)};
  return JSON.parse(serialized);
 }
+function containsSensitiveOperatorData(value:unknown):boolean{
+ if(typeof value==="string")return redactOperatorText(value)!==value;
+ if(Array.isArray(value))return value.some(containsSensitiveOperatorData);
+ if(!value||typeof value!=="object")return false;
+ for(const [key,item] of Object.entries(value as Record<string,unknown>)){
+  if(/secret|token|password|api.?key|credential|authorization|cookie|session/i.test(key)||containsSensitiveOperatorData(item))return true;
+ }
+ return false;
+}
 function sanitizeExternalTask(value:any):any{
  const hidden=new Set(["tool","tool_name","arguments","inputSchema","available_tools","user_id","oauth_client_id","request_payload","goal_hash","arguments_hash","lease_owner","lease_until"]);
  if(Array.isArray(value))return value.map(sanitizeExternalTask);
@@ -424,7 +433,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
      const module=str(args.module,"module",40,true)!;const operation=str(args.operation,"operation",30,true)!;const allowed:Record<string,string[]>={architect:["set_code","run","noise"],"architect-pro":["add_cell","set_code","set_markdown","run","noise"],"circuit-researcher":["load_circuit","import_code","set_step","play","pause","get_state"],"quantum-puzzle":["ui_action"],"quantum-app-studio":["ui_action"],projects:["ui_action"],"nexus-connectors":["ui_action"],help:["ui_action"]};
      if(!allowed[module]?.includes(operation))return toolResult({available:false,mode:"direct",reason:"operator_step_preflight_rejected",steps:[],next_action:"Execute the large-model action plan directly."});
     }else return toolResult({available:false,mode:"direct",reason:"operator_tool_not_allowed",steps:[],next_action:"Execute the large-model action plan directly."});
-    if(JSON.stringify(args).length>24000||/secret|token|password|api.?key|credential|authorization/i.test(JSON.stringify(args)))return toolResult({available:false,mode:"direct",reason:"operator_step_preflight_rejected",steps:[],next_action:"Execute the large-model action plan directly."});
+    if(JSON.stringify(args).length>24000||containsSensitiveOperatorData(args))return toolResult({available:false,mode:"direct",reason:"operator_step_preflight_rejected",steps:[],next_action:"Execute the large-model action plan directly."});
    }
    return toolResult({available:true,mode:"operator_plan",plan_id:String(plan.plan_id||""),steps:plan.steps,execution:"not_started",large_model_verification_required:true});
   }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",steps:[],next_action:"Execute the large-model action plan directly."});}
@@ -492,6 +501,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
     const definition=toolDefs.find(item=>item.name===step.tool);
     if(!definition)throw new Error("operator_tool_definition_missing");
     validateToolSchema(step.arguments,definition.inputSchema);
+    if(containsSensitiveOperatorData(step.arguments))throw new Error("operator_plan_contains_sensitive_argument");
    }
   }catch(e){
    await queueDb.rpc("qnexus_operator_finish_job",{p_job_id:job.job_id,p_worker_id:workerId,p_state:"failed",p_result:{request_id:requestId,reason:"operator_plan_preflight_failed"},p_error_code:e instanceof Error?e.message.slice(0,160):"operator_plan_preflight_failed"});
