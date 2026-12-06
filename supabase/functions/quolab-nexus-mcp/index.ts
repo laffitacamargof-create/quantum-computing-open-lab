@@ -273,7 +273,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.nexus.task.submit"){
   if(!clientPermissions.has("operator"))throw new Error("oauth_client_permission_denied:operator");
   const context=obj(a.context);
-  const correlationId=str(a.correlation_id,"correlation_id",128)||crypto.randomUUID();
+  const correlationId=str(a.correlation_id,"correlation_id",128)||str(a.request_id,"request_id",128)||crypto.randomUUID();
   const parentTaskId=str(a.parent_task_id,"parent_task_id",64);
   let history:unknown[]=[];
   if(parentTaskId){
@@ -401,11 +401,12 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.operator.execute"){
   const goal=str(a.goal,"goal",12000,true)!;
   // The gateway, not the external caller, resolves the live internal tool catalog.
-  const allowed=toolDefs.filter(t=>canUseTool(t.name,clientPermissions,clientId)&&!t.name.startsWith("quolab.operator.")&&!t.name.startsWith("quolab.oauth.clients.")).map(t=>t.name);
+  const firstPartyOnly=new Set(["quolab.puzzle.list_pending_submissions","quolab.puzzle.get_pending_submission","quolab.puzzle.review_submission"]);
+  const allowed=toolDefs.filter(t=>canUseTool(t.name,clientPermissions,clientId)&&!t.name.startsWith("quolab.operator.")&&!t.name.startsWith("quolab.oauth.clients.")&&!t.name.startsWith("quolab.nexus.")&&!firstPartyOnly.has(t.name)).map(t=>t.name);
   if(!allowed.length)throw new Error("operator_no_authorized_capabilities");
   const endpoint=trimTrailingSlashes(safeEndpoint(env("QUOLAB_OPERATOR_URL")));
   const apiKey=env("QUOLAB_OPERATOR_API_KEY");
-  if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
+  if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The shared operator is not configured. No task was executed; configure the shared operator service before enabling external task submission."});
   const requestId=str(a.request_id,"request_id",128)||crypto.randomUUID();
   if(!/^[A-Za-z0-9._:-]{8,128}$/.test(requestId))throw new Error("invalid_operator_request_id");
   const request={
@@ -418,7 +419,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    caller_type:"external_ai" as const,
    agent:"external_ai" as const
   };
-  if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",next_action:"Continue directly with the authenticated large model; no operator operation was executed."});
+  if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",next_action:"The shared operator request was rejected. No operation was executed; configure or repair the shared operator before retrying."});
   const goalHash=await sha256Hex(JSON.stringify({goal,catalog_version:request.catalog_version,available_tools:request.available_tools,context:request.context,caller_type:request.caller_type,agent:request.agent}));
   let queueDb:any,job:any,workerId="mcp:"+requestId;
   try{
