@@ -858,6 +858,16 @@
         }
         Store.upsert(rec); seen.add(String(row.id));
       }
+      const aiRoutes = await this._request('/rest/v1/nexus_ai_provider_routes?select=connector_id,priority,enabled&order=priority.asc', { method:'GET' }).catch(() => []);
+      const aiPriority = new Map((Array.isArray(aiRoutes) ? aiRoutes : []).map(route => [String(route.connector_id), route]));
+      Store.byKind('ai').filter(r => r.cloud).forEach(rec => {
+        const route = aiPriority.get(String(rec.id));
+        if (route) {
+          rec.ai = Object.assign({}, rec.ai || {}, { priority:Number(route.priority || 100) });
+          if (route.enabled === false) rec.usage = 'off';
+          Store.upsert(rec);
+        }
+      });
       const existing = Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id)));
       if (existing.length) Store.save(Store.all().filter(r => !existing.some(x => x.id === r.id)));
       this._loadedAt = Date.now();
