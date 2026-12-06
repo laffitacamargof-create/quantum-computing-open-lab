@@ -115,7 +115,7 @@
      Everything a user creates stays on THIS device unless they explicitly share a local connector. */
   const listeners = new Set();
   let bc = null;
-  try { bc = new BroadcastChannel('nexus'); bc.onmessage = (event) => { const data=event && event.data || {}; emitChange(true); if (data.type === 'routes-updated' && typeof Assignments !== 'undefined' && Assignments._ready) Assignments.refresh().catch(() => {}); }; } catch (e) {}
+  try { bc = new BroadcastChannel('nexus'); bc.onmessage = (event) => { const data=event && event.data || {}; emitChange(true); if (data.type === 'routes-updated' && typeof Assignments !== 'undefined' && Assignments._ready) Assignments.flush().then(() => Assignments.refresh({routesOnly:true})).catch(() => {}); }; } catch (e) {}
   root.addEventListener && root.addEventListener('storage', (e) => { if (e.key === LS_STORE) emitChange(true); });
   function emitChange(remote) { listeners.forEach(f => { try { f(remote) } catch (e) {} }); }
   const Store = {
@@ -675,6 +675,7 @@
           this._shape(await response.json());
           if (!(options && options.routesOnly)) await CloudStore.load();
           this._ready = true; this._lastError = null;
+          this.startAutoRefresh();
           emitChange(true);
           return true;
         } catch (error) {
@@ -685,6 +686,29 @@
       return this._loading;
     },
     async refresh(options) { return this.init(Object.assign({}, options || {}, { force:true })); },
+    _pollTimer: null,
+    _pollBusy: false,
+    startAutoRefresh() {
+      // Route rows live in Supabase, so BroadcastChannel alone cannot keep
+      // other devices/tabs synchronized. Poll the authoritative rows every 10s.
+      if (!root.document || !root.setInterval || this._pollTimer) return;
+      const refreshVisible = async () => {
+        if (this._pollBusy || !this._ready || root.document.visibilityState === 'hidden') return;
+        this._pollBusy = true;
+        try {
+          // Never let a poll race an optimistic route write or replace its cache.
+          await this.flush();
+          await this.refresh({ routesOnly:true });
+        } catch (error) {
+          this._lastError = error;
+        } finally { this._pollBusy = false; }
+      };
+      this._pollTimer = root.setInterval(refreshVisible, 10000);
+      root.document.addEventListener('visibilitychange', () => {
+        if (root.document.visibilityState === 'visible') refreshVisible();
+      });
+      root.addEventListener && root.addEventListener('focus', refreshVisible);
+    },
     async flush() { await this._writeQueue; return true; },
     all() {
       if (!this._ready) return {};
