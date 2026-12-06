@@ -340,7 +340,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",next_action:"Continue directly with the authenticated large model; no operator operation was executed."});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
   try{
-   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({...request,modules:catalog})});
+   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify(request)});
    if(!response.ok)throw new Error("operator_http_"+response.status);
    plan=await response.json();
   }catch(e){
