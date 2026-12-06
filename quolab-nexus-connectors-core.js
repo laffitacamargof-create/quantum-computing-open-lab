@@ -949,6 +949,12 @@
         });
       } else if (authType !== 'none' && !rec.cloudSecretAvailable) {
         throw NexusError('cloud-connectors-secret', 'The connector metadata was saved without a credential. Enter its API key or token and save again.');
+      } else if (authType === 'none' && rec.cloudSecretAvailable) {
+        await this._request('/rest/v1/nexus_delete_connector_secret', {
+          method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
+          body:JSON.stringify({ p_connector_id:rec.id })
+        });
+        rec.cloudSecretAvailable = false;
       }
       if (rec.kind === 'ai') {
         const priority = Number(aiRec.priority || (Math.max(90, ...Store.byKind('ai').filter(x => x.id !== rec.id).map(x => Number(x.ai && x.ai.priority || 0))) + 10));
