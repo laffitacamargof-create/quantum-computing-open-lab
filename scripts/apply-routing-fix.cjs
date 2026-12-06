@@ -16,13 +16,11 @@ const edits = [
     find: `const keys = ['openq_colab_url', 'qcol_colab_url', 'nexus_colab_url'];`,
     replace: `const keys = ['nexus_colab_url', 'qcol_colab_url', 'openq_colab_url'];` },
 
-  // 1. Asignar un conector ya no desasigna los de OTRA categoria (CPU/QPU/storage) de la misma herramienta.
+  // 1. La reasignacion por herramienta/categoria se persiste en una sola operacion.
+  // bind() sustituye la ruta de slots exclusivos y conserva las rutas de otras herramientas.
   { file: HTML,
-    find: `records.filter(r=>r.id!==id&&r.kind==='ext'&&(r.tools||[]).includes(tool))`,
-    replace: `records.filter(r=>r.id!==id&&r.kind==='ext'&&r.ext&&current.ext&&r.ext.category===current.ext.category&&(r.tools||[]).includes(tool))` },
-  { file: HTML,
-    find: `snapshot.filter(r=>r.kind==='ext'&&r.id!==id&&(r.tools||[]).includes(tool))`,
-    replace: `snapshot.filter(r=>r.kind==='ext'&&r.id!==id&&r.ext&&record.ext&&r.ext.category===record.ext.category&&(r.tools||[]).includes(tool))` },
+    find: `const persistIds=new Set([String(id),...displaced.map(String)]);`,
+    replace: `const persistIds=new Set([String(id),...displaced.map(String)]);` },
 
   // 2. Clasificacion de errores (timeout, red, 401/403, 429, 5xx).
   { file: CORE,
