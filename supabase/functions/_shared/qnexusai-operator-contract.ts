@@ -49,7 +49,7 @@ export type OperatorExecution = {
   protocol_version: typeof OPERATOR_PROTOCOL_VERSION;
   request_id: string;
   plan_id: string;
-  status: "completed" | "partial" | "failed";
+  status: "completed" | "partial" | "failed" | "cancelled";
   steps: OperatorStepResult[];
   large_model_verification_required: true;
 };
@@ -106,13 +106,13 @@ export function redactOperatorContext(context: Record<string, unknown>): Record<
 }
 
 export function buildOperatorExecution(
-  requestId: string, planId: string, steps: OperatorStepResult[],
+  requestId: string, planId: string, steps: OperatorStepResult[], cancelled = false,
 ): OperatorExecution {
   const complete = steps.length > 0 && steps.every(s => s.status === "completed");
   const failed = steps.some(s => s.status === "failed" || s.status === "rejected");
   return {
     protocol_version: OPERATOR_PROTOCOL_VERSION, request_id: requestId, plan_id: planId,
-    status: complete ? "completed" : failed ? "partial" : "failed",
+    status: cancelled ? "cancelled" : complete ? "completed" : failed ? "partial" : "failed",
     steps, large_model_verification_required: true,
   };
 }
