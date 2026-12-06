@@ -867,8 +867,11 @@
         anonymousSession = jwt.is_anonymous === true;
       } catch (_) {}
       if (!anonymousSession) {
-        const unsynced = Store.all().filter(r => ['ext','ai'].includes(r.kind) && !r.cloud);
+        const unsynced = Store.all().filter(r => ['ext','ai'].includes(r.kind) && !r.cloud)
+          .sort((a,b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+        let nextAiPriority = Math.max(90, ...Store.byKind('ai').map(r => Number(r.ai && r.ai.priority || 0))) + 10;
         for (const rec of unsynced) {
+          if (rec.kind === 'ai' && !(Number(rec.ai && rec.ai.priority) > 0)) rec.ai.priority = nextAiPriority, nextAiPriority += 10;
           try { await this.save(rec); }
           catch (error) { console.warn('[Nexus] Existing connector remains local because Supabase migration failed:', rec.name, error); }
         }
@@ -903,7 +906,7 @@
       const config = rec.kind === 'ai'
         ? { tools:rec.tools || [], priority:Number(aiRec.priority || (100 + Store.byKind('ai').filter(x => x.id !== rec.id).length * 10)), model:aiRec.model || '', provider:aiRec.provider || '' }
         : { category:serviceKind, via:ext.via || 'https', method:ext.method || 'POST', timeout:Number(ext.timeout || 30000), headerName:ext.headerName || '', tools:rec.tools || [], permissions:rec.permissions || [] };
-      if (rec.kind === 'ai') aiRec.priority = Number(aiRec.priority || (100 + Store.byKind('ai').filter(x => x.id !== rec.id).length * 10));
+      if (rec.kind === 'ai') aiRec.priority = Number(aiRec.priority || (Math.max(90, ...Store.byKind('ai').filter(x => x.id !== rec.id).map(x => Number(x.ai && x.ai.priority || 0))) + 10));
       const payload = {
         id:rec.id, user_id:userId, service_kind:serviceKind,
         provider:rec.kind === 'ai' ? String(aiRec.provider || rec.name || 'custom') : String(ext.provider || rec.name || 'custom'),
@@ -934,7 +937,7 @@
         throw NexusError('cloud-connectors-secret', 'The connector metadata was saved without a credential. Enter its API key or token and save again.');
       }
       if (rec.kind === 'ai') {
-        const priority = Number(aiRec.priority || (100 + Store.byKind('ai').filter(x => x.id !== rec.id).length * 10));
+        const priority = Number(aiRec.priority || (Math.max(90, ...Store.byKind('ai').filter(x => x.id !== rec.id).map(x => Number(x.ai && x.ai.priority || 0))) + 10));
         await this._request('/rest/v1/nexus_ai_provider_routes?on_conflict=owner_id,connector_id', {
           method:'POST', headers:Object.assign(await Assignments._headers(), { Prefer:'resolution=merge-duplicates,return=minimal' }),
           body:JSON.stringify({ owner_id:userId, connector_id:rec.id, priority, enabled:rec.usage !== 'off', updated_at:new Date().toISOString() })
