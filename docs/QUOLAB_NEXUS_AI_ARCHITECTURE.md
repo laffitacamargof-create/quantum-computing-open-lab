@@ -96,3 +96,12 @@ El motor Python requiere bubblewrap (bwrap) con espacios de nombres de usuario s
 ## Notebook ↔ Quantum Open Lab circuit synchronization
 
 The user-facing circuit editor flow remains the original linked workflow. Opening a Notebook visual-circuit cell sends `OPENQ_OPEN_ARCHITECT_EDIT` with the cell ID, hidden Qiskit source and circuit data. Quantum Open Lab enters Notebook mode and exposes **Save and Return**. Returning emits `OPENQ_CIRCUIT_RETURN` with both the updated source and complete visual circuit data; the shell routes the payload back to the originating Notebook cell, which updates `hiddenCode` and `circuitData` together and saves the Notebook. This user editing path is separate from QNexusAi's direct `OPENQ_AI_SET_CODE` path: the agent writes the hidden source and refreshes the cell's visual representation in place, without navigating to Quantum Open Lab. The agent's `OPENQ_AI_OPEN_CIRCUIT_EDITOR` action is rejected to prevent accidental handoff; it must use `set_code`. Both paths converge on the same cell model. Exposition/read-only mode blocks the handoff.
+
+
+## Two-model operator boundary and external AI API
+
+QNexusAi remains one superagent. The large external reasoner owns domain reasoning and final verification; the optional small operator only proposes bounded operations. The authenticated MCP gateway remains the sole execution authority and revalidates every proposed tool against the caller's current permissions and the live tool schema.
+
+See [QNexusAi operator protocol](QNEXUSAI_OPERATOR_PROTOCOL.md) for request/plan/result contracts, context redaction, limits and recovery behavior, and [External AI API](QUOLAB_NEXUS_EXTERNAL_AI_API.md) for the canonical MCP/REST entry point and authentication model. The dependency-free TypeScript contract and Deno tests are under `supabase/functions/_shared/`.
+
+The v1 operator contract is branch-only. The deployed gateway still uses the earlier v0.2.0 operator payload, so production compatibility must not be claimed until the exact deployed MCP source is checked into version control, upgraded with a compatibility window, tested on a non-production Supabase branch and explicitly deployed. The small model remains optional and is installed/configured last.
