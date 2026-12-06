@@ -70,7 +70,7 @@ assert.match(core, /open_lab:\{cpu:1,qpu:1,storage:1\}, notebook:\{cpu:1,qpu:1,s
 assert.match(core, /replaced\.forEach\(oldId/);
 assert.match(core, /normalize\(\) \{/);
 assert.match(core, /All enabled AI providers failed in priority order/);
-assert.match(core, /for \\(const rec of connectors\\)/);
+assert.match(core, /for \(const rec of connectors\)/);
 assert.match(core, /parallel:false/);
 assert.match(core, /Ordered failover/);
 assert.doesNotMatch(core, /Promise\.any\(attempts\)/);
