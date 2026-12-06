@@ -1,0 +1,71 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const allowedOrigin=(origin:string)=>origin==="https://laffitacamargof-create.github.io"||/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
+const cors=(origin:string)=>({"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"});
+const privateHost=(host:string)=>host==="localhost"||host.endsWith(".local")||host==="metadata.google.internal"||/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)||/^172\.(1[6-9]|2\d|3[01])\./.test(host);
+
+Deno.serve(async(req:Request)=>{
+ const origin=req.headers.get("origin")||"";
+ const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{...cors(origin),"Content-Type":"application/json","Cache-Control":"no-store"}});
+ if(req.method==="OPTIONS"){if(!allowedOrigin(origin))return new Response(null,{status:403});return new Response("ok",{headers:cors(origin)});}
+ if(req.method!=="POST")return reply(405,{error:"method_not_allowed"});
+ if(!allowedOrigin(origin))return reply(403,{error:"origin_not_allowed"});
+ const token=(req.headers.get("authorization")||"").match(/^Bearer\s+(.+)$/i)?.[1]||"";
+ const publicKey=req.headers.get("apikey")||"";
+ if(!token||!publicKey)return reply(401,{error:"user_session_required"});
+ const url=(Deno.env.get("SUPABASE_URL")||"").replace(/\/$/,"");
+ const anon=Deno.env.get("SUPABASE_PUBLISHABLE_KEY")||Deno.env.get("SUPABASE_ANON_KEY")||"";
+ const service=Deno.env.get("QUOLAB_NEXUS_SECRET_KEY")||Deno.env.get("QUOLAB_SERVICE_ROLE_KEY")||"";
+ if(!url||!anon||!service)return reply(503,{error:"proxy_not_configured"});
+ let payload:Record<string,unknown>;
+ try{const raw=await req.text();if(raw.length>600000)return reply(413,{error:"payload_too_large"});payload=JSON.parse(raw);}catch(_){return reply(400,{error:"invalid_json"});}
+ const slot=String(payload.resource_kind||"");
+ const moduleId=String(payload.module_id||"");
+ const method=String(payload.method||"GET").toUpperCase();
+ if(!["cpu","qpu","storage"].includes(slot)||!["architect","architect-pro","quantum-puzzle","quantum-app-studio"].includes(moduleId))return reply(400,{error:"invalid_route"});
+ if(!["GET","HEAD","POST","PUT","PATCH","DELETE"].includes(method))return reply(405,{error:"method_not_allowed"});
+ const userRes=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+token}});
+ if(!userRes.ok)return reply(401,{error:"invalid_user_session"});
+ const user=await userRes.json();
+ if(!user?.id||user.is_anonymous===true)return reply(403,{error:"registered_user_required"});
+
+ const routeRes=await fetch(url+"/rest/v1/nexus_founder_connector_routes?resource_kind=eq."+slot+"&select=connector_id,revision,updated_by&limit=1",{headers:{apikey:anon,Authorization:"Bearer "+token}});
+ if(!routeRes.ok)return reply(403,{error:"founder_route_access_denied"});
+ const routeRows=await routeRes.json();
+ const connectorId=routeRows?.[0]?.connector_id;
+ const founderOwnerId=routeRows?.[0]?.updated_by;
+ if(!connectorId||!founderOwnerId)return reply(404,{error:"founder_route_not_configured"});
+
+ const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:connector,error:connectorError}=await db.from("nexus_user_api_connections")
+   .select("id,user_id,service_kind,provider,endpoint_url,auth_type,config,enabled,secret_ref")
+   .eq("id",connectorId).maybeSingle();
+ if(connectorError||!connector||connector.enabled!==true||connector.service_kind!==slot||!connector.secret_ref)return reply(503,{error:"founder_connector_unavailable"});
+ if(connector.user_id!==founderOwnerId)return reply(403,{error:"founder_connector_owner_invalid"});
+ const {data:secret,error:secretError}=await db.rpc("nexus_get_connector_secret",{p_connector_id:connectorId,p_owner_id:connector.user_id});
+ if(secretError||typeof secret!=="string"||!secret.length)return reply(503,{error:"founder_credential_unavailable"});
+
+ let base:URL;
+ try{base=new URL(connector.endpoint_url);}catch(_){return reply(400,{error:"invalid_founder_endpoint"});}
+ if(base.protocol!=="https:"||privateHost(base.hostname.toLowerCase()))return reply(403,{error:"founder_endpoint_not_allowed"});
+ const rawPath=String(payload.path|| (slot==="cpu"?"/run":"/"));
+ if(rawPath.length>1000||/[\r\n]/.test(rawPath)||/^([a-z]+:)?\/\//i.test(rawPath)||rawPath.split(/[?#]/)[0].split("/").includes(".."))return reply(400,{error:"invalid_path"});
+ const target=new URL(rawPath,base.href.replace(/\/?$/,"/"));
+ if(target.origin!==base.origin)return reply(403,{error:"cross_origin_path_denied"});
+
+ const headers:Record<string,string>={"Accept":"application/json"};
+ const supplied=payload.headers&&typeof payload.headers==="object"?payload.headers as Record<string,unknown>:{};
+ for(const [key,value] of Object.entries(supplied)){if(/^(accept|content-type|x-requested-with)$/i.test(key)&&typeof value==="string"&&value.length<200)headers[key]=value;}
+ const config=connector.config&&typeof connector.config==="object"?connector.config as Record<string,unknown>:{};
+ if(connector.auth_type==="bearer"||connector.auth_type==="oauth")headers.Authorization="Bearer "+secret;
+ else if(connector.auth_type==="api_key"){headers[String(config.headerName||"Authorization")]=secret;}
+ else if(connector.auth_type==="basic"){try{const pair=JSON.parse(secret);headers.Authorization="Basic "+btoa(String(pair.user||"")+":"+String(pair.pass||""));}catch(_){return reply(503,{error:"founder_basic_credential_invalid"});}}
+ let body:BodyInit|undefined;
+ if(!["GET","HEAD"].includes(method)&&payload.body!==undefined&&payload.body!==null){body=typeof payload.body==="string"?payload.body:JSON.stringify(payload.body);if(String(body).length>500000)return reply(413,{error:"request_body_too_large"});if(!headers["Content-Type"])headers["Content-Type"]="application/json";}
+ try{
+  const response=await fetch(target.href,{method,headers,body,redirect:"error",signal:AbortSignal.timeout(Math.max(1000,Math.min(Number(payload.timeout)||30000,45000)))});
+  const text=await response.text();
+  if(text.length>1000000)return reply(502,{error:"upstream_response_too_large"});
+  return reply(200,{status:response.status,headers:Object.fromEntries(response.headers.entries()),text,source:"founder",connector:connectorId});
+ }catch(error){return reply(502,{error:String(error&&error.message||error)});}
+});
