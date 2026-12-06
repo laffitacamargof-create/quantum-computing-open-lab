@@ -10,7 +10,7 @@ This checklist prepares the single small operator for a later model connection. 
 - [x] External MCP facade with capability discovery, submit/status/message/follow-up/cancel.
 - [x] External callers cannot send internal tool names, schemas, tool lists, user IDs or caller type.
 - [x] Task and event storage migration is branch-only; private tables use RLS and service-role-only RPCs.
-- [x] Deno CI checks operator service, MCP gateway, contract and static migration/security invariants.
+- [ ] Deno CI passes on the final branch head after the last code changes.
 
 ## Deployment configuration required later
 
