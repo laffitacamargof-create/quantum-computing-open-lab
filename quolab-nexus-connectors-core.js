@@ -917,10 +917,10 @@
       if (!/^https:\/\//i.test(endpoint)) throw NexusError('cloud-connectors-url', 'Cloud API connectors must use HTTPS.');
       const auth = String(rec.kind === 'ai' ? (aiRec.auth || 'apikey') : (ext.auth || 'none')).toLowerCase();
       const authType = ({apikey:'api_key',api_key:'api_key',bearer:'bearer',basic:'basic',oauth:'oauth',none:'none'})[auth] || 'none';
-      const config = rec.kind === 'ai'
-        ? { tools:rec.tools || [], priority:Number(aiRec.priority || (100 + Store.byKind('ai').filter(x => x.id !== rec.id).length * 10)), model:aiRec.model || '', provider:aiRec.provider || '' }
-        : { category:serviceKind, via:ext.via || 'https', method:ext.method || 'POST', timeout:Number(ext.timeout || 30000), headerName:ext.headerName || '', tools:rec.tools || [], permissions:rec.permissions || [] };
       if (rec.kind === 'ai') aiRec.priority = Number(aiRec.priority || (Math.max(90, ...Store.byKind('ai').filter(x => x.id !== rec.id).map(x => Number(x.ai && x.ai.priority || 0))) + 10));
+      const config = rec.kind === 'ai'
+        ? { tools:rec.tools || [], priority:Number(aiRec.priority || 100), model:aiRec.model || '', provider:aiRec.provider || '' }
+        : { category:serviceKind, via:ext.via || 'https', method:ext.method || 'POST', timeout:Number(ext.timeout || 30000), headerName:ext.headerName || '', tools:rec.tools || [], permissions:rec.permissions || [] };
       const payload = {
         id:rec.id, user_id:userId, service_kind:serviceKind,
         provider:rec.kind === 'ai' ? String(aiRec.provider || rec.name || 'custom') : String(ext.provider || rec.name || 'custom'),
