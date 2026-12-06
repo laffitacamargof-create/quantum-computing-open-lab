@@ -24,7 +24,12 @@ const toolDefs = [
  {name:"quolab.circuit_researcher.import_code",description:"Create a safe local-import session URL for the Quantum Circuit Researcher from pasted Qiskit, Cirq, PennyLane or Amazon Braket source. The page uses its restricted parser on Founder CPU; it never evals or remotely executes the source.",inputSchema:{type:"object",properties:{source_code:{type:"string",minLength:1,maxLength:50000},agent:{type:"string",maxLength:80}},required:["source_code"],additionalProperties:false}},
  {name:"quolab.circuit_researcher.prepare",description:"Validate a normalized circuit payload for Quantum Circuit Researcher and return a direct researcher URL. The researcher performs ideal, noiseless state evolution and is limited to 8 qubits. This prepares a visualization; it does not run a QPU job.",inputSchema:{type:"object",properties:{circuit:{type:"object",properties:{title:{type:"string",maxLength:160},n:{type:"integer",minimum:1,maximum:8},init:{type:"array",maxItems:8,items:{type:"string",maxLength:4}},gates:{type:"array",minItems:0,maxItems:150,items:{type:"object",properties:{g:{type:"string",minLength:1,maxLength:12},c:{type:"array",maxItems:8,items:{type:"integer",minimum:0,maximum:7}},t:{type:"array",minItems:1,maxItems:8,items:{type:"integer",minimum:0,maximum:7}},p:{type:"array",maxItems:3,items:{type:"number"}}},required:["g"],additionalProperties:false}}},required:["n","gates"],additionalProperties:false},agent:{type:"string",maxLength:80}},required:["circuit"],additionalProperties:false}},
  {name:"quolab.operator.status",description:"Read the optional operator service status without exposing service or model credentials.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
- {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
+ {name:"quolab.operator.execute",description:"Internal compatibility entry point for the shared operator. General external MCP clients use the goal-oriented QuOLab Nexus task tools instead.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal"],additionalProperties:false}},
+ {name:"quolab.nexus.capabilities",description:"Discover high-level QuOLab Nexus capabilities available under this authenticated account. Does not expose internal tool names or schemas.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
+ {name:"quolab.nexus.task.submit",description:"Submit a natural-language objective to the shared QuOLab operator. The gateway selects authorized internal capabilities; callers must not provide tool names, schemas, user IDs or execution plans.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},correlation_id:{type:"string",minLength:8,maxLength:128},parent_task_id:{type:"string",format:"uuid"},context:{type:"object"}},required:["goal"],additionalProperties:false}},
+ {name:"quolab.nexus.task.get",description:"Retrieve an owned task status, progress, result, execution evidence and collaboration history.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"}},required:["task_id"],additionalProperties:false}},
+ {name:"quolab.nexus.task.message",description:"Attach analysis, review, correction proposals or context to an owned task. Messages are attributed to the authenticated MCP participant and do not execute by themselves.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"},message_type:{type:"string",enum:["analysis","review","correction","context","follow_up"]},content:{type:"string",minLength:1,maxLength:12000},correlation_id:{type:"string",minLength:8,maxLength:128}},required:["task_id","message_type","content"],additionalProperties:false}},
+ {name:"quolab.nexus.task.cancel",description:"Request cancellation of an owned task. The operator checks cancellation between execution steps.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"}},required:["task_id"],additionalProperties:false}},
  {name:"quolab.operator.job.get",description:"Read the status, persisted results and step history of an operator job owned by the authenticated user and current OAuth client.",inputSchema:{type:"object",properties:{job_id:{type:"string",format:"uuid"}},required:["job_id"],additionalProperties:false}},
  {name:"quolab.operator.job.cancel",description:"Request cancellation of a queued or running operator job owned by the authenticated user. A running tool call may finish before cancellation is observed.",inputSchema:{type:"object",properties:{job_id:{type:"string",format:"uuid"}},required:["job_id"],additionalProperties:false}},
  {name:"quolab.quantum.circuit.create",description:"Create a saved Open Lab circuit artifact in an owned workspace. Stores Qiskit source; it does not modify a browser tab.",inputSchema:{type:"object",properties:{workspace_id:{type:"string",format:"uuid"},title:{type:"string",minLength:1,maxLength:200},qiskit_code:{type:"string",minLength:1,maxLength:20000},description:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["workspace_id","title","qiskit_code"],additionalProperties:false}},
@@ -250,6 +255,40 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
 }
 async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string="",clientPermissions:Set<string>=FULL_CLIENT_PERMISSIONS,clientId:string|null=null):Promise<any>{
  if(!canUseTool(name,clientPermissions,clientId))throw new Error("oauth_client_permission_denied:"+permissionForTool(name));
+ if(name==="quolab.nexus.capabilities"){
+  if(!clientPermissions.has("read"))throw new Error("oauth_client_permission_denied:read");
+  const capabilities=catalog.map((module:any)=>({id:module.id,name:module.name,capabilities:module.capabilities,access:module.id==="nexus-connectors"?(clientPermissions.has("connectors")?"available":"not_granted"):module.id==="runtime"?(clientPermissions.has("execute")?"available":"not_granted"):clientPermissions.has("read")?"available":"not_granted"}));
+  return toolResult({ecosystem:"QuOLab Nexus",interface:"MCP",operator_core:"shared",capabilities,task_operations:["submit","get","message","cancel"],notes:["The authenticated gateway selects internal operations.","Execution evidence is distinct from model analysis.","Sensitive operations retain existing approval checks."]});
+ }
+ if(name==="quolab.nexus.task.submit"){
+  if(!clientPermissions.has("operator"))throw new Error("oauth_client_permission_denied:operator");
+  const context=obj(a.context);
+  const correlationId=str(a.correlation_id,"correlation_id",128)||crypto.randomUUID();
+  const parentTaskId=str(a.parent_task_id,"parent_task_id",64);
+  const enriched={...context,collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId}:{})}};
+  return await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId);
+ }
+ if(name==="quolab.nexus.task.get"){
+  return await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
+ }
+ if(name==="quolab.nexus.task.cancel"){
+  return await callTool("quolab.operator.job.cancel",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
+ }
+ if(name==="quolab.nexus.task.message"){
+  if(!clientPermissions.has("operator"))throw new Error("oauth_client_permission_denied:operator");
+  const taskId=str(a.task_id,"task_id",64,true)!;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(taskId))throw new Error("invalid_task_id");
+  const messageType=str(a.message_type,"message_type",32,true)!;
+  if(!["analysis","review","correction","context","follow_up"].includes(messageType))throw new Error("invalid_task_message_type");
+  const message=str(a.content,"content",12000,true)!;
+  const elevated=adminDb();
+  const {data:job,error:jobError}=await elevated.from("qnexus_operator_jobs").select("id,user_id,oauth_client_id").eq("id",taskId).eq("user_id",userId).eq("oauth_client_id",clientId||"native").maybeSingle();
+  if(jobError||!job)throw new Error("operator_task_not_found");
+  const {data:event,error:eventError}=await elevated.from("qnexus_operator_job_events").insert({job_id:taskId,user_id:userId,oauth_client_id:clientId||"native",participant_type:"external_ai",participant_id:clientId||"first_party",message_type:messageType,correlation_id:str(a.correlation_id,"correlation_id",128)||null,content:safeOperatorStorage({text:message})}).select("id,participant_type,participant_id,message_type,correlation_id,content,created_at").single();
+  if(eventError||!event)throw new Error("operator_task_message_store_failed");
+  await audit(db,userId,null,"external_ai","operator.task.message",{task_id:taskId,event_id:event.id,message_type:messageType});
+  return toolResult({accepted:true,task_id:taskId,event});
+ }
  if(name==="quolab.circuit_researcher.import_code"){
   const source=str(a.source_code,"source_code",50000,true)!;
   if(!source.trim())throw new Error("researcher_source_code_required");
@@ -333,8 +372,9 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  if(name==="quolab.operator.execute"){
   const goal=str(a.goal,"goal",12000,true)!;
-  const allowed=Array.isArray(a.allowed_tools)?a.allowed_tools:[];
-  if(!allowed.length||allowed.length>24||allowed.some((x:unknown)=>typeof x!=="string"||!toolDefs.some(t=>t.name===x)||x==="quolab.operator.execute"))throw new Error("invalid_allowed_tools");
+  // The gateway, not the external caller, resolves the live internal tool catalog.
+  const allowed=toolDefs.filter(t=>canUseTool(t.name,clientPermissions,clientId)&&!t.name.startsWith("quolab.operator.")&&!t.name.startsWith("quolab.oauth.clients.")).map(t=>t.name);
+  if(!allowed.length)throw new Error("operator_no_authorized_capabilities");
   const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\\/+$/,"");
   const apiKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
@@ -355,7 +395,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   let queueDb:any,job:any,workerId="mcp:"+requestId;
   try{
    queueDb=adminDb();
-   const {data,error}=await queueDb.rpc("qnexus_operator_enqueue",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_request_id:requestId,p_goal_hash:goalHash,p_request_payload:safeOperatorStorage({protocol_version:OPERATOR_PROTOCOL_VERSION,goal,allowed_tools:allowed,context:request.context})});
+   const {data,error}=await queueDb.rpc("qnexus_operator_enqueue",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_request_id:requestId,p_goal_hash:goalHash,p_request_payload:safeOperatorStorage({protocol_version:OPERATOR_PROTOCOL_VERSION,goal,authorized_tool_count:allowed.length,context:request.context})});
    if(error)throw error;
    const rows=Array.isArray(data)?data:(data?[data]:[]);
    if(!rows.length)throw new Error("operator_queue_enqueue_empty");
@@ -980,9 +1020,9 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  }),origin);
  if(msg.method==="initialize"&&!modernProtocol)return reply(200,result(msg.id,{protocolVersion:protocolVersion,capabilities:{tools:{listChanged:false},resources:{listChanged:false}},serverInfo:{name:"QuOLab Nexus MCP",version:"0.2.0"}}),origin);
  if(msg.method==="ping"&&!modernProtocol)return reply(200,result(msg.id,{}),origin);
- if(msg.method==="tools/list")return reply(200,result(msg.id,{resultType:"complete",tools:toolDefs.filter(tool=>canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId)),ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.2.0"}}}),origin);
+ if(msg.method==="tools/list"){const visible=clientAccess.clientId===null?toolDefs.filter(tool=>canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId)):toolDefs.filter(tool=>["quolab.nexus.capabilities","quolab.nexus.task.submit","quolab.nexus.task.get","quolab.nexus.task.message","quolab.nexus.task.cancel"].includes(tool.name)&&canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId));return reply(200,result(msg.id,{resultType:"complete",tools:visible,ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.3.0"}}}),origin);}
  if(msg.method==="resources/list"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);}
  if(msg.method==="resources/read"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(catalog)}],ttlMs:3600000,cacheScope:"public"}),origin);}
- if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{return reply(200,result(msg.id,await callTool(name,args,db,user.id,token,clientAccess.permissions,clientAccess.clientId)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
+ if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{if(clientAccess.clientId!==null&&!["quolab.nexus.capabilities","quolab.nexus.task.submit","quolab.nexus.task.get","quolab.nexus.task.message","quolab.nexus.task.cancel"].includes(name))throw new Error("external_mcp_tool_not_exposed");return reply(200,result(msg.id,await callTool(name,args,db,user.id,token,clientAccess.permissions,clientAccess.clientId)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
  return reply(200,error(msg.id,-32601,"Method not found"),origin);
 });
