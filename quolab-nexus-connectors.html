@@ -313,7 +313,6 @@ else if(k==='ext'){const url=normalizeExternalBaseUrl($('ext-url').value),auth=$
 const previousAssignments=NC.Assignments.all();const previousRecord=k==='ext'&&editing?S.get(editing.id):null;if(k==='ext'&&editing)NC.Assignments.remove(r.id);S.upsert(r);if(k==='ext'||k==='ai'){try{await NC.CloudStore.save(r);}catch(err){toast('Local encrypted copy saved; Supabase sync failed: '+String(err.message||err));throw err;}}
 if(k==='ext'&&editing){try{ts.forEach(tool=>NC.Assignments.bind(r.id,tool,({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext.category]));}catch(err){if(previousRecord){S.upsert(previousRecord);NC.Assignments.remove(r.id);Object.entries(previousAssignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>NC.Assignments.set(mod,kind,value)));}else S.remove(r.id);throw err;}}
 await NC.Assignments.flush();
-if(k==='ext'||k==='ai'){try{await NC.CloudStore.save(r);}catch(err){toast('Local encrypted copy saved; Supabase sync failed: '+String(err.message||err));throw err;}}
 closeDialog();render();toast(k==='loc'?'Private local connector saved on this device.':'Connector metadata and protected credential saved in Supabase Vault.');
 }
 async function loadCommunity(){try{published=await NC.Community.listPublished();dbState='ok';}catch(e){published=[];dbState=e.code==='db-missing'?'missing':'offline';}renderCommunity();await pendingCount();}
