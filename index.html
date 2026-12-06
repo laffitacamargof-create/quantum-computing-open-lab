@@ -1348,7 +1348,7 @@ class QuOLabNexusConfigSyncReader {
       if (!response.ok || !payload || typeof payload.status !== 'number') {
         throw new Error(String(payload && (payload.error || payload.message) || 'Supabase Founder connector proxy failed (HTTP ' + response.status + ').'));
       }
-      return payload;
+      return Object.assign({}, payload, { source:'founder', connector:cloudFounder.connector_id });
     }
     throw new Error('No Founder connector is configured in Supabase for ' + kind.toUpperCase() + '. Set the Founder default in Nexus Connectors before using this fallback.');
   }
