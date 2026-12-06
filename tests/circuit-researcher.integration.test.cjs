@@ -98,6 +98,25 @@ check('Notebook to Open Lab edit session exposes Save and Return',()=>{
   has(files.openLab,/if\(d\.type === 'QCOL_OPEN_ARCHITECT_EDIT'\)[\s\S]{0,500}btnBack\.style\.display=''/,'Open Lab does not show Save and Return when Notebook opens a visual cell');
   has(files.openLab,/type:\s*'OPENQ_CIRCUIT_RETURN'[\s\S]{0,250}circuitData:\s*circuitData/,'Open Lab return does not include the edited structured circuit');
 });
+check('Open Lab Bloch sphere applies exact axis and phase rotations',()=>{
+ const start=files.openLab.indexOf('function applyBlochGate('),end=files.openLab.indexOf('\nfunction addQubit()',start);
+ if(start<0||end<0)throw new Error('Bloch gate transform function missing');
+ const make=new Function('blochStates','currentBlochQubit','drawBloch','updateBlochSelector',files.openLab.slice(start,end)+';return applyBlochGate;');
+ const run=(gate,theta=0,phi=0,angle)=>{const states=[{theta,phi}],fn=make(states,0,()=>{},()=>{});fn(gate,angle);return states[0];};
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ const rz=run('RZ',Math.PI/2,0,Math.PI/4);
+ if(!close(rz.theta,Math.PI/2)||!close(rz.phi,Math.PI/4))throw new Error('RZ did not preserve latitude and rotate relative phase');
+ const s=run('S',Math.PI/2,0);
+ if(!close(s.phi,Math.PI/2))throw new Error('S must rotate phase by pi/2');
+ const t=run('T',Math.PI/2,0);
+ if(!close(t.phi,Math.PI/4))throw new Error('T must rotate phase by pi/4');
+ const rx=run('RX',0,0,Math.PI/2);
+ if(!close(rx.theta,Math.PI/2)||!close(Math.abs(rx.phi),Math.PI/2))throw new Error('RX did not rotate |0> about X');
+ const ry=run('RY',0,0,Math.PI/2);
+ if(!close(ry.theta,Math.PI/2)||!close(ry.phi,0))throw new Error('RY did not rotate |0> about Y');
+ const h=run('H');
+ if(!close(h.theta,Math.PI/2)||!close(h.phi,0))throw new Error('Hadamard did not map |0> to |+>');
+});
 check('Researcher simulator executes RX/RY/RZ imported from Notebook',()=>{
  const start=files.researcher.indexOf('/*CORE-START*/'),end=files.researcher.indexOf('/*CORE-END*/')+'/*CORE-END*/'.length;
  const sim=new Function(files.researcher.slice(start,end)+';return buildSim;')();
