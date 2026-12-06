@@ -1150,6 +1150,7 @@ async function previewPendingApp(appId) {
     const frame = document.getElementById('previewIframe');
     const modal = document.getElementById('previewAppModal');
     if (!frame || !modal) { showNotification('Preview panel unavailable'); return; }
+    frame.dataset.appId = String(app.id);
     frame.srcdoc = _buildAppBlob(app.python_code || app.pythonCode || '', app.html_code || app.htmlCode || '', app.server_url || app.serverUrl || compilerUrl || '', { slot:'cpu', connector:'', module:'quantum-app' }, app.id);
     modal.classList.add('open');
 }
