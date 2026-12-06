@@ -347,7 +347,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    catalog_version:"1.0.0",
    available_tools:toolDefs.filter(t=>allowed.includes(t.name)).map(t=>({name:t.name,inputSchema:t.inputSchema})),
    context:redactOperatorContext(obj(a.context)),
-   agent:"qnexusai" as const
+   caller_type:clientId?"external_ai":"internal_qnexusai",
+   agent:clientId?"external_ai":"qnexusai"
   };
   if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",next_action:"Continue directly with the authenticated large model; no operator operation was executed."});
   const goalHash=await sha256Hex(goal);
