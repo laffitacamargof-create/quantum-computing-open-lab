@@ -1,48 +1,44 @@
-# QuOLab Nexus API for external AI systems
+# QuOLab Nexus external AI delegation API
 
-The canonical integration point is the existing Supabase Edge Function `quolab-nexus-mcp`. No parallel MCP gateway is introduced.
+## Architecture rule
 
-## Endpoint
+External AI systems and native QNexusAi use **one shared operator core and one configured small operational model**. There is no external-only operator, second planner, or duplicated execution engine.
 
+Only the entry adapters differ:
+
+- Native QNexusAi receives a task from a signed-in QuOLab user. Its large reasoning model can plan/reason, delegate bounded operational work to the shared operator, then verify the results.
+- An external AI integration receives an objective from an authorized external model. It exposes high-level capabilities and task/result contracts, not the internal MCP tool catalog. The external model does not choose internal tool names, schemas, arguments, or execution sequences. The trusted QuOLab gateway resolves the user's identity and grants, constructs the internal operator request, and submits it to the same shared operator core.
+
+The operator returns a validated internal plan. The trusted gateway validates each step against the authenticated user's actual permissions and existing tool schemas before execution. The operator itself has no execution authority. Results are returned with task state, structured outcomes, and evidence so the calling model can perform domain-level verification.
+
+## Existing gateway (current branch snapshot)
+
+Canonical deployed MCP endpoint:
 `https://rtkcfbnoqbivylejhspv.supabase.co/functions/v1/quolab-nexus-mcp`
 
-- MCP JSON-RPC: `POST /`
-- REST compatibility: `/api/v1/<resource>`
-- Protected-resource metadata: `/.well-known/oauth-protected-resource`
+The existing MCP interface is a low-level ecosystem integration intended for trusted clients that explicitly need tool discovery. It is **not** the intended abstraction for goal-oriented external AI delegation. Do not instruct a general external model to enumerate MCP tools and operate QuOLab one call at a time when it can delegate an objective through the external task adapter.
 
-## Authentication
+## External delegation contract (target API; not yet deployed)
 
-External AI clients act on behalf of a signed-in QuOLab user. Send that user's QuOLab access token as `Authorization: Bearer <access-token>` on every request. Anonymous sessions are rejected. The account must be active. OAuth-registered clients additionally require an explicit grant for the operation class: `read`, `write`, `execute`, `connectors`, `share` or `operator`.
+- `GET /v1/capabilities`: returns only user-authorized, high-level capability descriptions and supported task categories. It must not return internal tool names, input schemas, service URLs, secrets, or tool invocation recipes.
+- `POST /v1/tasks`: accepts `request_id`, a natural-language `goal`, bounded user-provided context, and an optional desired result format. It must reject caller-supplied `user_id`, `allowed_tools`, internal tool names, tool arguments, or execution plans. Identity comes exclusively from the authenticated session/OAuth grant.
+- `GET /v1/tasks/{task_id}`: returns status and the caller-owned task result only.
+- `POST /v1/tasks/{task_id}/cancel`: requests cancellation of a caller-owned task.
 
-Never put bearer tokens in query parameters. Never pass the QuOLab token through to an upstream provider. Upstream connector credentials are resolved server-side and remain separate from the incoming QuOLab token.
+The adapter maps the authorized objective to the shared operator protocol with `caller_type: "external_ai"`. Native QNexusAi uses `caller_type: "internal_qnexusai"`. These values are audit/context labels, not permission grants. Both use the same operator service endpoint, model configuration, planner, and plan validator.
 
-## MCP lifecycle
+## Authorization and execution invariants
 
-Use the standard MCP initialization and tool discovery sequence. The gateway exposes ecosystem tools and resources and filters tools according to the authenticated OAuth client's grants. It is stateless HTTP JSON-RPC; session resumption, server-initiated notifications and full SSE are not supported unless a future release explicitly adds them.
+- Resolve the QuOLab user from the verified bearer token; never accept an identity supplied in the request body.
+- Resolve the OAuth client and its explicit user grant before exposing capabilities or accepting tasks.
+- Intersect high-level capability grants with the user's account status and the gateway's per-tool authorization checks. The external adapter must not bypass `canUseTool` or RLS.
+- The shared operator receives only the trusted internal tool catalog filtered for that user and request. That catalog is never returned to the external model.
+- Keep task ownership scoped by user and OAuth client. Status, cancellation, idempotency, and result retrieval must enforce the same ownership.
+- Redact credentials and sensitive context before operator/model calls and before persistence.
+- Validate every operator plan and every tool argument at the gateway. The operator cannot execute tools directly.
+- Destructive, publication, sharing, connector reassignment, or other consequential operations retain their existing approval requirements.
+- Cancellation must be checked between steps; a durable queue must not claim asynchronous execution until a real worker and lease/retry path are implemented.
 
-## Operator tools
+## Status
 
-- `quolab.operator.status`: readiness check; never returns service credentials.
-- `quolab.operator.plan`: optional small-operator plan proposal.
-- `quolab.operator.execute`: validates a proposed plan and invokes only tools allowed to the authenticated user. The large model must review results and verify the requested outcome.
-
-If the operator is offline, the gateway returns direct mode and the external large model may call the same allowed ecosystem tools itself. This fallback does not change the selected large model.
-
-## REST route families
-
-The existing gateway exposes ecosystem discovery, runtime status/execution, resources, connectors, connector assignment proposals, circuit and notebook artifacts, Puzzle apps, App Studio drafts, project resources, activity, workspaces, artifact sharing and OAuth client management. Discover exact schemas through MCP `tools/list`; do not infer request fields from route names.
-
-## Security and operational constraints
-
-- Tool calls are checked against user identity, account status and OAuth-client permissions.
-- User-owned records remain subject to RLS and ownership checks.
-- Connector secrets are stored through the existing Vault-backed server-side path.
-- Runtime execution requires a signed-in active user, execute permission and a healthy isolated sandbox.
-- Runtime execution is blocked when the health response does not prove Bubblewrap sandbox readiness.
-- Operator context is bounded and secret-redacted; tool schemas are revalidated by the gateway before execution.
-- Rate limiting currently includes in-memory per-isolate limits; it is not a durable cross-instance quota system.
-- Provider cooldowns are in-memory per AI gateway isolate; they are not a durable distributed circuit breaker.
-
-## Compatibility and deployment status
-
-This document describes the currently deployed gateway contract. The stricter v1 operator contract in `QNEXUSAI_OPERATOR_PROTOCOL.md` is branch source only and is not active in production. The deployed MCP function's source is not yet mirrored in this repository, so deployment must wait until source parity is established and tests pass.
+This document specifies the intended external delegation boundary. The external capability/task adapter is **not yet implemented or deployed**. The current MCP endpoint still exposes low-level tools to authorized MCP clients, and the current operator execute flow still expects an internal allowed-tool list. Do not represent goal-oriented external delegation as production-ready until the adapter, ownership checks, tests, and worker lifecycle are implemented and verified.
