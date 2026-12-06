@@ -16,6 +16,19 @@ require('../../quolab-nexus-connectors-core.js');
 
 (async () => {
   const NC = global.QuOLabNexusConnectors;
+  NC.Assignments._ready = true;
+  NC.Assignments._cache = Object.create(null);
+  NC.Assignments._revision = Object.create(null);
+  NC.Assignments._headers = async () => ({ apikey:'test', Authorization:'Bearer test', 'Content-Type':'application/json', Prefer:'return=representation' });
+  global.fetch = async (url, options={}) => {
+    if (String(url).includes('/rpc/nexus_set_connector_route')) {
+      const body = JSON.parse(options.body || '{}');
+      const key = body.p_module_id + '.' + body.p_resource_kind;
+      const revision = Number(NC.Assignments._revision[key] || 0) + 1;
+      return new Response(JSON.stringify({ module_id:body.p_module_id, resource_kind:body.p_resource_kind, connector_ids:body.p_connector_ids || [], revision }), { status:200, headers:{'Content-Type':'application/json'} });
+    }
+    return new Response('ok', { status:200, headers:{'Content-Type':'application/json'} });
+  };
   const make = async (name, category, tools=[]) => {
     const rec = await NC.Make.ext({ name, category, baseUrl:'https://api.example.test/v1', auth:'apikey', tools, usage:'always' });
     NC.Store.upsert(rec);
@@ -104,8 +117,17 @@ require('../../quolab-nexus-connectors-core.js');
   );
   NC.Store.remove(credentialUrl.id);
 
+  const publishedCpu = await make('Published App CPU','classical');
+  NC.Assignments.bind(publishedCpu.id,'published_app','cpu');
+  assert.equal(NC.Assignments.get('quantum-app','cpu'), publishedCpu.id);
+  assert.equal(NC.Assignments.get('quantum-puzzle','cpu').includes(publishedCpu.id), false);
+
   const ai = await NC.Make.ai({name:'AI once',provider:'other',usage:'once'});
+  const ai2 = await NC.Make.ai({name:'AI backup',provider:'other',usage:'always'});
+  ai.ai.priority = 200; ai2.ai.priority = 100;
+  NC.Store.upsert(ai); NC.Store.upsert(ai2);
   assert.equal(ai.usage,'always');
+  assert.deepEqual(NC.ai.list('chat').map(x=>x.id).slice(0,2),[ai2.id,ai.id]);
   assert.equal(typeof NC.Vault.open,'undefined');
   assert.equal(typeof NC.ext._headers,'undefined');
   assert.equal(typeof NC.ext._url,'undefined');
@@ -118,5 +140,7 @@ require('../../quolab-nexus-connectors-core.js');
   catch (e) { routeError=e.code; }
   assert.equal(routeError,'assigned-unavailable');
   NC.Store.remove(offCpu.id);
+  NC.Store.remove(publishedCpu.id);
+  await NC.Assignments.flush();
   console.log('Nexus Connectors slot and API boundary checks passed');
 })().catch(err => { console.error(err); process.exitCode=1; });
