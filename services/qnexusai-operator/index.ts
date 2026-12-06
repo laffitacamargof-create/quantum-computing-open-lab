@@ -38,7 +38,7 @@ function constantTimeEqual(a: string, b: string): boolean {
 function modelConfigured() {
   return Boolean(SERVICE_KEY.length >= MIN_SERVICE_KEY_LENGTH && MODEL_BASE_URL.startsWith("https://") && MODEL_API_KEY && MODEL_NAME);
 }
-async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+async function readBoundedText(response: Request | Response, maxBytes: number): Promise<string> {
   const declared = Number(response.headers.get("content-length") || 0);
   if (declared > maxBytes) throw new Error("response_too_large");
   if (!response.body) return "";
