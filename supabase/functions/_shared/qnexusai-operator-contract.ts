@@ -18,7 +18,9 @@ export type OperatorRequest = {
   catalog_version: string;
   available_tools: OperatorTool[];
   context: Record<string, unknown>;
-  agent: "qnexusai";
+  /** Distinguishes the authenticated entry path; both paths use this same operator core. */
+  caller_type: "internal_qnexusai" | "external_ai";
+  agent: "qnexusai" | "external_ai";
 };
 export type OperatorStep = {
   step_id: string;
@@ -59,7 +61,11 @@ const safeId = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9._:-]{8,128}
 
 export function validateOperatorRequest(v: unknown): v is OperatorRequest {
   if (!isRecord(v) || v.protocol_version !== OPERATOR_PROTOCOL_VERSION ||
-      !safeId(v.request_id) || v.agent !== "qnexusai" ||
+      !safeId(v.request_id) ||
+      !["internal_qnexusai", "external_ai"].includes(String(v.caller_type)) ||
+      !["qnexusai", "external_ai"].includes(String(v.agent)) ||
+      (v.caller_type === "internal_qnexusai" && v.agent !== "qnexusai") ||
+      (v.caller_type === "external_ai" && v.agent !== "external_ai") ||
       typeof v.goal !== "string" || !v.goal.trim() || v.goal.length > MAX_GOAL_CHARS ||
       typeof v.catalog_version !== "string" || v.catalog_version.length > 80 ||
       !Array.isArray(v.available_tools) || v.available_tools.length < 1 ||
