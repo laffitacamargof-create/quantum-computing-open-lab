@@ -95,4 +95,7 @@ Deno.test("redacts bearer tokens, JWTs and common provider keys embedded in free
   const safe = redactOperatorText(`Authorization: Bearer ${jwt}; key=${providerKey}`);
   if (safe.includes(jwt) || safe.includes(providerKey)) throw new Error("free-text credential leaked");
   if (!safe.includes("[REDACTED]")) throw new Error("bearer token was not redacted");
+  const pem = "-----BEGIN PRIVATE KEY-----\\nnot-a-real-private-key-material\\n-----END PRIVATE KEY-----";
+  const broader = redactOperatorText("api_key=secret-value-123; Basic abcdefghijklmnopqrstuvwxyz123456; " + pem);
+  if (broader.includes("secret-value-123") || broader.includes("abcdefghijklmnopqrstuvwxyz123456") || broader.includes("not-a-real-private-key-material")) throw new Error("additional credential pattern leaked");
 });
