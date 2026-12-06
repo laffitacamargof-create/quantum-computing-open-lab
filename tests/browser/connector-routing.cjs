@@ -103,6 +103,17 @@ async function runProfile(browser, profile) {
     }
     if(url.pathname.endsWith('/nexus_connector_routes')&&req.method()==='GET')
       return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(Array.from(mockRoutes.values()))});
+    // Founder defaults are cloud routes now; the legacy local engine URL is
+    // deliberately not treated as a substitute for a configured Founder slot.
+    if(url.pathname.endsWith('/nexus_founder_connector_routes')&&req.method()==='GET') {
+      const kind=(url.searchParams.get('resource_kind')||'').replace(/^eq\./,'');
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(kind==='cpu'?[{resource_kind:'cpu',connector_id:'founder-cpu',revision:1}]:[])});
+    }
+    if(url.pathname.endsWith('/functions/v1/quolab-nexus-connector-proxy')&&req.method()==='POST') {
+      const body=JSON.parse(req.postData()||'{}');
+      if(body.resource_kind==='cpu'&&body.module_id==='architect-pro') hits.founder++;
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:200,headers:{'content-type':'application/json'},text:JSON.stringify({marker:'founder'})})});
+    }
     return route.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'});
   });
   await context.route(/^https:\/\/(a|b|founder)\.test\//, async route => {
@@ -152,10 +163,9 @@ async function runProfile(browser, profile) {
   await page.evaluate(id => window.QuOLabNexusConnectors.Assignments.unbind(id, 'notebook'), ids.a);
   resetHits();
   r = await call(page, NOTEBOOK, probe);
-  const founderTrace = networkTrace.filter(x => x.url.includes('founder.test')).slice(-2);
-  const effectiveEngineUrl = await page.evaluate(() => window.QuOLabNexusCore.getEngineUrl());
-  cases.caso2 = { source: r.source, marcador: marker(r), founderHits: hits.founder, engineUrl: effectiveEngineUrl, founderTrace };
-  check('caso2 usa Founder', r.ok && r.source === 'founder' && marker(r) === 'founder' && hits.founder === 1 && effectiveEngineUrl === FOUNDER, Object.assign({}, r, { founderHits: hits.founder, engineUrl: effectiveEngineUrl, founderTrace }));
+  const founderTrace = networkTrace.filter(x => x.url.includes('/quolab-nexus-connector-proxy')).slice(-2);
+  cases.caso2 = { source: r.source, marcador: marker(r), founderHits: hits.founder, founderTrace };
+  check('caso2 usa Founder cloud route', r.ok && r.source === 'founder' && marker(r) === 'founder' && hits.founder === 1, Object.assign({}, r, { founderHits: hits.founder, founderTrace }));
   check('caso2 no usa A', hits.a === 0, hits);
 
   // Caso 3: proveedores distintos por herramienta, sin mezclarse.
