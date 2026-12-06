@@ -43,7 +43,7 @@ class NexusConnectorsModuleTests(unittest.TestCase):
         self.assertNotIn("data-tools", ai + ext)
     def test_connector_slot_rules_allow_multiplicity_only_in_puzzle(self): self.assertIn("apps:{cpu:Infinity,qpu:Infinity,storage:0}", self.core); self.assertIn("open_lab:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("notebook:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("normalizeExclusiveState", self.ui)
     def test_published_quantum_apps_have_independent_route(self):
-        self.assertIn("published_app:{cpu:1,qpu:1,storage:0}", self.core)
+        self.assertIn("published_app:{cpu:1,qpu:1,storage:1}", self.core)
         self.assertIn("published_app:'quantum-app'", self.core)
         self.assertIn("published_app:'Published Quantum Apps'", self.ui)
     def test_connector_configuration_is_supabase_backed(self):
