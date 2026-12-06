@@ -136,6 +136,8 @@ assert.match(index, /const mod = appId \? 'quantum-app' : rootMod/);
 assert.match(index, /Assignments\.get\('quantum-app', slot\)/);
 assert.match(index, /QCOL_PUBLISH_READY/);
 assert.match(index, /QCOL_STUDIO_SYNC_CANCEL/);
+assert.match(index, /isNestedRelay/);
+assert.match(puzzle, /__nexusNestedStudioRelay/);
 assert.match(studio, /nexusModule:'quantum-app'/);
 assert.match(studio, /No publication confirmation arrived/);
 assert.match(core, /nexus_submit_connector/);
