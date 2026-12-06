@@ -1631,9 +1631,17 @@ window.addEventListener('message', async function(e) {
         return;
     }
 
-    if (data.type === 'QCOL_STUDIO_SYNC_APP') {
-        // The shell validates the exact Studio iframe and marks this one-hop relay.
-        if (e.origin !== location.origin || e.source !== window.parent || data.__nexusStudioRelay !== true) return;
+    if (data.type === 'QCOL_STUDIO_SYNC_CANCEL' || data.type === 'QCOL_STUDIO_SYNC_APP') {
+        if (e.origin !== location.origin) return;
+        // Nested Studio events are validated here, then sent through the shell's
+        // broker so both Studio entry points use the same publisher and ACK path.
+        if (studioIframe && e.source === studioIframe.contentWindow) {
+            try { window.parent.postMessage({ type:'NEXUS_STUDIO_EVENT', message:Object.assign({}, data, { __nexusNestedStudioRelay:true }) }, location.origin); } catch (_) {}
+            return;
+        }
+        // The shell validates the Studio source and marks this one-hop relay.
+        if (e.source !== window.parent || data.__nexusStudioRelay !== true) return;
+        if (data.type === 'QCOL_STUDIO_SYNC_CANCEL') return;
         const requestId = typeof data.requestId === 'string' ? data.requestId : null;
         const appId = String(data.appId || (data.appData && data.appData.id) || '');
         const appData = data.appData && typeof data.appData === 'object' ? data.appData : null;
