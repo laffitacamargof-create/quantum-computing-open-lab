@@ -130,7 +130,7 @@ check('Open Lab and Notebook resolve CPU status from the authoritative shell bro
  has(files.notebook,/async function useNexusExternalEngine\(\)[\s\S]{0,900}api\.getRoutes\('architect-pro'\)/,'Notebook still relies on its iframe-local connector cache');
 });
 check('Quantum Puzzle uses the shell broker marker even before its iframe cache hydrates',()=>{
- has(files.puzzle,/if\(window\.QuOLabNexusAPI\s*\|\|\s*window\.QuOLabNexusReady\)[\s\S]{0,120}nexus-connectors\.invalid/,'Puzzle still requires an iframe-local connector record before routing');
+ has(files.puzzle,/if\s*\(\s*window\.QuOLabNexusAPI\s*\|\|\s*window\.QuOLabNexusReady\s*\)[\s\S]{0,120}nexus-connectors\.invalid/,'Puzzle still requires an iframe-local connector record before routing');
 });
 check('Researcher confirms the shell build handshake and avoids forced cache reloads', () => {
   has(files.researcher, /NEXUS_MODULE_BUILD/, 'Missing shell build handshake');
