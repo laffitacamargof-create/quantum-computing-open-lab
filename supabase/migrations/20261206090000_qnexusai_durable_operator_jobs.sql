@@ -187,7 +187,7 @@ create or replace function private.qnexus_start_operator_step(
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_count integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -204,7 +204,7 @@ begin
   get diagnostics v_count = row_count;
   return v_count = 1;
 end;
-$;
+$$;
 
 create or replace function private.qnexus_finish_operator_step(
   p_job_id uuid, p_step_id text, p_state text,
@@ -213,7 +213,7 @@ create or replace function private.qnexus_finish_operator_step(
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_count integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -229,14 +229,14 @@ begin
   get diagnostics v_count = row_count;
   return v_count = 1;
 end;
-$;
+$$;
 
 create or replace function private.qnexus_request_operator_cancel(p_job_id uuid, p_user_id uuid, p_oauth_client_id text)
 returns boolean
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_count integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -251,7 +251,7 @@ begin
   get diagnostics v_count = row_count;
   return v_count = 1;
 end;
-$;
+$$;
 
 revoke all on function private.qnexus_start_operator_step(uuid, text, integer, text, text) from public, anon, authenticated;
 revoke all on function private.qnexus_finish_operator_step(uuid, text, text, jsonb, jsonb, text) from public, anon, authenticated;
@@ -270,7 +270,7 @@ create or replace function public.qnexus_operator_enqueue(
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_id uuid; v_created boolean := false;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -288,14 +288,14 @@ begin
   return query select j.id,j.state,j.goal_hash,j.result_payload,v_created
     from private.qnexus_operator_jobs j where j.id=v_id;
 end;
-$;
+$$;
 
 create or replace function public.qnexus_operator_start_job(p_job_id uuid, p_worker_id text, p_lease_seconds integer default 120)
 returns boolean
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_count integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -309,7 +309,7 @@ begin
   get diagnostics v_count=row_count;
   return v_count=1;
 end;
-$;
+$$;
 
 create or replace function public.qnexus_operator_start_step(
   p_job_id uuid,p_step_id text,p_ordinal integer,p_tool_name text,p_arguments_hash text
@@ -317,7 +317,7 @@ create or replace function public.qnexus_operator_start_step(
 language sql
 security definer
 set search_path = pg_catalog, private
-as $ select private.qnexus_start_operator_step(p_job_id,p_step_id,p_ordinal,p_tool_name,p_arguments_hash); $;
+as $$ select private.qnexus_start_operator_step(p_job_id,p_step_id,p_ordinal,p_tool_name,p_arguments_hash); $;
 
 create or replace function public.qnexus_operator_finish_step(
   p_job_id uuid,p_step_id text,p_state text,p_result jsonb default null,
@@ -326,7 +326,7 @@ create or replace function public.qnexus_operator_finish_step(
 language sql
 security definer
 set search_path = pg_catalog, private
-as $ select private.qnexus_finish_operator_step(p_job_id,p_step_id,p_state,p_result,p_evidence,p_error_code); $;
+as $$ select private.qnexus_finish_operator_step(p_job_id,p_step_id,p_state,p_result,p_evidence,p_error_code); $;
 
 create or replace function public.qnexus_operator_finish_job(
   p_job_id uuid,p_worker_id text,p_state text,p_result jsonb default null,p_error_code text default null
@@ -334,7 +334,7 @@ create or replace function public.qnexus_operator_finish_job(
 language sql
 security definer
 set search_path = pg_catalog, private
-as $ select private.qnexus_finish_operator_job(p_job_id,p_worker_id,p_state,p_result,p_error_code); $;
+as $$ select private.qnexus_finish_operator_job(p_job_id,p_worker_id,p_state,p_result,p_error_code); $;
 
 revoke all on function public.qnexus_operator_enqueue(uuid,text,text,text,jsonb) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_start_job(uuid,text,integer) from public, anon, authenticated;
@@ -354,7 +354,7 @@ create or replace function public.qnexus_operator_record_usage(
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_id bigint;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -365,7 +365,7 @@ begin
   returning id into v_id;
   return v_id;
 end;
-$;
+$$;
 revoke all on function public.qnexus_operator_record_usage(uuid,text,uuid,text,integer,jsonb) from public, anon, authenticated;
 grant execute on function public.qnexus_operator_record_usage(uuid,text,uuid,text,integer,jsonb) to service_role;
 
@@ -376,7 +376,7 @@ create or replace function public.qnexus_operator_get_job(
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_result jsonb;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -401,7 +401,7 @@ begin
   where j.id=p_job_id and j.user_id=p_user_id and j.oauth_client_id=left(p_oauth_client_id,128);
   return v_result;
 end;
-$;
+$$;
 
 create or replace function public.qnexus_operator_add_event(
   p_job_id uuid,p_user_id uuid,p_oauth_client_id text,p_participant_type text,
@@ -410,7 +410,7 @@ create or replace function public.qnexus_operator_add_event(
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_event jsonb;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -431,7 +431,7 @@ begin
   returning jsonb_build_object('id',id,'job_id',job_id,'participant_type',participant_type,'participant_id',participant_id,'message_type',message_type,'correlation_id',correlation_id,'content',content,'created_at',created_at) into v_event;
   return v_event;
 end;
-$;
+$$;
 revoke all on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) from public, anon, authenticated;
 grant execute on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) to service_role;
 
@@ -440,7 +440,7 @@ returns boolean
 language sql
 security definer
 set search_path = pg_catalog, private
-as $ select private.qnexus_request_operator_cancel(p_job_id,p_user_id,p_oauth_client_id); $;
+as $$ select private.qnexus_request_operator_cancel(p_job_id,p_user_id,p_oauth_client_id); $;
 
 revoke all on function public.qnexus_operator_get_job(uuid,uuid,text) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_cancel_job(uuid,uuid,text) from public, anon, authenticated;
