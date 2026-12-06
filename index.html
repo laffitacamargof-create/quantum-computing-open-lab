@@ -1401,8 +1401,11 @@ class QuOLabNexusConfigSyncReader {
       if (!puzzleFrame || event.source !== puzzleFrame.contentWindow) return;
     } else if (rootMod === 'quantum-app-studio') {
       const puzzleFrame = iframes['quantum-puzzle'];
-      const studioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
-      if (!studioFrame || event.source !== studioFrame.contentWindow) return;
+      const nestedStudioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
+      const directStudioFrame = iframes['quantum-app-studio'];
+      const isNestedStudio = !!(nestedStudioFrame && event.source === nestedStudioFrame.contentWindow);
+      const isDirectStudio = !!(directStudioFrame && event.source === directStudioFrame.contentWindow);
+      if (!isNestedStudio && !isDirectStudio) return;
     } else if (!TOOL_OF[rootMod]) return;
     if (data.type === 'OPENQ_API_REGISTER') {
       const apiMod = mod;
