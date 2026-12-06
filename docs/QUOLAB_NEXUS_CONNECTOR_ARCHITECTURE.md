@@ -51,3 +51,18 @@ The branch contains the matching SQL migrations under `supabase/migrations/`. Th
 The deployed Supabase project currently has the tables, RLS policies, RPCs and three Edge Functions. Its connector and route tables are empty, so there are no pre-existing cloud connector records to migrate at the database level. Existing device-local external/AI connectors are migrated to the authenticated account when the Connectors page loads; private local connector packages remain local.
 
 End-to-end tests that require a real Founder key and actual external CPU/QPU/Storage providers must be run after the founder defaults and provider credentials are configured.
+
+## Route invalidation and runtime enforcement
+
+- Every tool identity exposes independent CPU, QPU and Storage slots. Quantum Puzzle may attach multiple connectors to a slot; other tools use one connector per slot.
+- Supabase route rows are authoritative. Browser-local tool tags are derived from the route rows after initialization and are never replayed over a newer server assignment.
+- The shell broker refreshes route assignments before each API decision. Published app frames are identified by their app ID and use the `quantum-app` route identity, not Quantum Puzzle or Studio routes.
+- Published app Python execution and app-side API calls go through the same broker and connector assignments. The legacy server URL is not used as an execution bypass.
+- Disabling or deleting a connector removes its ID from all route arrays in the same database transaction and increments the affected route revisions. A tool then resolves through its own assignment, the founder fallback, or an explicit no-route error.
+- Cloud connector metadata is refreshed on a short cache window; private local connectors remain device-local.
+
+## AI and community boundaries
+
+- AI providers are stored separately from CPU/QPU/Storage assignments. Multiple providers may be enabled; calls are attempted in ascending priority order until one succeeds.
+- API secrets are stored in Supabase Vault and are never included in public connector manifests.
+- Private local connectors remain local. A community connector is published only through the explicit review workflow; the public catalog contains its validated manifest and code, not private credentials.
