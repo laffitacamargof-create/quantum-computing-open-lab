@@ -1410,7 +1410,6 @@ class QuOLabNexusConfigSyncReader {
       if (isPublishedAppRelay) {
         if (event.source !== puzzleFrame.contentWindow || String(puzzleFrame.contentWindow.__QUANTUM_ACTIVE_APP_ID || '') !== appId) return;
       } else if (event.source !== appFrame.contentWindow || String(appFrame.dataset.appId || '') !== appId) return;
-      if (data.type === 'OPENQ_API_REGISTER') { reply({type:'OPENQ_API_ROUTES',id:data.id,ok:false,error:'Published apps cannot register or change Nexus routes.'}); return; }
     } else if (rootMod === 'quantum-puzzle') {
       const puzzleFrame = iframes['quantum-puzzle'];
       if (!puzzleFrame || event.source !== puzzleFrame.contentWindow) return;
