@@ -1004,7 +1004,7 @@
   };
 
   async function validateAssignedRoute(moduleId, kind, tool) {
-    await Assignments.refresh();
+    if (!o.skipRefresh) await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
     if (assigned === 'founder') return { source:'founder', name:'Founder' };
     const ids = Array.isArray(assigned) ? assigned : (assigned ? [assigned] : []);
