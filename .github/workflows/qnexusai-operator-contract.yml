@@ -24,4 +24,4 @@ jobs:
         run: |
           deno check services/qnexusai-operator/index.ts
           deno check supabase/functions/quolab-nexus-mcp/index.ts
-          deno test supabase/functions/_shared/qnexusai-operator-contract.test.ts supabase/migrations/qnexusai-durable-operator-jobs.test.ts
+          deno test --allow-read=supabase/migrations supabase/functions/_shared/qnexusai-operator-contract.test.ts supabase/migrations/qnexusai-durable-operator-jobs.test.ts
