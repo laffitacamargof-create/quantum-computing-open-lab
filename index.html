@@ -1394,7 +1394,7 @@ class QuOLabNexusConfigSyncReader {
     if (data.module && data.module !== mod) return;
     const reply = payload => { try { event.source.postMessage(payload, '*'); } catch (_) {} };
     if (['OPENQ_API_REQUEST','OPENQ_GET_API_ROUTES','OPENQ_API_REGISTER'].includes(data.type)) {
-      try { await ensureNexusRoutes(data.type !== 'OPENQ_API_REQUEST'); }
+      try { await ensureNexusRoutes(true); }
       catch (error) {
         reply({ type:data.type === 'OPENQ_API_REQUEST' ? 'OPENQ_API_RESULT' : 'OPENQ_API_ROUTES', id:data.id, ok:false, error:String(error && error.message || error) });
         return;
@@ -1475,7 +1475,7 @@ class QuOLabNexusConfigSyncReader {
         }
         if (hasNexusRoute(apiMod, slot, data.connector)) {
           if (!nx || typeof nx.requestAssigned !== 'function') throw new Error('Nexus Connectors broker is unavailable');
-          result = await nx.requestAssigned({ moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat', connector:data.connector, method, path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout, skipRefresh:!!appId });
+          result = await nx.requestAssigned({ moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat', connector:data.connector, method, path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout, skipRefresh:true });
         } else {
           if (!founderFallbackAllowed(apiMod, slot)) throw new Error('No automatic Founder fallback is permitted. Assign a Nexus connector or explicitly authorize “Return to Founder” in Nexus Connectors.');
           result = await requestFounderFallback(apiMod, slot, data, method);
