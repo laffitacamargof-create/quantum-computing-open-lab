@@ -404,12 +404,12 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   ];
   const request={protocol_version:OPERATOR_PROTOCOL_VERSION,request_id:crypto.randomUUID(),goal,catalog_version:"1.0.0",available_tools:nativeTools,context:redactOperatorContext(obj(a.context)),caller_type:"internal_qnexusai" as const,agent:"qnexusai" as const};
   if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",steps:[],next_action:"Execute the large-model action plan directly."});
-  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),30000);
   try{
    const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify(request)});
    if(!response.ok)return toolResult({available:false,mode:"direct",reason:"operator_http_"+response.status,steps:[],next_action:"Execute the large-model action plan directly."});
    const plan=await response.json();
-   if(!validateOperatorPlan(plan,request)||plan.steps.length>3)return toolResult({available:false,mode:"direct",reason:"operator_invalid_or_empty_plan",steps:[],next_action:"Execute the large-model action plan directly."});
+   if(!validateOperatorPlan(plan,request)||plan.steps.length>20)return toolResult({available:false,mode:"direct",reason:"operator_invalid_or_empty_plan",steps:[],next_action:"Execute the large-model action plan directly."});
    for(const step of plan.steps){
     const args=step&&step.arguments;
     if(!step||!args||typeof args!=="object"||Array.isArray(args))return toolResult({available:false,mode:"direct",reason:"operator_step_invalid",steps:[],next_action:"Execute the large-model action plan directly."});
