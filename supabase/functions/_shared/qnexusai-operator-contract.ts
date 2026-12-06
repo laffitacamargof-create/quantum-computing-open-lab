@@ -7,6 +7,7 @@
 export const OPERATOR_PROTOCOL_VERSION = "1.0.0";
 export const MAX_GOAL_CHARS = 12_000;
 export const MAX_STEPS = 20;
+export const MAX_AVAILABLE_TOOLS = 64;
 export const MAX_ARGUMENT_BYTES = 64_000;
 export const MAX_CONTEXT_BYTES = 24_000;
 
@@ -69,7 +70,7 @@ export function validateOperatorRequest(v: unknown): v is OperatorRequest {
       typeof v.goal !== "string" || !v.goal.trim() || v.goal.length > MAX_GOAL_CHARS ||
       typeof v.catalog_version !== "string" || v.catalog_version.length > 80 ||
       !Array.isArray(v.available_tools) || v.available_tools.length < 1 ||
-      v.available_tools.length > 24 || !isRecord(v.context) || bytes(v.context) > MAX_CONTEXT_BYTES) return false;
+      v.available_tools.length > MAX_AVAILABLE_TOOLS || !isRecord(v.context) || bytes(v.context) > MAX_CONTEXT_BYTES) return false;
   const names = new Set<string>();
   for (const tool of v.available_tools) {
     if (!isRecord(tool) || typeof tool.name !== "string" || !tool.name.startsWith("quolab.") ||
@@ -86,7 +87,7 @@ export function validateOperatorPlan(v: unknown, request: OperatorRequest): v is
   const allowed = new Set(request.available_tools.map(t => t.name));
   const seen = new Set<string>();
   for (const step of v.steps) {
-    if (!isRecord(step) || !safeId(step.step_id) || seen.has(step.step_id) ||
+    if (!isRecord(step) || typeof step.step_id !== "string" || !safeId(step.step_id) || seen.has(step.step_id) ||
         typeof step.tool !== "string" || !allowed.has(step.tool) ||
         !isRecord(step.arguments) || bytes(step.arguments) > MAX_ARGUMENT_BYTES) return false;
     if (step.purpose !== undefined && (typeof step.purpose !== "string" || step.purpose.length > 300)) return false;
