@@ -1629,72 +1629,48 @@ window.addEventListener('message', async function(e) {
     }
 
     if (data.type === 'QCOL_STUDIO_SYNC_APP') {
-        const { appId, appData } = data;
-        
-        if (window.quantumSync && window.quantumSync.isReady) {
-            try {
-                const result = await window.quantumSync.submitApp({
-                    id: appData.id || appId,
-                    name: appData.name || appData.title || 'Untitled',
-                    title: appData.title || appData.name || 'Untitled',
-                    description: appData.description || '',
-                    tags: appData.tags || '',
-                    pythonCode: appData.pythonCode || '',
-                    htmlCode: appData.htmlCode || '',
-                    serverUrl: appData.serverUrl || '',
-                    duration: appData.duration || 8
-                });
-                
-                showNotification(`☁️ App "${result.title}" sincronizada con la nube (pendiente)`);
-                
-                await window.renderPendingList();
-                window.renderTagFilters();
-                await window.renderPublishedApps();
-                
-                if (e.source) {
-                    e.source.postMessage({
-                        type: 'QCOL_STUDIO_SYNC_CONFIRMED',
-                        appId: appId,
-                        success: true,
-                        title: result.title
-                    }, e.origin);
-                }
-            } catch (error) {
-                console.error('❌ Error sincronizando desde Studio:', error);
-                showNotification('❌ Error al sincronizar: ' + error.message);
-                
-                if (e.source) {
-                    e.source.postMessage({
-                        type: 'QCOL_STUDIO_SYNC_CONFIRMED',
-                        appId: appId,
-                        success: false,
-                        error: error.message
-                    }, e.origin);
-                }
-            }
-        } else {
-            console.warn('⚠️ Quantum Sync no disponible, guardando localmente');
-            const pending = JSON.parse(localStorage.getItem('qcol_pending_quantum_apps') || '[]');
-            const existing = pending.find(p => p.id === appId);
-            if (existing) {
-                Object.assign(existing, appData);
-            } else {
-                pending.push(appData);
-            }
-            localStorage.setItem('qcol_pending_quantum_apps', JSON.stringify(pending));
-            showNotification(`📦 App "${appData.title}" guardada localmente`);
-            
-            await window.renderPendingList();
-            
-            if (e.source) {
-                e.source.postMessage({
-                    type: 'QCOL_STUDIO_SYNC_CONFIRMED',
-                    appId: appId,
-                    success: true,
-                    local: true
-                }, e.origin);
-            }
+        if (!studioIframe || e.source !== studioIframe.contentWindow || e.origin !== location.origin) return;
+        const requestId = typeof data.requestId === 'string' ? data.requestId : null;
+        const appId = String(data.appId || (data.appData && data.appData.id) || '');
+        const appData = data.appData && typeof data.appData === 'object' ? data.appData : null;
+        const respond = payload => {
+            try { studioIframe.contentWindow.postMessage(Object.assign({ type:'QCOL_STUDIO_SYNC_CONFIRMED', requestId, appId }, payload), location.origin); } catch (_) {}
+        };
+        if (!requestId || !appId || !appData || !String(appData.name || appData.title || '').trim() || !String(appData.htmlCode || appData.html_code || '').trim()) {
+            respond({ success:false, error:'Invalid publication request: request ID, app ID, name and HTML are required.' });
+            return;
         }
+        if (!window.quantumSync || !window.quantumSync.isReady || typeof window.quantumSync.publishApp !== 'function') {
+            respond({ success:false, error:'The shared Quantum Publish service is not ready. No local-only success was reported.' });
+            return;
+        }
+        try {
+            const publicationPayload = Object.assign({}, appData, {
+                id:appId,
+                name:String(appData.name || appData.title).trim(),
+                title:String(appData.title || appData.name).trim(),
+                nexusModule:'quantum-app-studio',
+                nexus_module:'quantum-app-studio',
+                nexusSlot:appData.nexusSlot || 'cpu',
+                nexusConnectorId:appData.nexusConnectorId || ''
+            });
+            const result = await window.quantumSync.publishApp(publicationPayload, { approve:canManageApps() });
+            cachedPublishedApps = cachedPublishedHTML = cachedPendingApps = cachedPendingHTML = cachedTags = null;
+            await window.quantumSync.syncAll();
+            await renderPendingList();
+            renderTagFilters();
+            await renderPublishedApps();
+            const status = result.publicationStatus === 'published' ? 'published' : 'pending';
+            showNotification(status === 'published'
+                ? 'Application published through the shared Quantum Publish service.'
+                : 'Application submitted to Quantum Publish for founder review.');
+            respond({ success:true, status, title:result.title || result.name || publicationPayload.title, warning:result.publicationWarning || '' });
+        } catch (error) {
+            console.error('Quantum App publication failed:', error);
+            respond({ success:false, error:String(error && error.message || error) });
+            showNotification('Publication failed: ' + String(error && error.message || error));
+        }
+        return;
     }
 });
 
@@ -1787,7 +1763,7 @@ async function publishPendingApp(appId) {
     }
     
     try {
-        const published = await window.quantumSync.approveApp(appId, currentUser?.id);
+        const published = await window.quantumSync.publishApp(String(appId));
         showNotification(`✅ App "${published.title}" publicada en la nube`);
         
         await window.quantumSync.syncPendingApps();
