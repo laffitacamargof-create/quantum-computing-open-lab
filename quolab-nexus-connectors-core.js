@@ -1104,7 +1104,7 @@
         routes.push({ tool, module: moduleId, tool_name: TOOLS[tool], slot: kind, source, reason, connectors });
       });
     });
-    const ai = Store.byKind('ai').filter(r => r.usage !== 'off').slice(0, 1).map(r => ({ id: r.id, name: r.name, provider: r.ai.provider }));
+    const ai = Store.byKind('ai').filter(r => r.usage !== 'off').sort((a,b) => Number(a.ai && a.ai.priority || 100) - Number(b.ai && b.ai.priority || 100)).map(r => ({ id: r.id, name: r.name, provider: r.ai.provider, model:r.ai.model || '', priority:Number(r.ai && r.ai.priority || 100) }));
     return { routes, ai_active: ai };
   }
   // Do not publish Vault.open(), key derivation, or raw credential-header helpers.
