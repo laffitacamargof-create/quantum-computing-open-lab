@@ -1222,6 +1222,14 @@ class QuOLabNexusConfigSyncReader {
 
   // Nexus connector routing: the shell is the only broker for non-AI APIs.
   const NXC = () => window.QuOLabNexusConnectors || null;
+  let nexusRoutesInitPromise = null;
+  async function ensureNexusRoutes(forceRefresh) {
+    const nx = NXC();
+    if (!nx || !nx.Assignments) throw new Error('Nexus connector core is unavailable.');
+    if (forceRefresh) return nx.Assignments.refresh();
+    if (!nexusRoutesInitPromise) nexusRoutesInitPromise = nx.Assignments.init().catch(error => { nexusRoutesInitPromise = null; throw error; });
+    return nexusRoutesInitPromise;
+  }
   const TOOL_OF = { architect:'open_lab', 'architect-pro':'notebook', 'quantum-puzzle':'apps', 'quantum-app':'published_app', 'quantum-app-studio':'app_studio', 'nexus-connectors':'chat' };
   const apiSlots = Object.create(null);
   [['architect',['cpu','qpu','storage']],['architect-pro',['cpu','qpu','storage']],['quantum-puzzle',['cpu','qpu']],['quantum-app',['cpu','qpu']],['quantum-app-studio',['cpu','qpu','storage']]].forEach(item => item[1].forEach(kind => { apiSlots[item[0]+'.'+kind] = { label:item[0]+' · '+kind.toUpperCase(), founder:kind==='cpu'?'engine':'' }; }));
@@ -1296,6 +1304,7 @@ class QuOLabNexusConfigSyncReader {
     } catch (_) { return null; }
   }
   async function routesFor(mod) {
+    await ensureNexusRoutes(false);
     const out = {}, nx = NXC();
     for (const kind of ['cpu','qpu','storage']) {
       const value = nx ? nx.Assignments.get(mod, kind) : 'founder';
@@ -1381,6 +1390,13 @@ class QuOLabNexusConfigSyncReader {
     const mod = appId ? 'quantum-app' : rootMod;
     if (data.module && data.module !== mod) return;
     const reply = payload => { try { event.source.postMessage(payload, '*'); } catch (_) {} };
+    if (['OPENQ_API_REQUEST','OPENQ_GET_API_ROUTES','OPENQ_API_REGISTER'].includes(data.type)) {
+      try { await ensureNexusRoutes(true); }
+      catch (error) {
+        reply({ type:data.type === 'OPENQ_API_REQUEST' ? 'OPENQ_API_RESULT' : 'OPENQ_API_ROUTES', id:data.id, ok:false, error:String(error && error.message || error) });
+        return;
+      }
+    }
     if (appId) {
       const puzzleFrame = iframes['quantum-puzzle'];
       const appFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('execIframe');
