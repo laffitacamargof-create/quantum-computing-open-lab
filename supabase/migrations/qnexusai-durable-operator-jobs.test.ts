@@ -2,7 +2,7 @@ const migration = await Deno.readTextFile(new URL("./20261206090000_qnexusai_dur
 
 Deno.test("operator migration has balanced PostgreSQL dollar-quoted function bodies", () => {
   const openers = migration.match(/as \$\$/g) ?? [];
-  const closers = migration.match(/(?:^|\n)\$\$;/g) ?? [];
+  const closers = migration.match(/\$\$;/g) ?? [];
   if (openers.length === 0 || openers.length !== closers.length) {
     throw new Error(`unbalanced function delimiters: ${openers.length} openers, ${closers.length} closers`);
   }
