@@ -655,8 +655,13 @@
       this._cache = cache; this._revision = revisions;
     },
     async init(options) {
-      if (this._loading && !(options && options.force)) return this._loading;
-      if (this._ready && !(options && options.force)) return true;
+      const force = !!(options && options.force);
+      if (this._loading) {
+        if (!force) return this._loading;
+        await this._loading.catch(() => {});
+      }
+      if (this._loading) return this._loading;
+      if (this._ready && !force) return true;
       this._loading = (async () => {
         try {
           const headers = await this._headers();
@@ -790,10 +795,19 @@
       return true;
     },
     remove(connectorId) {
+      const target = String(connectorId || '');
+      if (!target) return false;
+      let changed = false;
       Object.keys(this._cache).forEach(key => {
-        const value = this._cache[key], ids = Array.isArray(value) ? value.filter(id => id !== connectorId) : value === connectorId ? [] : null;
-        if (ids) { const [moduleId,kind] = key.split('.'); this.set(moduleId,kind,ids.length ? ids : 'founder'); }
+        const value = this._cache[key];
+        const current = value === 'founder' || value == null ? [] : (Array.isArray(value) ? value : [value]).map(String);
+        if (!current.includes(target)) return;
+        const next = current.filter(id => String(id) !== target);
+        const [moduleId,kind] = key.split('.');
+        this.set(moduleId,kind,next.length ? next : 'founder');
+        changed = true;
       });
+      return changed;
     },
     normalize() {
       if (!this._ready) throw NexusError('routes-not-ready', 'Cannot normalize routes before Supabase synchronization.');
