@@ -15,7 +15,7 @@ Deno.test("all private operator tables enable RLS and deny browser roles", () =>
       throw new Error(`RLS missing for ${table}`);
     }
   }
-  if (!migration.includes("revoke all on schema private from anon, authenticated;")) {
+  if (!migration.includes("revoke all on schema private from public, anon, authenticated;")) {
     throw new Error("private schema browser access was not revoked");
   }
 });
@@ -26,5 +26,7 @@ Deno.test("task event and cancellation RPCs are ownership-scoped and service-rol
     "where j.id=p_job_id and j.user_id=p_user_id and j.oauth_client_id=left(p_oauth_client_id,128)",
     "revoke all on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) from public, anon, authenticated;",
     "grant execute on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) to service_role;",
+    "revoke all on function public.qnexus_operator_renew_job_lease(uuid,text,integer) from public, anon, authenticated;",
+    "grant execute on function public.qnexus_operator_renew_job_lease(uuid,text,integer) to service_role;",
   ]) if (!migration.includes(fragment)) throw new Error(`required authorization clause missing: ${fragment}`);
 });
