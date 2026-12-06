@@ -569,7 +569,7 @@
 
   const SLOT_RULES = {
     open_lab:{cpu:1,qpu:1,storage:1}, notebook:{cpu:1,qpu:1,storage:1},
-    apps:{cpu:Infinity,qpu:Infinity,storage:0}, published_app:{cpu:1,qpu:1,storage:0}, app_studio:{cpu:1,qpu:1,storage:1}
+    apps:{cpu:Infinity,qpu:Infinity,storage:0}, published_app:{cpu:1,qpu:1,storage:1}, app_studio:{cpu:1,qpu:1,storage:1}
   };
   const TOOL_MODULE = {open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',published_app:'quantum-app',app_studio:'quantum-app-studio'};
   const ASSIGN_KIND = {classical:'cpu',quantum:'qpu',storage:'storage'};
