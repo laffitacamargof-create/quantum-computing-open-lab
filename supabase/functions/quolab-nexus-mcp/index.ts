@@ -172,6 +172,8 @@ async function requireFirstPartyAdmin(clientId:string|null,userId:string){
 async function resolveClientAccess(db:any,userId:string):Promise<{clientId:string|null;permissions:Set<string>;callerType:"internal_qnexusai"|"external_ai"}>{
  const {data:rawClientId,error:clientIdError}=await db.rpc("nexus_current_oauth_client_id");
  if(clientIdError)throw new Error("oauth_client_context_unavailable");
+ // This client identity comes from the verified-token RPC, never from JSON-RPC arguments.
+ // The OAuth grant row must also exist and be active before the external caller is classified.
  const clientId=typeof rawClientId==="string"?rawClientId.trim():"";
  if(!clientId)return {clientId:null,permissions:FULL_CLIENT_PERMISSIONS,callerType:"internal_qnexusai"};
  const {data:grant,error:grantError}=await db.from("nexus_oauth_client_permissions")
@@ -304,10 +306,14 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(parentTaskId&&!submitted.isError){
    const childId=submitted.structuredContent?.data?.job_id||null;
    const elevated=adminDb();
-   await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
+   const {error:linkError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
+   if(linkError){
+    const submittedData=submitted.structuredContent?.data;
+    return submittedData?toolResult({...sanitizeExternalTask(submittedData),follow_up_link_recorded:false}):submitted;
+   }
   }
   const submittedData=submitted.structuredContent?.data;
-  return submittedData?toolResult(sanitizeExternalTask(submittedData)):submitted;
+  return submittedData?toolResult({...sanitizeExternalTask(submittedData),...(parentTaskId?{follow_up_link_recorded:true}:{})}):submitted;
  }
  if(name==="quolab.nexus.task.get"){
   const task=await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId,callerType);
@@ -1045,7 +1051,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  let clientAccess:{clientId:string|null;permissions:Set<string>};
  try{clientAccess=await resolveClientAccess(db,user.id);}catch(e){return reply(403,{error:e instanceof Error?e.message:"oauth_client_not_authorized"},origin);}
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
- if(isRest)return await routeRest(req,requestUrl,db,user.id,token,clientAccess.permissions,clientAccess.clientId,clientAccess.callerType);
+ if(isRest){if(clientAccess.callerType==="external_ai")return reply(403,{error:"external_rest_api_not_exposed",message:"External AI clients must use the curated standard MCP task interface."},origin);return await routeRest(req,requestUrl,db,user.id,token,clientAccess.permissions,clientAccess.clientId,clientAccess.callerType);}
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
  if(msg?.jsonrpc!=="2.0"||typeof msg.method!=="string")return reply(400,error(msg?.id,-32600,"Invalid JSON-RPC request"),origin);
  const headerVersion=req.headers.get("MCP-Protocol-Version");
