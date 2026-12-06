@@ -1238,7 +1238,9 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
     const d = ev.data;
     if (!d || d.type !== 'pyCall') return;
     const iframe = document.getElementById('execIframe');
-    if (!iframe || ev.source !== iframe.contentWindow || (ev.origin !== location.origin && ev.origin !== 'null')) return;
+    const previewFrame = document.getElementById('previewIframe');
+    const validAppFrame = (iframe && ev.source === iframe.contentWindow) || (previewFrame && ev.source === previewFrame.contentWindow);
+    if (!validAppFrame || (ev.origin !== location.origin && ev.origin !== 'null')) return;
     const { id, func, args, serverUrl: appUrl, pythonCode, nexusSlot, nexusConnector, nexusModule, appId:requestAppId } = d;
     const src = ev.source;
     // Match Studio's callable-name support: quantum apps may invoke object methods
