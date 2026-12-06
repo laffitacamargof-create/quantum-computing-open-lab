@@ -105,7 +105,7 @@ async function sha256Hex(value:string):Promise<string>{
  return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
 }
 function safeOperatorStorage(value:unknown):unknown{
- const serialized=JSON.stringify(value,(key,item)=>/secret|token|password|api.?key|credential|authorization|cookie|session/i.test(key)?"[REDACTED]":typeof item==="string"?redactOperatorText(item):item);
+ const serialized=JSON.stringify(value,(key,item)=>/secret|token|password|api.?key|private.?key|signing.?key|credential|authorization|cookie|session/i.test(key)?"[REDACTED]":typeof item==="string"?redactOperatorText(item):item);
  if(serialized.length>64000)return {truncated:true,preview:serialized.slice(0,60000)};
  return JSON.parse(serialized);
 }
@@ -114,7 +114,7 @@ function containsSensitiveOperatorData(value:unknown):boolean{
  if(Array.isArray(value))return value.some(containsSensitiveOperatorData);
  if(!value||typeof value!=="object")return false;
  for(const [key,item] of Object.entries(value as Record<string,unknown>)){
-  if(/secret|token|password|api.?key|credential|authorization|cookie|session/i.test(key)||containsSensitiveOperatorData(item))return true;
+  if(/secret|token|password|api.?key|private.?key|signing.?key|credential|authorization|cookie|session/i.test(key)||containsSensitiveOperatorData(item))return true;
  }
  return false;
 }
