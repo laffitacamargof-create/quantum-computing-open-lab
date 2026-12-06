@@ -279,7 +279,25 @@ function normalizeExternalBaseUrl(value){
  if(isPrivateConnectorHost(h))throw Error('Private, reserved, loopback and link-local addresses are blocked.');
  return parsed.href.replace(/\/$/,'');
 }
-function normalizeExclusiveState(){const all=S.all();const ai=all.filter(r=>r.kind==='ai').sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));ai.forEach(r=>{if(!Array.isArray(r.tools)||r.tools.length!==1||r.tools[0]!=='chat')S.patch(r.id,x=>{x.tools=['chat'];});if(!(Number(r.ai&&r.ai.priority)>0))S.patch(r.id,x=>{x.ai.priority=100+ai.findIndex(y=>y.id===r.id)*10;});});all.filter(r=>r.kind==='ext'||r.kind==='loc').forEach(r=>{const next=Array.from(new Set((r.tools||[]).filter(tool=>tool!=='chat'&&Object.prototype.hasOwnProperty.call(names,tool))));if(next.length!==(r.tools||[]).length)S.patch(r.id,x=>{x.tools=next;});});all.filter(r=>r.kind==='ext'&&r.ext&&r.ext.category==='other').forEach(r=>S.patch(r.id,x=>{x.tools=[];x.usage='off';}));all.filter(r=>r.kind==='ext'&&r.ext&&r.ext.category!=='other').forEach(r=>(r.tools||[]).slice().forEach(tool=>{const kind=({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext.category],mod=({open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',app_studio:'quantum-app-studio'})[tool];if(!kind||!mod)return;const v=NC.Assignments.get(mod,kind),ids=v==='founder'?[]:(Array.isArray(v)?v:[v]),max=NC.SLOT_RULES[tool]&&NC.SLOT_RULES[tool][kind];if(ids.includes(r.id))return;if(ids.length<(max===undefined?0:max)){try{NC.Assignments.bind(r.id,tool,kind);}catch(_){}}else{S.patch(r.id,x=>{x.tools=(x.tools||[]).filter(t=>t!==tool);if(!x.tools.length)x.usage='off';});toast('A legacy connector exceeded a slot limit; the oldest assignment was kept.',true);}}));}
+function normalizeExclusiveState(){
+ const all=S.all();
+ const ai=all.filter(r=>r.kind==='ai').sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+ ai.forEach(r=>{
+  if(!Array.isArray(r.tools)||r.tools.length!==1||r.tools[0]!=='chat')S.patch(r.id,x=>{x.tools=['chat'];});
+  if(!(Number(r.ai&&r.ai.priority)>0))S.patch(r.id,x=>{x.ai.priority=100+ai.findIndex(y=>y.id===r.id)*10;});
+ });
+ all.filter(r=>r.kind==='ext').forEach(r=>S.patch(r.id,x=>{x.tools=[];}));
+ all.filter(r=>r.kind==='loc').forEach(r=>S.patch(r.id,x=>{x.tools=Array.from(new Set((x.tools||[]).filter(tool=>tool!=='chat'&&Object.prototype.hasOwnProperty.call(names,tool))));}));
+ const routeTools={architect:'open_lab','architect-pro':'notebook','quantum-puzzle':'apps','quantum-app':'published_app','quantum-app-studio':'app_studio'};
+ const routes=NC.Assignments.all();
+ Object.entries(routes).forEach(([moduleId,slots])=>{
+  const tool=routeTools[moduleId];if(!tool)return;
+  Object.entries(slots||{}).forEach(([kind,value])=>{
+   const ids=value==='founder'?[]:(Array.isArray(value)?value:[value]);
+   ids.forEach(id=>{const rec=S.get(id);if(rec&&rec.kind==='ext')S.patch(id,x=>{x.tools=Array.from(new Set([...(x.tools||[]),tool]));});});
+  });
+ });
+}
 function validToolsFor(r){const c=r.ext&&r.ext.category;return Object.keys(names).filter(k=>k!=='chat'&&(c==='classical'?true:c==='quantum'?['open_lab','notebook','apps','published_app','app_studio'].includes(k):c==='storage'?['open_lab','notebook','app_studio'].includes(k):false));}
 function toolPicker(r){return '<div class="tool-picker" aria-label="Select connected tools">'+validToolsFor(r).map(k=>'<button type="button" data-card-tool="'+k+'" class="'+((r.tools||[]).includes(k)?'on':'')+'" aria-pressed="'+((r.tools||[]).includes(k))+'">'+esc(names[k])+'</button>').join('')+'</div>';}
 async function setCardTool(id,tool,enabled){const current=S.get(id);if(!current||current.kind!=='ext'||tool==='chat')return;const records=S.all(),assignments=NC.Assignments.all();try{if(enabled&&current.usage==='off')S.patch(id,r=>{r.usage='always';});await NC.CloudStore.save(S.get(id));if(enabled){if(tool!=='apps')records.filter(r=>r.id!==id&&r.kind==='ext'&&r.ext&&current.ext&&r.ext.category===current.ext.category&&(r.tools||[]).includes(tool)).forEach(other=>NC.Assignments.unbind(other.id,tool));NC.Assignments.bind(id,tool,({classical:'cpu',quantum:'qpu',storage:'storage'})[current.ext.category]);}else NC.Assignments.unbind(id,tool);await NC.Assignments.flush();for(const item of S.all().filter(x=>x.kind==='ext'))await NC.CloudStore.save(item);render();toast(enabled?'Connector assigned to '+names[tool]+'.':'Connector removed from '+names[tool]+'.');}catch(e){records.forEach(r=>S.upsert(r));Object.entries(assignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>{try{NC.Assignments.set(mod,kind,value);}catch(_){}}));await NC.Assignments.flush().catch(()=>{});fail(e);render();}}
@@ -379,22 +397,18 @@ $('bridgeX').onclick=$('brClose').onclick=()=>$('bridgeOv').classList.remove('sh
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDialog();$('pendingOv').classList.remove('show');$('bridgeOv').classList.remove('show');}});
 window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;const d=window.QuOLabNexusCore.normalizeIncoming(e.data||{});if(['NEXUS_USER','NEXUS_USER_UPDATE'].includes(d.type)){user=d.user||null;pendingCount();loadFounderRoutes().then(render);}});
 NC.Assignments.normalize();
-function migrateQcolMotorCPUConnector(){
- let changed=false;
- const rec=S.all().find(r=>r&&r.kind==='ext'&&r.ext&&r.ext.category==='classical'&&(()=>{try{return new URL(r.ext.baseUrl).hostname.toLowerCase()==='francilaffita1027-qcol-motor.hf.space';}catch(_){return false;}})());
- if(!rec)return;
- if(rec.ext.auth==='apikey'){S.patch(rec.id,r=>{r.ext.auth='bearer';});changed=true;}
- for(const tool of ['open_lab','notebook','apps','app_studio']){
-  const moduleId={open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',app_studio:'quantum-app-studio'}[tool];
-  const current=NC.Assignments.get(moduleId,'cpu');
-  if(current==='founder'){
-   try{NC.Assignments.bind(rec.id,tool,'cpu');changed=true;}catch(_){}
-  }
- }
- return changed;
-}
-migrateQcolMotorCPUConnector();
-normalizeExclusiveState();loadFounderRoutes().then(render);analyze();render();refreshBridge();loadCommunity();renderRouteWarnings();NC.Store.subscribe(()=>renderRouteWarnings());setInterval(()=>{if(navigator.onLine)refreshBridge();},15000);
+render();
+NC.Assignments.init().then(async()=>{
+ normalizeExclusiveState();
+ await loadFounderRoutes();
+ analyze();render();refreshBridge();loadCommunity();renderRouteWarnings();
+}).catch(error=>{
+ console.error('[Nexus] Supabase connector configuration could not be loaded:',error);
+ fail('Supabase connector configuration could not be loaded: '+String(error&&error.message||error));
+ render();
+});
+NC.Store.subscribe(()=>{render();renderRouteWarnings();});
+setInterval(()=>{if(navigator.onLine)refreshBridge();},15000);
 })();
 </script>
 </body>
