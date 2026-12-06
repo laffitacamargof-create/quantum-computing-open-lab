@@ -950,7 +950,7 @@
       } else if (authType !== 'none' && !rec.cloudSecretAvailable) {
         throw NexusError('cloud-connectors-secret', 'The connector metadata was saved without a credential. Enter its API key or token and save again.');
       } else if (authType === 'none' && rec.cloudSecretAvailable) {
-        await this._request('/rest/v1/nexus_delete_connector_secret', {
+        await this._request('/rest/v1/rpc/nexus_delete_connector_secret', {
           method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
           body:JSON.stringify({ p_connector_id:rec.id })
         });
@@ -970,7 +970,7 @@
     },
     async remove(id) {
       if (!(await Community.init())) return false;
-      await this._request('/rest/v1/nexus_delete_connector_secret', {
+      await this._request('/rest/v1/rpc/nexus_delete_connector_secret', {
         method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
         body:JSON.stringify({ p_connector_id:id })
       }).catch(() => {});
