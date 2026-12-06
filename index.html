@@ -1475,7 +1475,7 @@ class QuOLabNexusConfigSyncReader {
         }
         if (hasNexusRoute(apiMod, slot, data.connector)) {
           if (!nx || typeof nx.requestAssigned !== 'function') throw new Error('Nexus Connectors broker is unavailable');
-          result = await nx.requestAssigned({ moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat', connector:data.connector, method, path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout });
+          result = await nx.requestAssigned({ moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat', connector:data.connector, method, path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout, skipRefresh:!!appId });
         } else {
           if (!founderFallbackAllowed(apiMod, slot)) throw new Error('No automatic Founder fallback is permitted. Assign a Nexus connector or explicitly authorize “Return to Founder” in Nexus Connectors.');
           result = await requestFounderFallback(apiMod, slot, data, method);
