@@ -312,8 +312,9 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const desiredFormat=str(a.desired_format,"desired_format",80);
   const enriched={...context,...(desiredFormat?{desired_format:desiredFormat}:{}),collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId,history}:{})}};
   const submitted=await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId,callerType);
-  if(parentTaskId&&!submitted.isError){
-   const childId=submitted.structuredContent?.data?.job_id||null;
+  const submittedData=submitted.structuredContent?.data;
+  if(parentTaskId&&submittedData?.job_id&&!submitted.isError){
+   const childId=submittedData.job_id;
    const elevated=adminDb();
    const {error:linkError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:await participantIdFor(clientId,callerType),p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
    if(linkError){
@@ -321,8 +322,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
     return submittedData?toolResult({...sanitizeExternalTask(submittedData),follow_up_link_recorded:false}):submitted;
    }
   }
-  const submittedData=submitted.structuredContent?.data;
-  return submittedData?toolResult({...sanitizeExternalTask(submittedData),...(parentTaskId?{follow_up_link_recorded:true}:{})}):submitted;
+  return submittedData?toolResult({...sanitizeExternalTask(submittedData),...(parentTaskId&&submittedData.job_id?{follow_up_link_recorded:true}:{})}):submitted;
  }
  if(name==="quolab.nexus.task.get"){
   const task=await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId,callerType);
