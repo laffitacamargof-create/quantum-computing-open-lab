@@ -60,13 +60,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const bytes = (v: unknown) => encoder.encode(JSON.stringify(v)).byteLength;
 export function redactOperatorText(value: string): string {
   return value
-    .replace(/\\bBearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi, "Bearer [REDACTED]")
-    .replace(/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b/g, "[REDACTED_JWT]")
-    .replace(/\\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}\\b/gi, "[REDACTED_API_KEY]")
-    .replace(/\\bsk_(?:live|test)_[A-Za-z0-9]{12,}\\b/gi, "[REDACTED_API_KEY]")
-    .replace(/\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/gi, "[REDACTED_TOKEN]")
-    .replace(/\\bAKIA[0-9A-Z]{16}\\b/g, "[REDACTED_AWS_KEY]")
-    .replace(/\\bAIza[0-9A-Za-z_-]{20,}\\b/g, "[REDACTED_GOOGLE_KEY]");
+    .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
+    .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}\b/gi, "[REDACTED_API_KEY]")
+    .replace(/\bsk_(?:live|test)_[A-Za-z0-9]{12,}\b/gi, "[REDACTED_API_KEY]")
+    .replace(/\bgh[pousr]_[A-Za-z0-9]{20,}\b/gi, "[REDACTED_TOKEN]")
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED_AWS_KEY]")
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[REDACTED_GOOGLE_KEY]");
 }
 const safeId = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9._:-]{8,128}$/.test(v);
 
