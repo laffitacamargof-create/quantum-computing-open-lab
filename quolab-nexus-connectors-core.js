@@ -449,8 +449,10 @@
       if (!rec || rec.kind !== 'loc') throw NexusError('no-connector', 'Local connector not found');
       if (o.tool === 'chat' || (rec.tools || []).includes('chat')) throw NexusError('denied', 'QNexusAi can only connect to AI API connectors');
       if (!rec.loc.installed) throw NexusError('not-installed', '"' + rec.name + '" is not installed on this computer');
-      if (!(rec.loc.perms && rec.loc.perms[o.tool])) throw NexusError('denied', '"' + rec.name + '" does not serve ' + (TOOLS[o.tool] || o.tool));
-      const j = await Bridge.callRaw(rec.id, o.tool, o.action, o.args);
+      const allowed = rec.loc.perms && rec.loc.perms[o.tool];
+      if (!Array.isArray(allowed)) throw NexusError('denied', '"' + rec.name + '" does not serve ' + (TOOLS[o.tool] || o.tool));
+      if (o.resourceKind && !allowed.includes(String(o.resourceKind))) throw NexusError('denied', '"' + rec.name + '" does not provide the ' + o.resourceKind + ' resource slot for ' + o.tool);
+      const j = await Bridge.callRaw(rec.id, o.tool, o.action, o.args || {});
       if (!j.ok) throw NexusError(j.code || 'connector', j.error || 'Connector error');
       return j.result;
     },
