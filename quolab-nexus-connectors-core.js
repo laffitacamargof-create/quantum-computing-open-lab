@@ -652,6 +652,7 @@
             throw NexusError('routes-load', 'Cannot load authoritative Supabase connector routes (HTTP ' + response.status + '): ' + detail.slice(0,240));
           }
           this._shape(await response.json());
+          await CloudStore.load();
           this._ready = true; this._lastError = null;
           emitChange(true);
           return true;
@@ -795,6 +796,110 @@
     },
     resolve(moduleId, kind) { const value = this.get(moduleId, kind); if (value === 'founder') return null; return (Array.isArray(value) ? value : [value]).map(id => Store.get(id)).filter(Boolean); }
   };
+  // Cloud-backed external API and AI connector metadata. Local/private connectors
+  // remain device-only; credentials are written to Supabase Vault, never to config JSON.
+  const CloudStore = {
+    _userId(token) {
+      try { const part = String(token || '').split('.')[1]; const json = JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/'))); return String(json.sub || ''); } catch (_) { return ''; }
+    },
+    async _request(path, options) {
+      const headers = await Assignments._headers();
+      const response = await fetch(Community._cfg.url + path, Object.assign({
+        headers, signal:AbortSignal.timeout(20000), cache:'no-store'
+      }, options || {}));
+      const body = await response.text();
+      let data = null; try { data = body ? JSON.parse(body) : null; } catch (_) {}
+      if (!response.ok) throw NexusError('cloud-connectors', 'Supabase connector store rejected the request (HTTP ' + response.status + '): ' + String(data && (data.message || data.details) || body || 'unknown error'));
+      return data;
+    },
+    async load() {
+      if (!(await Community.init())) return false;
+      const token = await Assignments._accessToken();
+      const userId = this._userId(token);
+      if (!userId) throw NexusError('cloud-connectors-auth', 'A valid Supabase session is required to load cloud connectors.');
+      const rows = await this._request('/rest/v1/nexus_user_api_connections?select=id,user_id,service_kind,provider,endpoint_url,model,auth_type,secret_ref,display_name,enabled,config,created_at,updated_at&order=created_at.asc', { method:'GET' });
+      const seen = new Set();
+      (Array.isArray(rows) ? rows : []).forEach(row => {
+        if (String(row.user_id) !== userId) return;
+        const old = Store.get(row.id), cfg = row.config && typeof row.config === 'object' ? row.config : {};
+        const kind = row.service_kind === 'ai' ? 'ai' : 'ext';
+        const auth = ({api_key:'apikey',bearer:'bearer',basic:'basic',oauth:'bearer',none:'none'})[row.auth_type] || 'none';
+        const rec = Object.assign({}, old || {}, {
+          id:row.id, kind, name:row.display_name || row.provider || 'Cloud connector',
+          usage:row.enabled ? ((old && old.usage) || 'always') : 'off',
+          createdAt:(old && old.createdAt) || row.created_at, updatedAt:row.updated_at,
+          cloud:true, cloudSecretAvailable:!!row.secret_ref,
+          tools:Array.isArray(cfg.tools) ? cfg.tools : (old && old.tools) || []
+        });
+        if (kind === 'ext') rec.ext = Object.assign({}, cfg, { category:row.service_kind, baseUrl:row.endpoint_url, auth });
+        else rec.ai = Object.assign({}, cfg, { provider:row.provider, url:row.endpoint_url, model:row.model, auth });
+        // Preserve the device-encrypted credential if this connector already exists here.
+        if (old && old.secrets) rec.secrets = old.secrets;
+        Store.upsert(rec); seen.add(String(row.id));
+      });
+      Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id))).forEach(r => {
+        Store.save(Store.all().filter(x => x.id !== r.id));
+      });
+      return true;
+    },
+    async save(rec) {
+      if (!rec || !['ext','ai'].includes(rec.kind)) return false;
+      if (!(await Community.init())) throw NexusError('cloud-connectors-config', 'Supabase connector storage is not configured.');
+      const token = await Assignments._accessToken(), userId = this._userId(token);
+      if (!userId) throw NexusError('cloud-connectors-auth', 'A valid Supabase account is required to save API connectors.');
+      const ext = rec.ext || {}, aiRec = rec.ai || {};
+      const serviceKind = rec.kind === 'ai' ? 'ai' : String(ext.category || '');
+      if (!['ai','classical','quantum','storage'].includes(serviceKind)) throw NexusError('cloud-connectors-kind', 'Unsupported cloud connector category.');
+      const endpoint = rec.kind === 'ai' ? (aiRec.url || aiRec.endpoint_url || '') : (ext.baseUrl || '');
+      if (!/^https:\/\//i.test(endpoint)) throw NexusError('cloud-connectors-url', 'Cloud API connectors must use HTTPS.');
+      const auth = String(rec.kind === 'ai' ? (aiRec.auth || 'apikey') : (ext.auth || 'none')).toLowerCase();
+      const authType = ({apikey:'api_key',api_key:'api_key',bearer:'bearer',basic:'basic',oauth:'oauth',none:'none'})[auth] || 'none';
+      const config = rec.kind === 'ai'
+        ? { tools:rec.tools || [], priority:Number(aiRec.priority || 100), model:aiRec.model || '', provider:aiRec.provider || '' }
+        : { category:serviceKind, via:ext.via || 'https', method:ext.method || 'POST', timeout:Number(ext.timeout || 30000), tools:rec.tools || [], permissions:rec.permissions || [] };
+      const payload = {
+        id:rec.id, user_id:userId, service_kind:serviceKind,
+        provider:rec.kind === 'ai' ? String(aiRec.provider || rec.name || 'custom') : String(ext.provider || rec.name || 'custom'),
+        endpoint_url:endpoint, model:rec.kind === 'ai' ? String(aiRec.model || '') : '',
+        auth_type:authType, display_name:String(rec.name || 'Connector').slice(0,120),
+        enabled:rec.usage !== 'off', config, updated_at:new Date().toISOString()
+      };
+      await this._request('/rest/v1/nexus_user_api_connections?on_conflict=id', {
+        method:'POST', headers:Object.assign(await Assignments._headers(), { Prefer:'resolution=merge-duplicates,return=minimal' }),
+        body:JSON.stringify(payload)
+      });
+      let secret = '';
+      try {
+        if (authType === 'basic') {
+          const user = await Vault.open(rec.secrets && rec.secrets.user);
+          const pass = await Vault.open(rec.secrets && rec.secrets.pass);
+          secret = JSON.stringify({ user, pass });
+        } else if (['api_key','bearer','oauth'].includes(authType)) {
+          secret = await Vault.open(rec.secrets && (rec.secrets.secret || rec.secrets.token || rec.secrets.apiKey));
+        }
+      } catch (error) { throw NexusError('cloud-connectors-secret', 'The connector metadata was saved, but its credential could not be opened for secure Vault synchronization. Re-enter the credential and save again.'); }
+      if (secret) {
+        await this._request('/rest/v1/rpc/nexus_store_connector_secret', {
+          method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
+          body:JSON.stringify({ p_connector_id:rec.id, p_secret:secret })
+        });
+      } else if (authType !== 'none' && !rec.cloudSecretAvailable) {
+        throw NexusError('cloud-connectors-secret', 'The connector metadata was saved without a credential. Enter its API key or token and save again.');
+      }
+      rec.cloud = true; rec.cloudSecretAvailable = !!secret || !!rec.cloudSecretAvailable;
+      return true;
+    },
+    async remove(id) {
+      if (!(await Community.init())) return false;
+      await this._request('/rest/v1/nexus_delete_connector_secret', {
+        method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
+        body:JSON.stringify({ p_connector_id:id })
+      }).catch(() => {});
+      await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(id), { method:'DELETE' });
+      return true;
+    }
+  };
+
   async function validateAssignedRoute(moduleId, kind, tool) {
     await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
@@ -903,7 +1008,7 @@
   // Secret decryption remains inside this closure and is used only by connector requests.
   const publicVault = Object.freeze({ seal: Vault.seal.bind(Vault) });
   const publicExt = Object.freeze({ pick: ext.pick.bind(ext), request: ext.request.bind(ext), test: ext.test.bind(ext) });
-  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, Store, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
+  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, Store, CloudStore, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
   root.QuOLabNexusConnectors = api;
   if (root.QuOLabNexusCore && !Object.isFrozen(root.QuOLabNexusCore)) root.QuOLabNexusCore.connectors = api;
 })(typeof window !== 'undefined' ? window : globalThis);
