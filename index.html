@@ -1554,10 +1554,33 @@ class QuOLabNexusConfigSyncReader {
     }
     if (d.type === 'OPENQ_STUDIO_EVENT' || d.type === 'NEXUS_STUDIO_EVENT') {
       const puzzle = iframes['quantum-puzzle'];
-      const studio = puzzle && puzzle.contentDocument && puzzle.contentDocument.getElementById('studioIframe');
-      // Accept Studio events only from the exact nested Studio iframe, then mark the trusted relay.
-      if (!puzzle || !studio || e.source !== studio.contentWindow || !d.message || typeof d.message !== 'object') return;
-      puzzle.contentWindow.postMessage({ ...d.message, __nexusStudioRelay: true }, location.origin);
+      const nestedStudio = puzzle && puzzle.contentDocument && puzzle.contentDocument.getElementById('studioIframe');
+      const directStudio = iframes['quantum-app-studio'];
+      if (!puzzle || !d.message || typeof d.message !== 'object') return;
+      if (nestedStudio && e.source === nestedStudio.contentWindow) {
+        // Existing Quantum Publish -> nested Studio path.
+        puzzle.contentWindow.postMessage({ ...d.message, __nexusStudioRelay: true }, location.origin);
+        return;
+      }
+      if (directStudio && e.source === directStudio.contentWindow &&
+          d.message.type === 'QCOL_STUDIO_SYNC_APP' && typeof d.message.requestId === 'string') {
+        // Direct menu -> Studio path: route into the exact same Quantum Sync publisher.
+        const pending = window.__NEXUS_STUDIO_PUBLISH_ACKS || (window.__NEXUS_STUDIO_PUBLISH_ACKS = new Map());
+        pending.set(d.message.requestId, { source:e.source, origin:e.origin, createdAt:Date.now() });
+        puzzle.contentWindow.postMessage({ ...d.message, __nexusStudioRelay:true }, location.origin);
+        return;
+      }
+      return;
+    }
+    if (d.type === 'QCOL_STUDIO_SYNC_CONFIRMED') {
+      const puzzle = iframes['quantum-puzzle'];
+      if (!puzzle || e.source !== puzzle.contentWindow || e.origin !== location.origin) return;
+      const requestId = String(d.requestId || '');
+      const pending = window.__NEXUS_STUDIO_PUBLISH_ACKS;
+      const target = pending && pending.get(requestId);
+      if (!target || Date.now() - target.createdAt > 120000) return;
+      pending.delete(requestId);
+      try { target.source.postMessage({ ...d, type:'QCOL_STUDIO_SYNC_CONFIRMED' }, target.origin); } catch (_) {}
       return;
     }
 
