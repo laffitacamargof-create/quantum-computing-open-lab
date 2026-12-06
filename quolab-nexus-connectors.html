@@ -298,6 +298,21 @@ function normalizeExclusiveState(){
   });
  });
 }
+function syncRouteToolTags(){
+ const toolByModule={architect:'open_lab','architect-pro':'notebook','quantum-puzzle':'apps','quantum-app':'published_app','quantum-app-studio':'app_studio'};
+ const expected=new Map(S.all().filter(r=>r.kind==='ext').map(r=>[r.id,[]]));
+ Object.entries(NC.Assignments.all()).forEach(([moduleId,slots])=>{
+  const tool=toolByModule[moduleId];if(!tool)return;
+  Object.values(slots||{}).forEach(value=>{
+   const ids=value==='founder'?[]:(Array.isArray(value)?value:[value]);
+   ids.forEach(id=>{if(expected.has(id)&&!expected.get(id).includes(tool))expected.get(id).push(tool);});
+  });
+ });
+ S.all().filter(r=>r.kind==='ext').forEach(r=>{
+  const next=(expected.get(r.id)||[]).sort(),prev=(r.tools||[]).filter(t=>t!=='chat').sort();
+  if(JSON.stringify(prev)!==JSON.stringify(next))S.patch(r.id,x=>{x.tools=next;});
+ });
+}
 function validToolsFor(r){const c=r.ext&&r.ext.category;return Object.keys(names).filter(k=>k!=='chat'&&(c==='classical'?true:c==='quantum'?['open_lab','notebook','apps','published_app','app_studio'].includes(k):c==='storage'?['open_lab','notebook','apps','published_app','app_studio'].includes(k):false));}
 function toolPicker(r){return '<div class="tool-picker" aria-label="Select connected tools">'+validToolsFor(r).map(k=>'<button type="button" data-card-tool="'+k+'" class="'+((r.tools||[]).includes(k)?'on':'')+'" aria-pressed="'+((r.tools||[]).includes(k))+'">'+esc(names[k])+'</button>').join('')+'</div>';}
 async function setCardTool(id,tool,enabled){
@@ -443,6 +458,7 @@ async function refreshAuthoritativeRoutes(){
   // optimistic selection while Supabase is still acknowledging it.
   await NC.Assignments.flush();
   await NC.Assignments.refresh({routesOnly:true});
+  syncRouteToolTags();
   render();
   await renderRouteWarnings();
  }catch(error){
