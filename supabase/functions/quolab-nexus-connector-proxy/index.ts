@@ -22,7 +22,7 @@ Deno.serve(async(req:Request)=>{
  const slot=String(payload.resource_kind||"");
  const moduleId=String(payload.module_id||"");
  const method=String(payload.method||"GET").toUpperCase();
- if(!["cpu","qpu","storage"].includes(slot)||!["architect","architect-pro","quantum-puzzle","quantum-app-studio"].includes(moduleId))return reply(400,{error:"invalid_route"});
+ if(!["cpu","qpu","storage"].includes(slot)||!["architect","architect-pro","quantum-puzzle","quantum-app","quantum-app-studio"].includes(moduleId))return reply(400,{error:"invalid_route"});
  if(!["GET","HEAD","POST","PUT","PATCH","DELETE"].includes(method))return reply(405,{error:"method_not_allowed"});
  const userRes=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+token}});
  if(!userRes.ok)return reply(401,{error:"invalid_user_session"});
