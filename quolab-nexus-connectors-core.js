@@ -578,6 +578,26 @@
   };
   const TOOL_MODULE = {open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',published_app:'quantum-app',app_studio:'quantum-app-studio'};
   const ASSIGN_KIND = {classical:'cpu',quantum:'qpu',storage:'storage'};
+  // Private local connector assignments are device-specific and never written to Supabase.
+  const LocalAssignments = {
+    _key(moduleId, kind) { return String(moduleId) + '.' + String(kind); },
+    _read() { try { const value = JSON.parse(root.localStorage.getItem('nexus_local_resource_routes_v1') || '{}'); return value && typeof value === 'object' ? value : {}; } catch (_) { return {}; } },
+    _write(value) { try { root.localStorage.setItem('nexus_local_resource_routes_v1', JSON.stringify(value)); } catch (_) {} },
+    get(moduleId, kind) { const value = this._read()[this._key(moduleId, kind)]; return Array.isArray(value) ? value.map(String) : (value ? [String(value)] : []); },
+    set(moduleId, kind, ids) { const all = this._read(), key = this._key(moduleId, kind), next = Array.from(new Set((Array.isArray(ids) ? ids : (ids ? [ids] : [])).map(String).filter(Boolean))); if (next.length) all[key] = next; else delete all[key]; this._write(all); return next; },
+    remove(ids) { const remove = new Set((Array.isArray(ids) ? ids : [ids]).map(String)); const all = this._read(); let changed = false; Object.keys(all).forEach(key => { const current = Array.isArray(all[key]) ? all[key].map(String) : []; const next = current.filter(id => !remove.has(id)); if (next.length !== current.length) { changed = true; if (next.length) all[key] = next; else delete all[key]; } }); if (changed) this._write(all); return changed; },
+  };
+  function resolveConnectorRecord(id) {
+    const key = String(id || '');
+    return Store.get(key) || Store.all().find(record => record.kind === 'loc' && record.loc && String(record.loc.catalogId || '') === key) || null;
+  }
+  function connectorRouteId(record) {
+    return record && record.kind === 'loc' && record.loc && record.loc.origin === 'community'
+      ? String(record.loc.catalogId || record.id) : String(record && record.id || '');
+  }
+  function isPrivateLocalConnector(record) {
+    return !!(record && record.kind === 'loc' && (!record.loc || record.loc.origin !== 'community'));
+  }
   const Assignments = {
     _cache: Object.create(null),
     _revision: Object.create(null),
