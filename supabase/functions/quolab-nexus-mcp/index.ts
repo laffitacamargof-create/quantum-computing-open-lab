@@ -496,6 +496,9 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    const {data:currentJob,error:currentJobError}=await queueDb.rpc("qnexus_operator_get_job",{p_job_id:job.job_id,p_user_id:userId,p_oauth_client_id:clientId||"native"});
    if(currentJobError){results.push({step_id:plan.steps[i].step_id,tool:plan.steps[i].tool,status:"rejected",error_code:"cancellation_state_unavailable"});break;}
    if(currentJob?.job?.cancel_requested_at){cancellationRequested=true;break;}
+   if(currentJob?.job?.state!=="running"||currentJob?.job?.lease_owner!==workerId){results.push({step_id:plan.steps[i].step_id,tool:plan.steps[i].tool,status:"rejected",error_code:"operator_lease_lost"});break;}
+   const {data:leaseRenewed,error:leaseError}=await queueDb.rpc("qnexus_operator_renew_job_lease",{p_job_id:job.job_id,p_worker_id:workerId,p_lease_seconds:180});
+   if(leaseError||leaseRenewed!==true){results.push({step_id:plan.steps[i].step_id,tool:plan.steps[i].tool,status:"rejected",error_code:"operator_lease_renewal_failed"});break;}
    const step=plan.steps[i];
    await recordOperatorEvent(userId,clientId,job.job_id,"operator","progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{step_id:step.step_id,tool:step.tool,ordinal:i,state:"running"});
    const argsHash=await sha256Hex(JSON.stringify(step.arguments));
