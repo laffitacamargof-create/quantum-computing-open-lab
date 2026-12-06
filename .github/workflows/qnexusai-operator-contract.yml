@@ -26,3 +26,79 @@ jobs:
           deno check services/qnexusai-operator/index.ts
           deno check supabase/functions/quolab-nexus-mcp/index.ts
           deno test --allow-read=supabase/migrations,supabase/functions/quolab-nexus-mcp supabase/functions/_shared/qnexusai-operator-contract.test.ts supabase/migrations/qnexusai-durable-operator-jobs.test.ts supabase/functions/quolab-nexus-mcp/security.test.ts
+
+  migration-sql-validation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: qnexus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d qnexus_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Prepare isolated Supabase-compatible test roles
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d qnexus_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon;
+          CREATE ROLE authenticated;
+          CREATE ROLE service_role BYPASSRLS;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          SQL
+      - name: Apply operator migration to ephemeral PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d qnexus_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261206090000_qnexusai_durable_operator_jobs.sql
+      - name: Verify queue, step evidence, task events, ownership and cancellation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d qnexus_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $test$
+          DECLARE
+            v_user uuid := '11111111-1111-4111-8111-111111111111';
+            v_job uuid;
+            v_cancel_job uuid;
+            v_event jsonb;
+            v_snapshot jsonb;
+          BEGIN
+            INSERT INTO auth.users(id) VALUES (v_user);
+            PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+
+            SELECT job_id INTO v_job
+              FROM public.qnexus_operator_enqueue(v_user, 'client-test', 'request-12345678', repeat('a',64), '{}'::jsonb);
+            IF v_job IS NULL THEN RAISE EXCEPTION 'enqueue_failed'; END IF;
+            IF NOT public.qnexus_operator_start_job(v_job, 'worker-12345678', 180) THEN RAISE EXCEPTION 'start_job_failed'; END IF;
+            IF NOT public.qnexus_operator_renew_job_lease(v_job, 'worker-12345678', 180) THEN RAISE EXCEPTION 'lease_renewal_failed'; END IF;
+            IF NOT public.qnexus_operator_start_step(v_job, 'step-12345678', 0, 'quolab.quantum.notebook.get', repeat('b',64)) THEN RAISE EXCEPTION 'start_step_failed'; END IF;
+            IF NOT public.qnexus_operator_finish_step(v_job, 'step-12345678', 'completed', '{"ok":true}'::jsonb, '{"kind":"tool_result"}'::jsonb, NULL) THEN RAISE EXCEPTION 'finish_step_failed'; END IF;
+            v_event := public.qnexus_operator_add_event(v_job, v_user, 'client-test', 'external_ai', 'client-test', 'evidence', 'corr-12345678', '{"source":"test"}'::jsonb);
+            IF v_event IS NULL THEN RAISE EXCEPTION 'task_event_failed'; END IF;
+            IF public.qnexus_operator_get_job(v_job, v_user, 'other-client') IS NOT NULL THEN RAISE EXCEPTION 'cross_client_read_not_blocked'; END IF;
+            v_snapshot := public.qnexus_operator_get_job(v_job, v_user, 'client-test');
+            IF jsonb_array_length(v_snapshot->'steps') <> 1 OR jsonb_array_length(v_snapshot->'events') <> 1 THEN RAISE EXCEPTION 'task_evidence_missing'; END IF;
+            IF NOT public.qnexus_operator_finish_job(v_job, 'worker-12345678', 'completed', '{"status":"completed"}'::jsonb, NULL) THEN RAISE EXCEPTION 'finish_job_failed'; END IF;
+
+            SELECT job_id INTO v_cancel_job
+              FROM public.qnexus_operator_enqueue(v_user, 'client-test', 'request-87654321', repeat('c',64), '{}'::jsonb);
+            IF NOT public.qnexus_operator_cancel_job(v_cancel_job, v_user, 'client-test') THEN RAISE EXCEPTION 'cancel_job_failed'; END IF;
+            v_snapshot := public.qnexus_operator_get_job(v_cancel_job, v_user, 'client-test');
+            IF v_snapshot->'job'->>'state' <> 'cancelled' THEN RAISE EXCEPTION 'queued_job_not_cancelled'; END IF;
+          END;
+          $test$;
+          SQL
