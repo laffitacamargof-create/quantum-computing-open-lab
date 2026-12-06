@@ -39,7 +39,10 @@ class NexusShellRoutingTests(unittest.TestCase):
         self.assertIn("['quantum-puzzle',['cpu','qpu','storage']]", self.index)
         self.assertIn("['quantum-app',['cpu','qpu','storage']]", self.index)
         self.assertIn("['quantum-app-studio',['cpu','qpu','storage']]", self.index)
-    def test_puzzle_passes_app_route(self): self.assertIn("nexusConnector: window.__nexusConnector", self.puzzle)
+    def test_puzzle_passes_app_route(self):
+        self.assertIn("api.request('cpu'", self.puzzle)
+        self.assertIn("__nexusPublishedAppRelay:true", self.puzzle)
+        self.assertIn("module:'quantum-app'", self.puzzle)
     def test_published_app_has_independent_route_module(self):
         self.assertIn("const mod = appId ? 'quantum-app' : rootMod", self.index)
         self.assertIn("Assignments.get('quantum-app', slot)", self.index)
