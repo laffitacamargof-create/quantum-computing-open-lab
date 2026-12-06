@@ -805,7 +805,7 @@
       return data;
     },
     async load() {
-      if (this._loadedAt && Date.now() - this._loadedAt < 30000) return true;
+      if (this._loadedAt && Date.now() - this._loadedAt < 5000) return true;
       if (!(await Community.init())) return false;
       const token = await Assignments._accessToken();
       const userId = this._userId(token);
