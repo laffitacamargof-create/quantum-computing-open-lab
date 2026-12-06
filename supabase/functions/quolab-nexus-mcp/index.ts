@@ -76,6 +76,8 @@ const toolDefs = [
 ];
 const FULL_CLIENT_PERMISSIONS = new Set(["read","write","execute","connectors","share","operator","oauth_admin"]);
 function permissionForTool(name:string):string{
+ if(name==="quolab.nexus.capabilities")return "read";
+ if(name.startsWith("quolab.nexus.task."))return "operator";
  if(name.startsWith("quolab.oauth.clients."))return "oauth_admin";
  if(name.startsWith("quolab.operator."))return "operator";
  if(name.startsWith("quolab.connectors.")||name==="quolab.resources.status")return "connectors";
@@ -265,8 +267,24 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const context=obj(a.context);
   const correlationId=str(a.correlation_id,"correlation_id",128)||crypto.randomUUID();
   const parentTaskId=str(a.parent_task_id,"parent_task_id",64);
-  const enriched={...context,collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId}:{})}};
-  return await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId);
+  let history:unknown[]=[];
+  if(parentTaskId){
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentTaskId))throw new Error("invalid_parent_task_id");
+   const elevated=adminDb();
+   const {data:parent,error:parentError}=await elevated.from("qnexus_operator_jobs").select("id").eq("id",parentTaskId).eq("user_id",userId).eq("oauth_client_id",clientId||"native").maybeSingle();
+   if(parentError||!parent)throw new Error("operator_parent_task_not_found");
+   const {data:events,error:eventError}=await elevated.from("qnexus_operator_job_events").select("participant_type,participant_id,message_type,content,created_at").eq("job_id",parentTaskId).order("created_at",{ascending:true}).limit(20);
+   if(eventError)throw new Error("operator_task_history_unavailable");
+   history=events||[];
+  }
+  const enriched={...context,collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId,history}:{})}};
+  const submitted=await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId);
+  if(parentTaskId&&!submitted.isError){
+   const childId=submitted.structuredContent?.data?.job_id||null;
+   const elevated=adminDb();
+   await elevated.from("qnexus_operator_job_events").insert({job_id:parentTaskId,user_id:userId,oauth_client_id:clientId||"native",participant_type:"external_ai",participant_id:clientId||"first_party",message_type:"follow_up",correlation_id:correlationId,content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
+  }
+  return submitted;
  }
  if(name==="quolab.nexus.task.get"){
   return await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
