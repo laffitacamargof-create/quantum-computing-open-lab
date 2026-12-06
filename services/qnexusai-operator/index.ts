@@ -9,6 +9,8 @@ const MODEL_BASE_URL = (Deno.env.get("OPERATOR_MODEL_BASE_URL") || "").replace(/
 const MODEL_API_KEY = Deno.env.get("OPERATOR_MODEL_API_KEY") || "";
 const MODEL_NAME = Deno.env.get("OPERATOR_MODEL") || "";
 const MAX_BODY = 160_000;
+const MAX_MODEL_RESPONSE_BODY = 128_000;
+const MIN_SERVICE_KEY_LENGTH = 32;
 const REQUEST_TIMEOUT_MS = 25_000;
 const SYSTEM_PROMPT = `You are the QuOLab Nexus operational planner, not the domain reasoning model. It is the single shared operational core for both internal QNexusAi requests and authorized external-AI delegations.
 Return ONLY a JSON object matching this exact shape:
@@ -34,11 +36,36 @@ function constantTimeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 function modelConfigured() {
-  return Boolean(SERVICE_KEY && MODEL_BASE_URL.startsWith("https://") && MODEL_API_KEY && MODEL_NAME);
+  return Boolean(SERVICE_KEY.length >= MIN_SERVICE_KEY_LENGTH && MODEL_BASE_URL.startsWith("https://") && MODEL_API_KEY && MODEL_NAME);
+}
+async function readBoundedText(response: Response, maxBytes: number): Promise<string> {
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > maxBytes) throw new Error("response_too_large");
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new Error("response_too_large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 async function readBody(req: Request): Promise<unknown> {
-  const text = await req.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY) throw new Error("request_too_large");
+  const text = await readBoundedText(req, MAX_BODY);
   return JSON.parse(text);
 }
 function extractJson(content: unknown): unknown {
@@ -79,7 +106,9 @@ Deno.serve({ port: PORT, onListen: ({ port }) => console.log(`QNexusAi operator 
       }),
     });
     if (!response.ok) return json({ error: "operator_model_upstream_error", upstream_status: response.status }, 502);
-    const payload = await response.json();
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.toLowerCase().includes("application/json")) return json({ error: "operator_model_invalid_content_type" }, 502);
+    const payload = JSON.parse(await readBoundedText(response, MAX_MODEL_RESPONSE_BODY));
     const candidate = extractJson(payload?.choices?.[0]?.message?.content);
     if (!validateOperatorPlan(candidate, request)) return json({ error: "operator_model_returned_invalid_plan" }, 502);
     return json(candidate);
