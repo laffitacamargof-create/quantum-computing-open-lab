@@ -31,13 +31,29 @@ class NexusConnectorsModuleTests(unittest.TestCase):
     def test_founder_approval_action_exists(self): self.assertIn("APPROVE", self.ui)
     def test_assignment_panel_is_removed(self): self.assertNotIn("TOOL ASSIGNMENTS", self.ui); self.assertNotIn("renderAssignments", self.ui)
     def test_external_tool_assignment_is_card_only(self): self.assertNotIn('id="ext-tools"', self.ui); self.assertIn("data-card-tool", self.ui); self.assertIn("Assign it to a tool later using the selector on its connector card", self.ui)
-    def test_ai_route_is_exclusive(self): self.assertIn("return kind === 'ai' ? records.slice(0, 1) : records", self.core)
+    def test_ai_providers_use_ordered_failover(self):
+        self.assertIn("if (kind === 'ai') records.sort", self.core)
+        self.assertIn("for (const rec of connectors)", self.core)
+        self.assertIn("All enabled AI providers failed in priority order", self.core)
+        self.assertNotIn("Promise.any(attempts)", self.core)
     def test_tool_selector_lives_on_connector_cards(self): self.assertIn("data-card-tool", self.ui); self.assertIn("function toolPicker(r)", self.ui)
     def test_api_creation_forms_do_not_choose_tools(self):
         ai = self.ui[self.ui.index('id="p-ai"'):self.ui.index('id="p-ext"')]
         ext = self.ui[self.ui.index('id="p-ext"'):self.ui.index('id="p-loc"')]
         self.assertNotIn("data-tools", ai + ext)
     def test_connector_slot_rules_allow_multiplicity_only_in_puzzle(self): self.assertIn("apps:{cpu:Infinity,qpu:Infinity,storage:0}", self.core); self.assertIn("open_lab:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("notebook:{cpu:1,qpu:1,storage:1}", self.core); self.assertIn("normalizeExclusiveState", self.ui)
+    def test_published_quantum_apps_have_independent_route(self):
+        self.assertIn("published_app:{cpu:1,qpu:1,storage:0}", self.core)
+        self.assertIn("published_app:'quantum-app'", self.core)
+        self.assertIn("published_app:'Published Quantum Apps'", self.ui)
+    def test_connector_configuration_is_supabase_backed(self):
+        self.assertIn("const CloudStore", self.core)
+        self.assertIn("nexus_user_api_connections", self.core)
+        self.assertIn("nexus_connector_routes", self.core)
+        self.assertIn("nexus_founder_connector_routes", self.core)
+        self.assertIn("nexus_ai_provider_routes", self.core)
+        self.assertIn("const FounderRoutes", self.core)
+
     def test_ai_external_local_categories_exist(self): self.assertIn("API · AI", self.ui); self.assertIn("API · EXTERNAL", self.ui); self.assertIn("LOCAL CONNECTOR", self.ui)
     def test_direct_or_bridge_transport_option_exists(self): self.assertIn("ext-via", self.ui)
     def test_credentials_are_not_sampled(self): self.assertNotIn("sk-example", self.ui)
