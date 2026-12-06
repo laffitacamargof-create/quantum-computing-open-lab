@@ -48,7 +48,15 @@ require('../../quolab-nexus-connectors-core.js');
   assert.equal(NC.Assignments.get('architect','cpu'), cpu2.id);
   assert.equal(NC.Store.get(cpu1.id).tools.includes('open_lab'), false);
   assert.equal(NC.Store.get(cpu1.id).usage, 'always', 'replacing a slot must not disable the displaced connector');
+  // Rapid consecutive changes to one slot must persist only the newest selection.
+  NC.Assignments.set('architect','cpu',cpu1.id);
+  NC.Assignments.set('architect','cpu',cpu2.id);
+  await NC.Assignments.flush();
+  assert.equal(NC.Assignments.get('architect','cpu'), cpu2.id);
+  assert.equal(NC.Store.get(cpu1.id).tools.includes('open_lab'), false, 'displaced connector must lose only this tool assignment');
+  assert.equal(NC.Store.get(cpu2.id).tools.includes('open_lab'), true, 'latest connector must retain this tool assignment');
   NC.Assignments.bind(cpu1.id,'notebook','cpu');
+  assert.equal(NC.Assignments.get('architect','cpu'), cpu2.id, 'assigning another tool must not overwrite the first tool route');
   NC.Assignments.bind(cpu1.id,'apps','cpu');
   NC.Assignments.bind(cpu2.id,'apps','cpu');
   assert.deepEqual(NC.Assignments.get('quantum-puzzle','cpu'), [cpu1.id,cpu2.id]);
