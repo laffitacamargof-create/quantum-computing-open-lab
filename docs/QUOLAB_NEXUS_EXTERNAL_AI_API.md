@@ -21,30 +21,21 @@ The ecosystem API must remain a standards-compatible MCP server, not a Claude-on
 
 MCP is the transport and interoperability contract. It does not require exposing the internal implementation. The intended public/third-party surface is a curated, goal-oriented MCP interface: high-level capabilities and task collaboration tools. Internal tool names, JSON schemas, service URLs, credentials and execution recipes remain inside the trusted gateway/operator boundary. Existing low-level tools may remain available only to explicitly authorized trusted clients that require them; they must not be the default discovery surface for general external AI clients.
 
-## MCP collaboration surface (target)
+## MCP collaboration surface implemented in this branch
 
-The standard MCP `tools/list` surface for general external clients should expose high-level operations equivalent to:
+The independent branch now adds the following curated MCP tools for OAuth-connected external clients:
 
-- Discover ecosystem capabilities and task types, with permission-filtered descriptions.
-- Submit a task using a natural-language goal, request ID, bounded context and optional desired result format. The caller must not supply user identity, internal tool names, tool schemas, arguments or an execution plan.
-- Add a task-scoped analysis, review, correction proposal or supplementary context to an existing task.
-- Read task status, progress, result, verification evidence and sanitized execution history.
-- Request cancellation of a task owned by the authenticated user/client.
-- Continue a collaboration round by submitting follow-up instructions against the same task, preserving correlation and provenance.
+- `quolab.nexus.capabilities`: permission-filtered high-level capability discovery.
+- `quolab.nexus.task.submit`: natural-language goal submission, bounded context, optional desired format, request/correlation IDs and optional parent task. The caller does not send tool names, schemas, user IDs or execution plans.
+- `quolab.nexus.task.get`: owned task state, sanitized result, execution steps and bounded collaboration/evidence timeline.
+- `quolab.nexus.task.message`: task-scoped analysis, review, correction, context or follow-up message with authenticated participant provenance.
+- `quolab.nexus.task.cancel`: owner/client-scoped cancellation request, checked between gateway execution steps.
 
-These are conceptual MCP tool contracts; exact names and schemas must be versioned and tested before activation. The external model receives task IDs, high-level states, structured results and evidence references, not raw internal execution instructions. A capability resource may also be exposed through standard MCP resources.
+External OAuth clients discover only these high-level tools. Their direct attempts to call the internal tool catalog are rejected. The capability resource is also filtered to high-level module names and descriptions. The first-party authenticated QuOLab session retains its existing tool surface. Task records and events are scoped to both authenticated user and OAuth client; task IDs are the durable operator job IDs.
 
-## Collaboration lifecycle
+Follow-up submission can name a parent task. The gateway verifies ownership, reads the bounded collaboration history, passes it as untrusted context to the same shared operator, creates a child job and records the follow-up on the parent. Analysis/review/correction messages are stored as attributed events; they do not execute by themselves. A correction is executed only when a subsequent task submission asks the shared operator to apply it.
 
-1. The external MCP client authenticates using the supported OAuth flow and discovers only capabilities granted to that client/user.
-2. It submits an objective or a task-scoped analysis. The gateway binds the request to the authenticated user and OAuth client; body-supplied identity is rejected.
-3. The gateway builds the internal request from the trusted live catalog and sends it to the one shared operator core.
-4. The core proposes a bounded plan. The gateway validates permissions and every argument against live tool schemas before executing through existing authorized tool paths.
-5. QuOLab returns progress, structured results and evidence. The external model can independently analyze the result, identify a defect or request a change.
-6. A follow-up is attached to the same task/correlation chain. The shared operator can plan and execute the correction under the same authorization and approval rules.
-7. The cycle repeats until the requested acceptance criteria are evidenced. The external model can prepare an analysis/report from the verified final result; the gateway must distinguish model commentary from facts established by execution evidence.
-
-Claude is one compatible external participant, not a special case. The same flow must work for any MCP-compatible AI client.
+The gateway resolves the live internal catalog and filters it by the authenticated OAuth grants. It validates the operator plan and every step against the current JSON schema, then executes through the existing authenticated `callTool` path. Execution evidence and model-authored collaboration messages are stored as different event types. Internal tool names and argument keys are filtered from external task responses.
 
 ## Separation of identity, permissions and internal details
 
@@ -59,13 +50,13 @@ Claude is one compatible external participant, not a special case. The same flow
 - Destructive, publication, sharing, connector reassignment and other consequential operations retain existing approval requirements.
 - Cancellation is checked between steps. Do not claim durable asynchronous execution until a real worker, lease, retry and recovery path is implemented.
 
-## Existing implementation and current status
+## Implementation status and remaining activation work
 
-The canonical endpoint is an existing stateless HTTP MCP gateway with OAuth-protected access and a broad set of existing ecosystem tools. The current source snapshot is stored in this branch at `supabase/functions/quolab-nexus-mcp/index.ts`. It currently exposes low-level tools through MCP `tools/list`; this is standards-based connectivity, but it is not yet the intended curated collaboration surface for general external AI clients.
+The canonical endpoint is an existing stateless HTTP MCP gateway. This branch contains the exact source snapshot, the shared operator contract/service, a curated external MCP task facade, durable job/event schema, scoped task collaboration, cancellation checks, idempotency keys and Deno CI checks. The high-level external adapter calls the same `QUOLAB_OPERATOR_URL/v1/operate` service used by native QNexusAi; there is no external-only operator.
 
-The branch contains a shared operator contract and operator service. The service is one planner endpoint for requests tagged as internal or external. The current branch still needs a fully implemented MCP collaboration adapter, server-side caller classification, task-scoped message/follow-up storage, result/provenance exchange, and integration tests proving both entry paths reach the same operator instance. Do not claim these collaboration capabilities are deployed or production-ready.
+The queue currently persists jobs and step evidence, but execution is still performed synchronously by the authenticated gateway request. The migration includes lease/claim/recovery primitives, but a separately running background worker is not yet wired to execute and recover jobs. Therefore the branch must not claim fully asynchronous execution, automatic retry/recovery, resumable MCP sessions or completed cross-client end-to-end validation.
 
-The external MCP facade must not create a second operator. It must call the exact same shared operator endpoint and use the same model configuration as native QNexusAi. Installing/configuring the small model remains the final activation step, after code, authorization, protocol and lifecycle tests.
+The branch has not been deployed. The migration has not been applied to the live database. The operator service URL/API key and model-provider settings have not been configured or checked. The small model is intentionally not installed or connected yet. Remaining before activation: review and run the migration on a non-production Supabase project, complete an actual worker/recovery path if asynchronous processing is required, run OAuth isolation and full round-trip tests with Claude plus an independent MCP client, verify approvals for consequential operations, and only then connect the model.
 
 ## Verification and activation requirements
 
