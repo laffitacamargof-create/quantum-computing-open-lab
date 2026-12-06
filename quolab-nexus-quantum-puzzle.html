@@ -1149,7 +1149,7 @@ async function previewPendingApp(appId) {
     const frame = document.getElementById('previewIframe');
     const modal = document.getElementById('previewAppModal');
     if (!frame || !modal) { showNotification('Preview panel unavailable'); return; }
-    frame.srcdoc = _buildAppBlob(app.python_code || app.pythonCode || '', app.html_code || app.htmlCode || '', app.server_url || app.serverUrl || compilerUrl || '', { slot:app.nexusSlot || app.nexus_slot || 'cpu', connector:app.nexusConnectorId || app.nexus_connector_id || '', module:app.nexusModule || app.nexus_module || 'quantum-puzzle' });
+    frame.srcdoc = _buildAppBlob(app.python_code || app.pythonCode || '', app.html_code || app.htmlCode || '', app.server_url || app.serverUrl || compilerUrl || '', { slot:'cpu', connector:'', module:'quantum-app' }, app.id);
     modal.classList.add('open');
 }
 window.previewPendingApp = previewPendingApp;
@@ -1352,78 +1352,57 @@ async function _waitForQuantumServer(base, isHF) {
 }
 
 async function _runPythonRemote(code, serverUrl, nexusRoute) {
-    // Mismo mecanismo directo de Quantum App Studio: enviar el código al
-    // endpoint de ejecución, sin bloquearlo con una consulta previa de salud.
-    if (!serverUrl) throw new Error('No hay URL del servidor configurada.');
-    const base = serverUrl.trim().replace(/\/+$/, '');
-    let parsedUrl;
-    try { parsedUrl = new URL(base); }
-    catch (_) { throw new Error('La URL del servidor CPU no es válida.'); }
-    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
-        throw new Error('La URL del servidor CPU debe usar HTTP o HTTPS.');
-    }
-
-    const isHF = base.includes('hf.space') || base.includes('huggingface') || base.includes('nexus-connectors.invalid');
-
-    // Execute directly against the same endpoint used by Quantum App Studio.
-    // Do not gate POST /run/predict behind a separate /health probe: on Docker
-    // Spaces the health route can be served by a different startup/proxy path,
-    // while the execution route itself is the authoritative readiness check.
-    const url = isHF ? base + '/run/predict' : base + '/run';
-    const body = isHF
-        ? JSON.stringify({ data: [code], fn_index: 0 })
-        : JSON.stringify({ code: code, lib: 'python' });
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 120000) : null;
-
-    let raw;
-    try {
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body,
-            nexusSlot: nexusRoute && nexusRoute.slot || 'cpu',
-            nexusConnector: nexusRoute && nexusRoute.connector || '',
-            nexusModule: nexusRoute && nexusRoute.module || 'quantum-puzzle',
-            ...(controller ? { signal: controller.signal } : {})
+    const api = window.QuOLabNexusCore && window.QuOLabNexusCore.api;
+    if (!api || typeof api.request !== 'function') throw new Error('El broker de conectores QuOLab Nexus no está disponible.');
+    const route = nexusRoute || {};
+    const moduleId = String(route.module || 'quantum-app');
+    const appId = String(route.appId || window.__QUANTUM_ACTIVE_APP_ID || '');
+    if (!appId) throw new Error('No se pudo identificar la aplicación publicada que solicita CPU.');
+    const preferHF = /hf\.space|huggingface/i.test(String(serverUrl || ''));
+    const attempts = preferHF
+        ? [{ path:'/run/predict', body:{ data:[code], fn_index:0 } }, { path:'/run', body:{ code, lib:'python' } }]
+        : [{ path:'/run', body:{ code, lib:'python' } }, { path:'/run/predict', body:{ data:[code], fn_index:0 } }];
+    let lastError = null;
+    for (const attempt of attempts) {
+        const response = await api.request('cpu', {
+            module:moduleId,
+            appId,
+            __nexusPublishedAppRelay:true,
+            connector:String(route.connector || ''),
+            method:'POST',
+            path:attempt.path,
+            headers:{ 'Content-Type':'application/json', 'Accept':'application/json' },
+            body:JSON.stringify(attempt.body),
+            timeout:120000
         });
-        if (!response.ok) {
-            const detail = await response.text().catch(() => '');
-            throw new Error('Servidor CPU HTTP ' + response.status + ': ' + (detail || response.statusText).slice(0, 500));
+        if (!response || response.ok !== true) {
+            lastError = new Error('Servidor CPU HTTP ' + String(response && response.status || 0) + ': ' + String(response && response.text || 'No se pudo ejecutar la solicitud.').slice(0,500));
+            if (response && [404,405,422].includes(Number(response.status))) continue;
+            throw lastError;
         }
-        try { raw = await response.json(); }
+        let raw;
+        try { raw = JSON.parse(response.text || '{}'); }
         catch (_) { throw new Error('El servidor CPU respondió con un formato no JSON.'); }
-    } catch (error) {
-        if (error && error.name === 'AbortError') {
-            throw new Error('El servidor CPU no respondió en 120 segundos.');
-        }
-        if (/^Servidor CPU HTTP |^El servidor CPU respondió/.test(error.message || '')) throw error;
-        throw new Error('No se pudo conectar con el servidor CPU (' + parsedUrl.hostname + '): ' + (error?.message || error));
-    } finally {
-        if (timeoutId) clearTimeout(timeoutId);
+        const data = attempt.path === '/run/predict' && raw && Array.isArray(raw.data) ? raw.data[0] : raw;
+        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El servidor CPU devolvió una respuesta no válida.');
+        if (data.success === false) throw new Error(data.output || data.error || 'El servidor rechazó la ejecución.');
+        if (!Object.prototype.hasOwnProperty.call(data,'output') && !Object.prototype.hasOwnProperty.call(data,'result')) throw new Error('El servidor CPU no devolvió ningún campo output o result.');
+        let output = data.output ?? data.result ?? '';
+        if (typeof output !== 'string') output = JSON.stringify(output);
+        if (typeof decodeUnicode === 'function') output = decodeUnicode(output);
+        return output;
     }
-
-    const data = isHF && raw && Array.isArray(raw.data) ? raw.data[0] : raw;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-        throw new Error('El servidor CPU devolvió una respuesta no válida.');
-    }
-    if (data.success === false) throw new Error(data.output || data.error || 'El servidor rechazó la ejecución.');
-    if (!Object.prototype.hasOwnProperty.call(data, 'output') && !Object.prototype.hasOwnProperty.call(data, 'result')) {
-        throw new Error('El servidor CPU no devolvió ningún campo output o result.');
-    }
-    let output = data.output ?? data.result ?? '';
-    if (typeof output !== 'string') output = JSON.stringify(output);
-    if (typeof decodeUnicode === 'function') output = decodeUnicode(output);
-    return output;
+    throw lastError || new Error('No existe un endpoint de ejecución compatible en el conector CPU asignado.');
 }
 
-function _buildAppBlob(pythonCode, htmlCode, serverUrl, nexusRoute) {
+function _buildAppBlob(pythonCode, htmlCode, serverUrl, nexusRoute, appId) {
     const bridge = `<script>
 (function(){
     window.__serverUrl = ${JSON.stringify(serverUrl || '')};
     window.__nexusSlot = ${JSON.stringify(nexusRoute && nexusRoute.slot || 'cpu')};
     window.__nexusConnector = ${JSON.stringify(nexusRoute && nexusRoute.connector || '')};
-    window.__nexusModule = ${JSON.stringify(nexusRoute && nexusRoute.module || 'quantum-puzzle')};
+    window.__nexusModule = 'quantum-app';
+    window.__QUANTUM_APP_ID = ${JSON.stringify(String(appId || ''))};
     window.__parentOrigin = ${JSON.stringify(location.origin)};
     window.__pyCode = ${JSON.stringify(pythonCode || '')};
     window.pyCall = function(funcName) {
@@ -1451,7 +1430,7 @@ function _buildAppBlob(pythonCode, htmlCode, serverUrl, nexusRoute) {
             window.parent.postMessage({
                 type: 'pyCall', id: msgId, func: funcName, args: args,
                 serverUrl: window.__serverUrl, pythonCode: window.__pyCode,
-                nexusSlot: window.__nexusSlot, nexusConnector: window.__nexusConnector, nexusModule: window.__nexusModule
+                nexusSlot: 'cpu', nexusConnector: '', nexusModule: 'quantum-app', appId:window.__QUANTUM_APP_ID
             }, '*');
         });
     };
@@ -1487,7 +1466,8 @@ function executeWithStudio(app) {
     loadingDiv.style.display = 'flex';
 
     const serverUrl = resolvePuzzleServerUrl(app.server_url || app.serverUrl || '');
-    const nexusRoute = { slot:app.nexusSlot || app.nexus_slot || 'cpu', connector:app.nexusConnectorId || app.nexus_connector_id || '', module:app.nexusModule || app.nexus_module || 'quantum-puzzle' };
+    const nexusRoute = { slot:'cpu', connector:'', module:'quantum-app', appId:String(app.id || '') };
+    window.__QUANTUM_ACTIVE_APP_ID = String(app.id || '');
 
     // ✅ Verificación mejorada
     if (!app.python_code && !app.html_code && !app.pythonCode && !app.htmlCode) {
