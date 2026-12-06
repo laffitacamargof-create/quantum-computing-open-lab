@@ -235,7 +235,7 @@ begin
 end;
 $;
 
-create or replace function private.qnexus_request_operator_cancel(p_job_id uuid, p_user_id uuid)
+create or replace function private.qnexus_request_operator_cancel(p_job_id uuid, p_user_id uuid, p_oauth_client_id text)
 returns boolean
 language plpgsql
 security definer
@@ -251,7 +251,7 @@ begin
          state = case when state = 'queued' then 'cancelled' else state end,
          completed_at = case when state = 'queued' then now() else completed_at end,
          updated_at = now()
-   where id = p_job_id and user_id = p_user_id and state in ('queued','running');
+   where id = p_job_id and user_id = p_user_id and oauth_client_id = left(p_oauth_client_id,128) and state in ('queued','running');
   get diagnostics v_count = row_count;
   return v_count = 1;
 end;
@@ -259,10 +259,10 @@ $;
 
 revoke all on function private.qnexus_start_operator_step(uuid, text, integer, text, text) from public, anon, authenticated;
 revoke all on function private.qnexus_finish_operator_step(uuid, text, text, jsonb, jsonb, text) from public, anon, authenticated;
-revoke all on function private.qnexus_request_operator_cancel(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.qnexus_request_operator_cancel(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function private.qnexus_start_operator_step(uuid, text, integer, text, text) to service_role;
 grant execute on function private.qnexus_finish_operator_step(uuid, text, text, jsonb, jsonb, text) to service_role;
-grant execute on function private.qnexus_request_operator_cancel(uuid, uuid) to service_role;
+grant execute on function private.qnexus_request_operator_cancel(uuid, uuid, text) to service_role;
 
 
 -- Public RPC wrappers are service-role-only so Edge Functions can use PostgREST
@@ -436,17 +436,17 @@ $;
 revoke all on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) from public, anon, authenticated;
 grant execute on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) to service_role;
 
-create or replace function public.qnexus_operator_cancel_job(p_job_id uuid,p_user_id uuid)
+create or replace function public.qnexus_operator_cancel_job(p_job_id uuid,p_user_id uuid,p_oauth_client_id text)
 returns boolean
 language sql
 security definer
 set search_path = pg_catalog, private
-as $ select private.qnexus_request_operator_cancel(p_job_id,p_user_id); $;
+as $ select private.qnexus_request_operator_cancel(p_job_id,p_user_id,p_oauth_client_id); $;
 
 revoke all on function public.qnexus_operator_get_job(uuid,uuid,text) from public, anon, authenticated;
-revoke all on function public.qnexus_operator_cancel_job(uuid,uuid) from public, anon, authenticated;
+revoke all on function public.qnexus_operator_cancel_job(uuid,uuid,text) from public, anon, authenticated;
 grant execute on function public.qnexus_operator_get_job(uuid,uuid,text) to service_role;
-grant execute on function public.qnexus_operator_cancel_job(uuid,uuid) to service_role;
+grant execute on function public.qnexus_operator_cancel_job(uuid,uuid,text) to service_role;
 
 comment on table private.qnexus_operator_jobs is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
 comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
