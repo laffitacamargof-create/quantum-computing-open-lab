@@ -91,7 +91,9 @@ require('../../quolab-nexus-connectors-core.js');
   NC.Store.patch(cpu1.id, r => { r.usage='off'; });
   assert.throws(() => NC.Assignments.bind(cpu1.id,'open_lab','cpu'), /Enable the connector/);
   NC.Store.remove(cpu2.id);
-  assert.equal(NC.Assignments.get('quantum-puzzle','cpu').includes(cpu2.id), false);
+  await NC.Assignments.flush();
+  assert.equal(NC.Assignments.get('quantum-puzzle','cpu').map(String).includes(String(cpu2.id)), false);
+  assert.equal(NC.Assignments.get('architect','cpu') === cpu2.id, false);
 
   const routeCpu = await make('Route CPU','classical');
   NC.Assignments.set('architect','cpu','founder');
