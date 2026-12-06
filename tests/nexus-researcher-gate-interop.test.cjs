@@ -28,6 +28,24 @@ const ry = normalizeGate({ g: 'RY', t: [0], p: [Math.PI / 3] }, 1, []);
 assert.equal(ry.base, 'RY');
 assert(Math.abs(ry.params[0] - Math.PI / 3) < 1e-12);
 
+// Analytic Bloch-vector checks for the three parameterized rotations.
+const close = (a, b, label) => assert(Math.abs(a - b) < 1e-10, label + ': expected ' + b + ', got ' + a);
+for (const [gate, angle, expected] of [
+  ['RX', Math.PI / 3, [0, -Math.sin(Math.PI / 3), Math.cos(Math.PI / 3)]],
+  ['RY', Math.PI / 4, [Math.sin(Math.PI / 4), 0, Math.cos(Math.PI / 4)]],
+  ['RZ', Math.PI / 5, [0, 0, 1]]
+]) {
+  const sim = buildSim({ n:1, init:['0'], gates:[{g:gate,t:[0],p:[angle]}] });
+  const q = sim.an.at(-1).qubits[0];
+  close(q.x, expected[0], gate + ' Bloch x');
+  close(q.y, expected[1], gate + ' Bloch y');
+  close(q.z, expected[2], gate + ' Bloch z');
+  close(q.r, 1, gate + ' preserves pure-state Bloch radius');
+}
+const phase = buildSim({ n:1, init:['+'], gates:[{g:'RZ',t:[0],p:[Math.PI/3]}] }).an.at(-1).qubits[0];
+close(phase.x, 0.5, 'RZ changes relative phase x');
+close(phase.y, Math.sqrt(3)/2, 'RZ changes relative phase y');
+close(phase.z, 0, 'RZ preserves equatorial z');
 const u2 = normalizeGate({ g: 'U2', t: [0], p: [0, 0] }, 1, []);
 assert.equal(u2.base, 'U');
 assert(Math.abs(u2.params[0] - Math.PI / 2) < 1e-12);
