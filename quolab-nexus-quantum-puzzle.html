@@ -1629,12 +1629,13 @@ window.addEventListener('message', async function(e) {
     }
 
     if (data.type === 'QCOL_STUDIO_SYNC_APP') {
-        if (!studioIframe || e.source !== studioIframe.contentWindow || e.origin !== location.origin) return;
+        // The shell validates the exact Studio iframe and marks this one-hop relay.
+        if (e.origin !== location.origin || e.source !== window.parent || data.__nexusStudioRelay !== true) return;
         const requestId = typeof data.requestId === 'string' ? data.requestId : null;
         const appId = String(data.appId || (data.appData && data.appData.id) || '');
         const appData = data.appData && typeof data.appData === 'object' ? data.appData : null;
         const respond = payload => {
-            try { studioIframe.contentWindow.postMessage(Object.assign({ type:'QCOL_STUDIO_SYNC_CONFIRMED', requestId, appId }, payload), location.origin); } catch (_) {}
+            try { window.parent.postMessage(Object.assign({ type:'QCOL_STUDIO_SYNC_CONFIRMED', requestId, appId }, payload), location.origin); } catch (_) {}
         };
         if (!requestId || !appId || !appData || !String(appData.name || appData.title || '').trim() || !String(appData.htmlCode || appData.html_code || '').trim()) {
             respond({ success:false, error:'Invalid publication request: request ID, app ID, name and HTML are required.' });
