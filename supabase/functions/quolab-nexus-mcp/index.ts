@@ -104,6 +104,14 @@ function safeOperatorStorage(value:unknown):unknown{
  if(serialized.length>64000)return {truncated:true,preview:serialized.slice(0,60000)};
  return JSON.parse(serialized);
 }
+function sanitizeExternalTask(value:any):any{
+ const hidden=new Set(["tool","tool_name","arguments","inputSchema","available_tools","user_id","oauth_client_id","request_payload","goal_hash","arguments_hash","lease_owner","lease_until"]);
+ if(Array.isArray(value))return value.map(sanitizeExternalTask);
+ if(!value||typeof value!=="object")return value;
+ const out:Record<string,unknown>={};
+ for(const [key,item] of Object.entries(value))if(!hidden.has(key))out[key]=sanitizeExternalTask(item);
+ return out;
+}
 function trimTrailingSlashes(value:string){let result=value;while(result.endsWith("/"))result=result.slice(0,-1);return result;}
 function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
 
@@ -273,7 +281,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    const elevated=adminDb();
    const {data:parent,error:parentError}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
    if(parentError||!parent)throw new Error("operator_parent_task_not_found");
-   history=Array.isArray(parent.events)?parent.events.slice(-20):[];
+   history=Array.isArray(parent.events)?parent.events.slice(-20).map((event:any)=>({participant_type:event.participant_type,message_type:event.message_type,correlation_id:event.correlation_id,content:event.content,created_at:event.created_at})):[];
   }
   const enriched={...context,collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId,history}:{})}};
   const submitted=await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId);
@@ -282,10 +290,13 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    const elevated=adminDb();
    await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:"external_ai",p_participant_id:clientId||"first_party",p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
   }
-  return submitted;
+  const submittedData=submitted.structuredContent?.data;
+  return submittedData?toolResult(sanitizeExternalTask(submittedData)):submitted;
  }
  if(name==="quolab.nexus.task.get"){
-  return await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
+  const task=await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
+  const taskData=task.structuredContent?.data;
+  return taskData?toolResult(sanitizeExternalTask(taskData)):task;
  }
  if(name==="quolab.nexus.task.cancel"){
   return await callTool("quolab.operator.job.cancel",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
@@ -303,7 +314,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:"external_ai",p_participant_id:clientId||"first_party",p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
   if(eventError||!event)throw new Error("operator_task_message_store_failed");
   await audit(db,userId,null,"external_ai","operator.task.message",{task_id:taskId,event_id:event.id,message_type:messageType});
-  return toolResult({accepted:true,task_id:taskId,event});
+  return toolResult({accepted:true,task_id:taskId,event:sanitizeExternalTask(event)});
  }
  if(name==="quolab.circuit_researcher.import_code"){
   const source=str(a.source_code,"source_code",50000,true)!;
