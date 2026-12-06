@@ -17,7 +17,7 @@ This branch implements Supabase-backed connector configuration without changing 
 |---|---|---|
 | Quantum Open Lab | `architect` | CPU, QPU, Storage |
 | Quantum Notebook | `architect-pro` | CPU, QPU, Storage |
-| Quantum Puzzle and its Publish interface | `quantum-puzzle` | CPU, QPU |
+| Quantum Puzzle and its Publish interface | `quantum-puzzle` | CPU, QPU, Storage |
 | Published Quantum App runtime | `quantum-app` | CPU, QPU, Storage |
 | Quantum App Studio | `quantum-app-studio` | CPU, QPU, Storage |
 
