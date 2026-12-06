@@ -808,9 +808,10 @@ function resolvePuzzleServerUrl(appUrl) {
     // An assigned Nexus CPU connector is itself a usable route. The virtual
     // URL is only a transport marker; the parent shell resolves the connector.
     // This keeps Quantum Puzzle independent of a separately configured Founder URL.
-    const nc = window.QuOLabNexusConnectors;
-    const assigned = nc && nc.Policy && nc.Policy.pick('ext', 'apps');
-    if (assigned && assigned.ext && assigned.ext.category === 'classical') {
+    // The shell broker owns the authoritative assignment. The child iframe's
+    // local connector cache may not be hydrated yet; the virtual endpoint is a
+    // transport marker and the broker will reject an unconfigured slot safely.
+    if (window.QuOLabNexusAPI || window.QuOLabNexusReady) {
         return 'https://nexus-connectors.invalid';
     }
     return '';
