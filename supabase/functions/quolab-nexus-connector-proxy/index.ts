@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const allowedOrigin=(origin:string)=>origin==="https://laffitacamargof-create.github.io"||/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
 const cors=(origin:string)=>({"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"});
-const privateHost=(host:string)=>host==="localhost"||host.endsWith(".local")||host==="metadata.google.internal"||/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)||/^172\.(1[6-9]|2\d|3[01])\./.test(host);
+const privateHost=(host:string)=>host==="localhost"||host.endsWith(".local")||host==="metadata.google.internal"||host.startsWith("[")||host.includes(":")||/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)||/^172\.(1[6-9]|2\d|3[01])\./.test(host)||/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)||/^198\.(18|19)\./.test(host)||/^203\.0\.113\./.test(host);
 
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin")||"";
@@ -29,6 +29,10 @@ Deno.serve(async(req:Request)=>{
  const user=await userRes.json();
  if(!user?.id||user.is_anonymous===true)return reply(403,{error:"registered_user_required"});
 
+ const ownRouteRes=await fetch(url+"/rest/v1/nexus_connector_routes?owner_id=eq."+encodeURIComponent(user.id)+"&module_id=eq."+encodeURIComponent(moduleId)+"&resource_kind=eq."+slot+"&select=connector_ids&limit=1",{headers:{apikey:anon,Authorization:"Bearer "+token}});
+ if(!ownRouteRes.ok)return reply(403,{error:"tool_route_access_denied"});
+ const ownRoutes=await ownRouteRes.json();
+ if(Array.isArray(ownRoutes)&&ownRoutes[0]&&Array.isArray(ownRoutes[0].connector_ids)&&ownRoutes[0].connector_ids.length>0)return reply(409,{error:"tool_connector_already_assigned"});
  const routeRes=await fetch(url+"/rest/v1/nexus_founder_connector_routes?resource_kind=eq."+slot+"&select=connector_id,revision,updated_by&limit=1",{headers:{apikey:anon,Authorization:"Bearer "+token}});
  if(!routeRes.ok)return reply(403,{error:"founder_route_access_denied"});
  const routeRows=await routeRes.json();
@@ -50,15 +54,17 @@ Deno.serve(async(req:Request)=>{
  if(base.protocol!=="https:"||privateHost(base.hostname.toLowerCase()))return reply(403,{error:"founder_endpoint_not_allowed"});
  const rawPath=String(payload.path|| (slot==="cpu"?"/run":"/"));
  if(rawPath.length>1000||/[\r\n]/.test(rawPath)||/^([a-z]+:)?\/\//i.test(rawPath)||rawPath.split(/[?#]/)[0].split("/").includes(".."))return reply(400,{error:"invalid_path"});
- const target=new URL(rawPath,base.href.replace(/\/?$/,"/"));
- if(target.origin!==base.origin)return reply(403,{error:"cross_origin_path_denied"});
+ const basePath=base.pathname.replace(/\/+$/,"")||"/";
+ const relativePath=rawPath.replace(/^\/+/, "");
+ const target=new URL(relativePath,base.origin+basePath+(basePath.endsWith("/")?"":"/"));
+ if(target.origin!==base.origin||!(target.pathname===basePath||target.pathname.startsWith(basePath.replace(/\/$/,"")+"/")))return reply(403,{error:"connector_path_scope_denied"});
 
  const headers:Record<string,string>={"Accept":"application/json"};
  const supplied=payload.headers&&typeof payload.headers==="object"?payload.headers as Record<string,unknown>:{};
  for(const [key,value] of Object.entries(supplied)){if(/^(accept|content-type|x-requested-with)$/i.test(key)&&typeof value==="string"&&value.length<200)headers[key]=value;}
  const config=connector.config&&typeof connector.config==="object"?connector.config as Record<string,unknown>:{};
  if(connector.auth_type==="bearer"||connector.auth_type==="oauth")headers.Authorization="Bearer "+secret;
- else if(connector.auth_type==="api_key"){headers[String(config.headerName||"Authorization")]=secret;}
+ else if(connector.auth_type==="api_key"){headers[String(config.headerName||"X-API-Key")]=secret;}
  else if(connector.auth_type==="basic"){try{const pair=JSON.parse(secret);headers.Authorization="Basic "+btoa(String(pair.user||"")+":"+String(pair.pass||""));}catch(_){return reply(503,{error:"founder_basic_credential_invalid"});}}
  let body:BodyInit|undefined;
  if(!["GET","HEAD"].includes(method)&&payload.body!==undefined&&payload.body!==null){body=typeof payload.body==="string"?payload.body:JSON.stringify(payload.body);if(String(body).length>500000)return reply(413,{error:"request_body_too_large"});if(!headers["Content-Type"])headers["Content-Type"]="application/json";}
