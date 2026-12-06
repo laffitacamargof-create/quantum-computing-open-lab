@@ -3130,22 +3130,22 @@ function applyBlochGate(gate, angle) {
     let y = Math.sin(theta) * Math.sin(phi);
     let z = Math.cos(theta);
     const a = Number.isFinite(Number(angle)) ? Number(angle) : Math.PI / 4;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const rotateX = () => { const ny=y*ca-z*sa, nz=y*sa+z*ca; y=ny; z=nz; };
-    const rotateY = () => { const nx=x*ca+z*sa, nz=-x*sa+z*ca; x=nx; z=nz; };
-    const rotateZ = () => { const nx=x*ca-y*sa, ny=x*sa+y*ca; x=nx; y=ny; };
+    const rotateX = (v=a) => { const co=Math.cos(v), si=Math.sin(v), ny=y*co-z*si, nz=y*si+z*co; y=ny; z=nz; };
+    const rotateY = (v=a) => { const co=Math.cos(v), si=Math.sin(v), nx=x*co+z*si, nz=-x*si+z*co; x=nx; z=nz; };
+    const rotateZ = (v=a) => { const co=Math.cos(v), si=Math.sin(v), nx=x*co-y*si, ny=x*si+y*co; x=nx; y=ny; };
     switch (String(gate || '').toUpperCase()) {
         case 'I': break;
         case 'H': { const nx=z, ny=-y, nz=x; x=nx; y=ny; z=nz; break; }
         case 'X': y=-y; z=-z; break;
         case 'Y': x=-x; z=-z; break;
         case 'Z': x=-x; y=-y; break;
-        case 'S': case 'P': rotateZ(); break;
-        case 'SDG': rotateZ(); rotateZ(); rotateZ(); break;
-        case 'T': rotateZ(); break;
-        case 'TDG': rotateZ(); rotateZ(); rotateZ(); break;
-        case 'SX': rotateX(); break;
-        case 'SXDG': rotateX(); rotateX(); rotateX(); break;
+        case 'S': rotateZ(Math.PI/2); break;
+        case 'SDG': rotateZ(-Math.PI/2); break;
+        case 'T': rotateZ(Math.PI/4); break;
+        case 'TDG': rotateZ(-Math.PI/4); break;
+        case 'P': rotateZ(a); break;
+        case 'SX': rotateX(Math.PI/2); break;
+        case 'SXDG': rotateX(-Math.PI/2); break;
         case 'RX': rotateX(); break;
         case 'RY': rotateY(); break;
         case 'RZ': rotateZ(); break;
