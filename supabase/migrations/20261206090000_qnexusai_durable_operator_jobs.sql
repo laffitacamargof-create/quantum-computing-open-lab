@@ -317,7 +317,7 @@ create or replace function public.qnexus_operator_start_step(
 language sql
 security definer
 set search_path = pg_catalog, private
-as $$ select private.qnexus_start_operator_step(p_job_id,p_step_id,p_ordinal,p_tool_name,p_arguments_hash); $;
+as $$ select private.qnexus_start_operator_step(p_job_id,p_step_id,p_ordinal,p_tool_name,p_arguments_hash); $$;
 
 create or replace function public.qnexus_operator_finish_step(
   p_job_id uuid,p_step_id text,p_state text,p_result jsonb default null,
@@ -326,7 +326,7 @@ create or replace function public.qnexus_operator_finish_step(
 language sql
 security definer
 set search_path = pg_catalog, private
-as $$ select private.qnexus_finish_operator_step(p_job_id,p_step_id,p_state,p_result,p_evidence,p_error_code); $;
+as $$ select private.qnexus_finish_operator_step(p_job_id,p_step_id,p_state,p_result,p_evidence,p_error_code); $$;
 
 create or replace function public.qnexus_operator_finish_job(
   p_job_id uuid,p_worker_id text,p_state text,p_result jsonb default null,p_error_code text default null
@@ -334,7 +334,7 @@ create or replace function public.qnexus_operator_finish_job(
 language sql
 security definer
 set search_path = pg_catalog, private
-as $$ select private.qnexus_finish_operator_job(p_job_id,p_worker_id,p_state,p_result,p_error_code); $;
+as $$ select private.qnexus_finish_operator_job(p_job_id,p_worker_id,p_state,p_result,p_error_code); $$;
 
 revoke all on function public.qnexus_operator_enqueue(uuid,text,text,text,jsonb) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_start_job(uuid,text,integer) from public, anon, authenticated;
@@ -440,7 +440,7 @@ returns boolean
 language sql
 security definer
 set search_path = pg_catalog, private
-as $$ select private.qnexus_request_operator_cancel(p_job_id,p_user_id,p_oauth_client_id); $;
+as $$ select private.qnexus_request_operator_cancel(p_job_id,p_user_id,p_oauth_client_id); $$;
 
 revoke all on function public.qnexus_operator_get_job(uuid,uuid,text) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_cancel_job(uuid,uuid,text) from public, anon, authenticated;
