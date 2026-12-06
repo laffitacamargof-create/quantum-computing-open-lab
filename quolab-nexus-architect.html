@@ -3613,8 +3613,6 @@ async function checkEngine() {
 async function useNexusExternalEngine(){
     // The iframe's local connector store is not authoritative. The shell owns
     // Supabase routes, so ask its broker for this module's effective CPU route.
-    const api=window.QuOLabNexusAPI||(window.QuOLabNexusReady?await window.QuOLabNexusReady:null);
-    if(!api||typeof api.getRoutes!=='function')return false;
     const badge=document.getElementById('eng-badge');
     const status=document.getElementById('compiler-status');
     const setRouteStatus=(label,active)=>{
@@ -3622,6 +3620,8 @@ async function useNexusExternalEngine(){
         if(status){status.textContent=label;status.className='compiler-status '+(active?'active':'waiting');}
     };
     try{
+        const api=window.QuOLabNexusAPI||(window.QuOLabNexusReady?await window.QuOLabNexusReady:null);
+        if(!api||typeof api.getRoutes!=='function')throw new Error('Nexus API route broker is not ready.');
         const result=await api.getRoutes('architect');
         const cpu=result&&result.routes&&result.routes.cpu;
         if(!cpu||!['nexus','founder'].includes(cpu.source)){
