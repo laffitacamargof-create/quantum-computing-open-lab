@@ -46,7 +46,7 @@ assert.match(ui, /snapshot\.filter\(r=>r\.kind==='ext'&&r\.id!==id/);
 assert.doesNotMatch(ui, /data-ext-create-tool|ext-create-tools/);
 assert.match(ui, /data-kind="\x27\+esc\(r\.kind\)/);
 assert.match(ui, /NC\.Assignments\.unbind/);
-assert.match(ui, /if\(tool!==\x27apps\x27\)/);
+assert.match(ui, /const moduleId=\(\{open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',published_app:'quantum-app',app_studio:'quantum-app-studio'\}\)\[tool\]/);
 assert.match(ui, /connected\?\[\x27once\x27,\x27always\x27\]:\[\x27once\x27,\x27always\x27,\x27off\x27\]/);
 const aiCreatePane = ui.slice(ui.indexOf('id="p-ai"'), ui.indexOf('id="p-ext"'));
 const extCreatePane = ui.slice(ui.indexOf('id="p-ext"'), ui.indexOf('id="p-loc"'));
