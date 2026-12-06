@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { OPERATOR_PROTOCOL_VERSION, buildOperatorExecution, redactOperatorContext, validateOperatorPlan, validateOperatorRequest } from "../_shared/qnexusai-operator-contract.ts";
+import { OPERATOR_PROTOCOL_VERSION, buildOperatorExecution, redactOperatorContext, redactOperatorText, validateOperatorPlan, validateOperatorRequest } from "../_shared/qnexusai-operator-contract.ts";
 
 const ALLOWED_ORIGINS = new Set(["https://laffitacamargof-create.github.io","https://quantum-computing-open-lab.vercel.app","http://localhost:4173","http://localhost:5173","http://127.0.0.1:4173","http://127.0.0.1:5173"]);
 const PROTOCOL_VERSION = "2026-07-28";
@@ -105,7 +105,7 @@ async function sha256Hex(value:string):Promise<string>{
  return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
 }
 function safeOperatorStorage(value:unknown):unknown{
- const serialized=JSON.stringify(value,(key,item)=>/secret|token|password|api.?key|credential|authorization|cookie|session/i.test(key)?"[REDACTED]":item);
+ const serialized=JSON.stringify(value,(key,item)=>/secret|token|password|api.?key|credential|authorization|cookie|session/i.test(key)?"[REDACTED]":typeof item==="string"?redactOperatorText(item):item);
  if(serialized.length>64000)return {truncated:true,preview:serialized.slice(0,60000)};
  return JSON.parse(serialized);
 }
@@ -406,7 +406,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    {name:"quolab.browser.navigate",description:"Navigate the native QNexusAi shell to a supported QuOLab module before operating it.",inputSchema:{type:"object",properties:{screen:{type:"string",enum:["projects","architect","architect-pro","circuit-researcher","quantum-puzzle","quantum-app-studio","nexus-connectors","help"]}},required:["screen"],additionalProperties:false}},
    {name:"quolab.browser.domain_operation",description:"Perform one bounded action in a currently loaded QuOLab browser module. Choose only supported module-operation pairs.",inputSchema:{type:"object",properties:{module:{type:"string",enum:["architect","architect-pro","quantum-puzzle","quantum-app-studio","projects","nexus-connectors","help"]},operation:{type:"string",enum:["set_code","run","noise","add_cell","set_markdown","load_circuit","import_code","set_step","play","pause","get_state","ui_action"]},arguments:{type:"object"}},required:["module","operation","arguments"],additionalProperties:false}}
   ];
-  const request={protocol_version:OPERATOR_PROTOCOL_VERSION,request_id:crypto.randomUUID(),goal,catalog_version:"1.0.0",available_tools:nativeTools,context:redactOperatorContext(obj(a.context)),caller_type:"internal_qnexusai" as const,agent:"qnexusai" as const};
+  const request={protocol_version:OPERATOR_PROTOCOL_VERSION,request_id:crypto.randomUUID(),goal:redactOperatorText(goal),catalog_version:"1.0.0",available_tools:nativeTools,context:redactOperatorContext(obj(a.context)),caller_type:"internal_qnexusai" as const,agent:"qnexusai" as const};
   if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",steps:[],next_action:"Execute the large-model action plan directly."});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),30000);
   try{
@@ -443,7 +443,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const request={
    protocol_version:OPERATOR_PROTOCOL_VERSION,
    request_id:requestId,
-   goal,
+   goal:redactOperatorText(goal),
    catalog_version:"1.0.0",
    available_tools:toolDefs.filter(t=>allowed.includes(t.name)).map(t=>({name:t.name,inputSchema:t.inputSchema})),
    context:redactOperatorContext(obj(a.context)),
@@ -451,11 +451,11 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    agent:callerType==="internal_qnexusai"?"qnexusai":"external_ai"
   };
   if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",next_action:"The shared operator request was rejected. No operation was executed; configure or repair the shared operator before retrying."});
-  const goalHash=await sha256Hex(JSON.stringify({goal,catalog_version:request.catalog_version,available_tools:request.available_tools,context:request.context,caller_type:request.caller_type,agent:request.agent}));
+  const goalHash=await sha256Hex(JSON.stringify({goal:request.goal,catalog_version:request.catalog_version,available_tools:request.available_tools,context:request.context,caller_type:request.caller_type,agent:request.agent}));
   let queueDb:any,job:any,workerId="mcp:"+requestId;
   try{
    queueDb=adminDb();
-   const {data,error}=await queueDb.rpc("qnexus_operator_enqueue",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_request_id:requestId,p_goal_hash:goalHash,p_request_payload:safeOperatorStorage({protocol_version:OPERATOR_PROTOCOL_VERSION,goal,authorized_tool_count:allowed.length,context:request.context})});
+   const {data,error}=await queueDb.rpc("qnexus_operator_enqueue",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_request_id:requestId,p_goal_hash:goalHash,p_request_payload:safeOperatorStorage({protocol_version:OPERATOR_PROTOCOL_VERSION,goal:request.goal,authorized_tool_count:allowed.length,context:request.context})});
    if(error)throw error;
    const rows=Array.isArray(data)?data:(data?[data]:[]);
    if(!rows.length)throw new Error("operator_queue_enqueue_empty");
