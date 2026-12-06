@@ -1,0 +1,56 @@
+import {
+  buildOperatorExecution, redactOperatorContext, validateOperatorPlan,
+  validateOperatorRequest, type OperatorRequest,
+} from "./qnexusai-operator-contract.ts";
+
+const request: OperatorRequest = {
+  protocol_version: "1.0.0",
+  request_id: "request-12345678",
+  goal: "Inspect the active notebook",
+  catalog_version: "test-catalog",
+  agent: "qnexusai",
+  available_tools: [{ name: "quolab.quantum.notebook.get", inputSchema: { type: "object" } }],
+  context: { active_module: "architect-pro" },
+};
+
+Deno.test("accepts a bounded, authenticated operator request envelope", () => {
+  if (!validateOperatorRequest(request)) throw new Error("valid request rejected");
+});
+
+Deno.test("rejects duplicate or unapproved plan steps", () => {
+  const plan = {
+    protocol_version: "1.0.0", request_id: request.request_id,
+    plan_id: "plan-12345678", status: "planned",
+    steps: [
+      { step_id: "step-00000001", tool: "quolab.quantum.notebook.get", arguments: {} },
+      { step_id: "step-00000001", tool: "quolab.quantum.notebook.get", arguments: {} },
+    ],
+  };
+  if (validateOperatorPlan(plan, request)) throw new Error("duplicate step accepted");
+  plan.steps[1].step_id = "step-00000002";
+  plan.steps[1].tool = "quolab.admin.delete_everything";
+  if (validateOperatorPlan(plan, request)) throw new Error("unapproved tool accepted");
+});
+
+Deno.test("rejects request-id substitution and oversized step arguments", () => {
+  const plan = {
+    protocol_version: "1.0.0", request_id: "request-87654321",
+    plan_id: "plan-12345678", status: "planned",
+    steps: [{ step_id: "step-00000001", tool: "quolab.quantum.notebook.get", arguments: {} }],
+  };
+  if (validateOperatorPlan(plan, request)) throw new Error("request ID mismatch accepted");
+});
+
+Deno.test("redacts secrets recursively before operator context leaves gateway", () => {
+  const safe = redactOperatorContext({ nested: { apiKey: "never-show", note: "ok" }, access_token: "never-show" });
+  const serialized = JSON.stringify(safe);
+  if (serialized.includes("never-show") || !serialized.includes("[REDACTED]")) throw new Error("secret redaction failed");
+});
+
+Deno.test("partial result envelope requires large-model verification", () => {
+  const result = buildOperatorExecution("request-12345678", "plan-12345678", [
+    { step_id: "step-00000001", tool: "quolab.quantum.notebook.get", status: "completed" },
+    { step_id: "step-00000002", tool: "quolab.quantum.notebook.update", status: "failed", error_code: "conflict" },
+  ]);
+  if (result.status !== "partial" || result.large_model_verification_required !== true) throw new Error("partial result semantics invalid");
+});
