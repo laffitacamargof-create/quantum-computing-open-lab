@@ -68,3 +68,23 @@ Deno.test("accepts external AI requests through the same operator contract", () 
   };
   if (!validateOperatorRequest(external)) throw new Error("external request rejected");
 });
+
+Deno.test("supports a bounded 64-tool gateway catalog without caller-supplied tool names", () => {
+  const bounded: OperatorRequest = {
+    ...request,
+    available_tools: Array.from({ length: 64 }, (_, i) => ({
+      name: `quolab.capability.tool_${String(i).padStart(2, "0")}`,
+      inputSchema: { type: "object", properties: {} },
+    })),
+  };
+  if (!validateOperatorRequest(bounded)) throw new Error("64-tool gateway catalog rejected");
+  bounded.available_tools.push({ name: "quolab.capability.tool_64", inputSchema: { type: "object" } });
+  if (validateOperatorRequest(bounded)) throw new Error("65-tool catalog accepted");
+});
+
+Deno.test("marks cancellation as distinct from completion or failure", () => {
+  const result = buildOperatorExecution("request-12345678", "plan-12345678", [
+    { step_id: "step-00000001", tool: "quolab.quantum.notebook.get", status: "completed" },
+  ], true);
+  if (result.status !== "cancelled") throw new Error("cancelled execution reported as completed");
+});
