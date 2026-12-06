@@ -1235,32 +1235,6 @@ window.addEventListener('message', function _execRuntimeErrorHandler(ev) {
 });
 
 // Listen for pyCall from execIframe and execute them remotely
-const _publishedAppApiPending = new Map();
-window.addEventListener('message', function _publishedAppApiRelay(ev) {
-    const d = ev.data;
-    if (!d || typeof d !== 'object') return;
-    const execFrame = document.getElementById('execIframe');
-    const previewFrame = document.getElementById('previewIframe');
-    const sourceFrame = (execFrame && ev.source === execFrame.contentWindow) ? execFrame : ((previewFrame && ev.source === previewFrame.contentWindow) ? previewFrame : null);
-    const requestTypes = ['NEXUS_API_REQUEST','OPENQ_API_REQUEST','NEXUS_GET_API_ROUTES','OPENQ_GET_API_ROUTES','NEXUS_API_REGISTER','OPENQ_API_REGISTER','NEXUS_AI_CHAT','OPENQ_AI_CHAT'];
-    const responseTypes = ['NEXUS_API_RESULT','OPENQ_API_RESULT','NEXUS_API_ROUTES','OPENQ_API_ROUTES','NEXUS_AI_RESULT','OPENQ_AI_RESULT'];
-    if (sourceFrame && requestTypes.includes(d.type) && (ev.origin === 'null' || ev.origin === location.origin)) {
-        const appId = String(window.__QUANTUM_ACTIVE_APP_ID || '');
-        if (!appId || !d.id) return;
-        _publishedAppApiPending.set(String(d.id), { source:ev.source, appId });
-        const relay = Object.assign({}, d, { module:'quantum-app', appId, __nexusPublishedAppRelay:true });
-        try { window.parent.postMessage(relay, location.origin); }
-        catch (error) { _publishedAppApiPending.delete(String(d.id)); }
-        return;
-    }
-    if (ev.source === window.parent && ev.origin === location.origin && responseTypes.includes(d.type)) {
-        const pending = _publishedAppApiPending.get(String(d.id || ''));
-        if (!pending || pending.appId !== String(window.__QUANTUM_ACTIVE_APP_ID || '')) return;
-        _publishedAppApiPending.delete(String(d.id));
-        try { pending.source.postMessage(d, '*'); } catch (_) {}
-    }
-});
-
 window.addEventListener('message', async function _execPyCallHandler(ev) {
     const d = ev.data;
     if (!d || d.type !== 'pyCall') return;
