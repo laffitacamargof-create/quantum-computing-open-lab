@@ -858,6 +858,21 @@
         }
         Store.upsert(rec); seen.add(String(row.id));
       }
+      // One-time migration of existing external/AI connector metadata from this device
+      // into the authenticated user's Supabase account. Local connector packages stay local.
+      let anonymousSession = false;
+      try {
+        const part = String(token).split('.')[1] || '';
+        const jwt = JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/')));
+        anonymousSession = jwt.is_anonymous === true;
+      } catch (_) {}
+      if (!anonymousSession) {
+        const unsynced = Store.all().filter(r => ['ext','ai'].includes(r.kind) && !r.cloud);
+        for (const rec of unsynced) {
+          try { await this.save(rec); }
+          catch (error) { console.warn('[Nexus] Existing connector remains local because Supabase migration failed:', rec.name, error); }
+        }
+      }
       const aiRoutes = await this._request('/rest/v1/nexus_ai_provider_routes?select=connector_id,priority,enabled&order=priority.asc', { method:'GET' }).catch(() => []);
       const aiPriority = new Map((Array.isArray(aiRoutes) ? aiRoutes : []).map(route => [String(route.connector_id), route]));
       Store.byKind('ai').filter(r => r.cloud).forEach(rec => {
