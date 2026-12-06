@@ -708,13 +708,17 @@
       if (!this._ready) throw NexusError('routes-not-ready', 'Cannot change connector routes until the latest Supabase configuration has loaded.');
       const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
       if (!rule || !Object.prototype.hasOwnProperty.call(rule, kind)) throw NexusError('slot', 'This tool does not support the ' + kind + ' slot.');
+      const key = this._key(moduleId,kind);
+      const previousValue = this._cache[key];
+      const previousIds = previousValue == null || previousValue === 'founder' ? [] : (Array.isArray(previousValue) ? previousValue : [previousValue]).map(String);
       if (value !== 'founder') {
-        const ids = Array.isArray(value) ? Array.from(new Set(value)) : [value], max = rule[kind];
+        const ids = Array.isArray(value) ? Array.from(new Set(value.map(String))) : [String(value)], max = rule[kind];
         const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
         if (ids.length > max) throw NexusError('slot-full', tool + ' only allows ' + max + ' ' + kind.toUpperCase() + ' connector(s).');
         for (const id of ids) {
           const rec = Store.get(id);
-          if (!rec || rec.kind !== 'ext' || !rec.ext || rec.ext.category !== expected || rec.usage === 'off') throw NexusError('assignment', 'The assigned connector is missing, disabled, or has the wrong category.');
+          const retainedDisabled = previousIds.includes(id);
+          if (!rec || rec.kind !== 'ext' || !rec.ext || rec.ext.category !== expected || (rec.usage === 'off' && !retainedDisabled)) throw NexusError('assignment', 'The assigned connector is missing, disabled, or has the wrong category.');
         }
         value = max === 1 ? (ids[0] || 'founder') : ids;
       }
@@ -723,7 +727,7 @@
         Store.byKind('ext').filter(r => r.ext && r.ext.category === expected && (r.tools || []).includes(tool))
           .forEach(r => Store.patch(r.id, x => { x.tools = (x.tools || []).filter(t => t !== tool); }));
       }
-      const key = this._key(moduleId,kind), previous = this._cache[key] == null ? 'founder' : this._cache[key];
+      const previous = this._cache[key] == null ? 'founder' : this._cache[key];
       const next = value === 'founder' ? 'founder' : (Array.isArray(value) ? value.slice() : value);
       this._cache[key] = next;
       if (next !== 'founder') { try { localStorage.removeItem('nexus_founder_fallback_v1:' + moduleId + ':' + kind); } catch (_) {} }
