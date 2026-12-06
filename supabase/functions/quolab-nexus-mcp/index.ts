@@ -464,8 +464,10 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    if(job.job_state==="completed"&&job.result_payload)return toolResult({...job.result_payload,idempotent_replay:true,job_id:job.job_id});
    return toolResult({available:true,mode:"queued",job_id:job.job_id,state:job.job_state,idempotent_replay:true,execution:"not_replayed",next_action:"This request_id already exists. Do not replay its steps; inspect the saved job result or status."});
   }
+  await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:"job_enqueued",p_units:1,p_metadata:{request_id:requestId,caller_type:callerType}});
   const {data:startData,error:startError}=await queueDb.rpc("qnexus_operator_start_job",{p_job_id:job.job_id,p_worker_id:workerId,p_lease_seconds:180});
   if(startError||startData!==true)return toolResult({available:true,mode:"queued",job_id:job.job_id,state:"queued",next_action:"The job was durably accepted but could not be claimed by this gateway instance. Do not replay it with a new request_id."});
+  await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:"job_started",p_units:1,p_metadata:{request_id:requestId}});
   await recordOperatorEvent(userId,clientId,job.job_id,"system","progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{state:"running",request_id:requestId});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
   try{
@@ -528,7 +530,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(finishError)console.warn("operator_job_finish_failed",finishError.code);
   await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:finalState==="completed"?"job_completed":finalState==="partial"?"job_partial":finalState==="cancelled"?"job_cancelled":"job_failed",p_units:1,p_metadata:{plan_id:plan.plan_id,steps:results.length}});
   await recordOperatorEvent(userId,clientId,job.job_id,"system","progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{state:finalState,request_id:requestId,plan_id:plan.plan_id,completed_steps:results.filter((r:any)=>r.status==="completed").length,total_steps:plan.steps.length});
-  await audit(db,userId,null,"external_ai","operator.execute",{request_id:requestId,job_id:job.job_id,plan_id:plan.plan_id,protocol_version:OPERATOR_PROTOCOL_VERSION,steps:results.length,status:execution.status});
+  await audit(db,userId,null,callerType==="internal_qnexusai"?"qnexusai":"external_ai","operator.execute",{request_id:requestId,job_id:job.job_id,plan_id:plan.plan_id,protocol_version:OPERATOR_PROTOCOL_VERSION,steps:results.length,status:execution.status});
   return toolResult({available:true,job_id:job.job_id,mode:"operator",...execution,next_action:execution.status==="completed"?"Return the results to the large model for domain-level correctness review against the original request.":execution.status==="cancelled"?"Cancellation was observed between steps. Review completed-step evidence before submitting any follow-up.":"The plan stopped at the first failed step. The large model must inspect partial results and continue from the first uncompleted step; do not replay completed steps."});
  }
  if(name==="quolab.operator.job.get"){
