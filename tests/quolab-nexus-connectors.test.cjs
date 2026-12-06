@@ -38,6 +38,10 @@ assert.match(ui, /AI API activated for QNexusAi/);
 assert.doesNotMatch(ui, /keptAI/);
 assert.doesNotMatch(ui, /let keptAI=false/);
 assert.match(core, /if \(kind === 'ai'\) records\.sort/);
+assert.match(core, /startAutoRefresh\(\)[\s\S]{0,700}root\.setInterval\(refreshVisible, 10000\)/, 'Connector routes must poll Supabase every 10 seconds');
+assert.match(core, /await this\.flush\(\);\s*await this\.refresh\(\{ routesOnly:true \}\)/, 'Route polling must wait for pending writes before refreshing');
+assert.match(core, /Assignments\.flush\(\)\.then\(\(\) => Assignments\.refresh\(\{routesOnly:true\}\)\)/, 'Cross-tab route notifications must reconcile after queued writes');
+
 assert.match(ui, /NC\.Assignments\.bind\(id,tool,kind\)/);
 assert.match(ui, /const persistIds=new Set\(\[String\(id\),\.\.\.displaced\.map\(String\)\]\)/);
 assert.match(ui, /await NC\.Assignments\.flush\(\)/);
