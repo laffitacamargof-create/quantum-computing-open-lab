@@ -158,6 +158,89 @@ revoke all on function private.qnexus_finish_operator_job(uuid, text, text, json
 grant execute on function private.qnexus_claim_operator_job(text, integer) to service_role;
 grant execute on function private.qnexus_finish_operator_job(uuid, text, text, jsonb, text) to service_role;
 
+
+create or replace function private.qnexus_start_operator_step(
+  p_job_id uuid, p_step_id text, p_ordinal integer, p_tool_name text, p_arguments_hash text
+) returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_count integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  if p_ordinal < 0 or p_ordinal > 19 or p_tool_name not like 'quolab.%'
+     or p_arguments_hash !~ '^[0-9a-f]{64} is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
+comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
+comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
+ then
+    raise exception 'invalid_operator_step';
+  end if;
+  insert into private.qnexus_operator_job_steps(job_id, step_id, ordinal, tool_name, arguments_hash, state, started_at)
+  select p_job_id, p_step_id, p_ordinal, p_tool_name, p_arguments_hash, 'running', now()
+   where exists (select 1 from private.qnexus_operator_jobs where id = p_job_id and state = 'running')
+  on conflict (job_id, step_id) do nothing;
+  get diagnostics v_count = row_count;
+  return v_count = 1;
+end;
+$;
+
+create or replace function private.qnexus_finish_operator_step(
+  p_job_id uuid, p_step_id text, p_state text,
+  p_result jsonb default null, p_evidence jsonb default null, p_error_code text default null
+) returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_count integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  if p_state not in ('completed','failed','rejected','skipped') then
+    raise exception 'invalid_operator_step_state';
+  end if;
+  update private.qnexus_operator_job_steps
+     set state = p_state, result_payload = p_result, evidence = p_evidence,
+         error_code = left(p_error_code, 160), completed_at = now()
+   where job_id = p_job_id and step_id = p_step_id and state = 'running';
+  get diagnostics v_count = row_count;
+  return v_count = 1;
+end;
+$;
+
+create or replace function private.qnexus_request_operator_cancel(p_job_id uuid, p_user_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_count integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  update private.qnexus_operator_jobs
+     set cancel_requested_at = coalesce(cancel_requested_at, now()),
+         state = case when state = 'queued' then 'cancelled' else state end,
+         completed_at = case when state = 'queued' then now() else completed_at end,
+         updated_at = now()
+   where id = p_job_id and user_id = p_user_id and state in ('queued','running');
+  get diagnostics v_count = row_count;
+  return v_count = 1;
+end;
+$;
+
+revoke all on function private.qnexus_start_operator_step(uuid, text, integer, text, text) from public, anon, authenticated;
+revoke all on function private.qnexus_finish_operator_step(uuid, text, text, jsonb, jsonb, text) from public, anon, authenticated;
+revoke all on function private.qnexus_request_operator_cancel(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.qnexus_start_operator_step(uuid, text, integer, text, text) to service_role;
+grant execute on function private.qnexus_finish_operator_step(uuid, text, text, jsonb, jsonb, text) to service_role;
+grant execute on function private.qnexus_request_operator_cancel(uuid, uuid) to service_role;
+
 comment on table private.qnexus_operator_jobs is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
 comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
 comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
