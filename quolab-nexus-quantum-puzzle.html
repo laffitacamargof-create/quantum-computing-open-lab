@@ -1238,7 +1238,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
     if (!d || d.type !== 'pyCall') return;
     const iframe = document.getElementById('execIframe');
     if (!iframe || ev.source !== iframe.contentWindow || (ev.origin !== location.origin && ev.origin !== 'null')) return;
-    const { id, func, args, serverUrl: appUrl, pythonCode, nexusSlot, nexusConnector, nexusModule } = d;
+    const { id, func, args, serverUrl: appUrl, pythonCode, nexusSlot, nexusConnector, nexusModule, appId:requestAppId } = d;
     const src = ev.source;
     // Match Studio's callable-name support: quantum apps may invoke object methods
     // such as simulator.run(...) or backend.execute(...), not only bare functions.
@@ -1271,7 +1271,8 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         if (!serverUrl) throw new Error('No se encontró un servidor CPU válido. Comprueba la configuración del motor QuOLab Nexus.');
         // Keep the exact Python wrapper used by Quantum App Studio.
         const fullCode = `${pythonCode}\nimport json\n_result = ${func}(*${JSON.stringify(args)})\nprint(json.dumps(_result, ensure_ascii=False))`;
-        const output = await _runPythonRemote(fullCode, serverUrl, { slot:nexusSlot, connector:nexusConnector, module:nexusModule });
+        const activeAppId = String(requestAppId || window.__QUANTUM_ACTIVE_APP_ID || '');
+        const output = await _runPythonRemote(fullCode, serverUrl, { slot:'cpu', connector:'', module:'quantum-app', appId:activeAppId });
         const pending = _execPyCalls.get(id);
         if (!pending) return; // timed out already; ignore a late server response
         clearTimeout(pending.tid);
