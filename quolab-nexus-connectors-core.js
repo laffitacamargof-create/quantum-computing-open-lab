@@ -22,8 +22,7 @@
   const VERSION = '1.3.0';
   const SCRIPT_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || (root.location && root.location.href) || '';
   const LS_STORE = 'nexus_connectors_v1';
-  const LS_ASSIGNMENTS = 'nexus_assignments_v1';
-  const LS_BRIDGE = 'nexus_bridge_v1';
+    const LS_BRIDGE = 'nexus_bridge_v1';
 
   /* ───────────────────────── catalogues ───────────────────────── */
   const TOOLS = { open_lab: 'Quantum Open Lab', notebook: 'Quantum Notebook', apps: 'Quantum Puzzle', app_studio: 'Quantum App Studio', chat: 'QNexusAi' };
@@ -481,7 +480,7 @@
       if (this._tried) return this.ready;
       this._tried = true;
       try {
-        const m = await import(new URL('supabase-config.js', SCRIPT_URL).href);
+        const m = await import(new URL('quolab-nexus-supabase-config.js', SCRIPT_URL).href);
         const c = m.SUPABASE_CONFIG || {};
         this._cfg = { url: c.supabaseUrl, anon: c.supabaseAnonKey };
         this.ready = !!(this._cfg.url && this._cfg.anon);
@@ -585,39 +584,163 @@
   const TOOL_MODULE = {open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',app_studio:'quantum-app-studio'};
   const ASSIGN_KIND = {classical:'cpu',quantum:'qpu',storage:'storage'};
   const Assignments = {
-    all() { try { return JSON.parse(localStorage.getItem(LS_ASSIGNMENTS) || '{}') || {}; } catch (_) { return {}; } },
-    // Effective route of a tool slot. An explicit assignment wins. When the slot is unassigned (or only
-    // says 'founder') but the user enabled an external connector for this tool (record.tools), that
-    // connector is used; Founder is used only when no connector is attached to the tool.
-    get(moduleId, kind) {
-      const a = this.all(); const v = a[moduleId] && a[moduleId][kind];
-      if (v != null && v !== 'founder' && !(Array.isArray(v) && !v.length)) return v;
-      const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
-      if (rule && Object.prototype.hasOwnProperty.call(rule, kind)) {
-        const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
-        const ids = Store.byKind('ext').filter(r => r.usage !== 'off' && r.ext && r.ext.category === expected && (r.tools || []).includes(tool))
-          .sort((x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || ''))).map(r => r.id).slice(0, rule[kind]);
-        if (ids.length) return rule[kind] === 1 ? ids[0] : ids;
+    _cache: Object.create(null),
+    _revision: Object.create(null),
+    _ready: false,
+    _loading: null,
+    _writeQueue: Promise.resolve(),
+    _lastError: null,
+    _sessionKey: 'quolab_nexus_ai_auth_v1',
+    async _accessToken() {
+      if (!(await Community.init())) throw NexusError('routes-config', 'Supabase routing is not configured.');
+      const key = this._sessionKey, nowSec = Math.floor(Date.now() / 1000);
+      let session = null;
+      try { session = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (_) {}
+      if (session && session.access_token && Number(session.expires_at || 0) > nowSec + 60) return session.access_token;
+      if (session && session.refresh_token) {
+        try {
+          const response = await fetch(Community._cfg.url + '/auth/v1/token?grant_type=refresh_token', {
+            method:'POST', headers:{ apikey:Community._cfg.anon, 'Content-Type':'application/json' },
+            body:JSON.stringify({ refresh_token:session.refresh_token }), signal:AbortSignal.timeout(12000)
+          });
+          const data = await response.json();
+          if (response.ok && data.access_token && data.refresh_token) {
+            session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
+            sessionStorage.setItem(key, JSON.stringify(session));
+            return session.access_token;
+          }
+        } catch (_) {}
+        try { sessionStorage.removeItem(key); } catch (_) {}
       }
-      return 'founder';
+      const response = await fetch(Community._cfg.url + '/auth/v1/signup', {
+        method:'POST', headers:{ apikey:Community._cfg.anon, 'Content-Type':'application/json' },
+        body:JSON.stringify({ data:{ app:'quolab-nexus-connector-routing' } }), signal:AbortSignal.timeout(12000)
+      });
+      const data = await response.json();
+      if (!response.ok || !data.access_token || !data.refresh_token) {
+        throw NexusError('routes-auth', 'Supabase authentication is required to load and save connector routes: ' + String(data.message || data.msg || data.error_description || 'authentication unavailable'));
+      }
+      session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
+      sessionStorage.setItem(key, JSON.stringify(session));
+      return session.access_token;
+    },
+    async _headers() {
+      const token = await this._accessToken();
+      return { apikey:Community._cfg.anon, Authorization:'Bearer ' + token, 'Content-Type':'application/json', Prefer:'return=representation' };
+    },
+    _key(moduleId, kind) { return String(moduleId) + '.' + String(kind); },
+    _shape(rows) {
+      const cache = Object.create(null), revisions = Object.create(null);
+      (Array.isArray(rows) ? rows : []).forEach(row => {
+        const key = this._key(row.module_id, row.resource_kind);
+        const ids = Array.isArray(row.connector_ids) ? row.connector_ids.filter(x => typeof x === 'string' && x) : [];
+        cache[key] = ids.length ? (ids.length === 1 && row.module_id !== 'quantum-puzzle' ? ids[0] : ids) : 'founder';
+        revisions[key] = Number(row.revision || 1);
+      });
+      this._cache = cache; this._revision = revisions;
+    },
+    async init(options) {
+      if (this._loading && !(options && options.force)) return this._loading;
+      if (this._ready && !(options && options.force)) return true;
+      this._loading = (async () => {
+        try {
+          const headers = await this._headers();
+          const url = Community._cfg.url + '/rest/v1/nexus_connector_routes?select=module_id,resource_kind,connector_ids,revision';
+          const response = await fetch(url, { headers, signal:AbortSignal.timeout(15000), cache:'no-store' });
+          if (!response.ok) {
+            const detail = await response.text();
+            throw NexusError('routes-load', 'Cannot load authoritative Supabase connector routes (HTTP ' + response.status + '): ' + detail.slice(0,240));
+          }
+          this._shape(await response.json());
+          this._ready = true; this._lastError = null;
+          emitChange(true);
+          return true;
+        } catch (error) {
+          this._ready = false; this._lastError = error;
+          throw error;
+        } finally { this._loading = null; }
+      })();
+      return this._loading;
+    },
+    async refresh() { return this.init({ force:true }); },
+    async flush() { await this._writeQueue; return true; },
+    all() {
+      if (!this._ready) return {};
+      const out = {};
+      Object.keys(TOOL_MODULE).forEach(tool => {
+        const moduleId = TOOL_MODULE[tool], slots = {};
+        Object.keys(SLOT_RULES[tool] || {}).forEach(kind => {
+          const value = this._cache[this._key(moduleId,kind)];
+          if (value !== undefined) slots[kind] = Array.isArray(value) ? value.slice() : value;
+        });
+        out[moduleId] = slots;
+      });
+      return out;
+    },
+    get(moduleId, kind) {
+      if (!this._ready) throw NexusError('routes-not-ready', 'The latest connector route has not been loaded from Supabase. The request was stopped to prevent use of an old route.');
+      const key = this._key(moduleId,kind);
+      const value = this._cache[key];
+      return value == null || value === 'founder' || (Array.isArray(value) && !value.length) ? 'founder' : (Array.isArray(value) ? value.slice() : value);
     },
     set(moduleId, kind, value) {
+      if (!this._ready) throw NexusError('routes-not-ready', 'Cannot change connector routes until the latest Supabase configuration has loaded.');
       const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
       if (!rule || !Object.prototype.hasOwnProperty.call(rule, kind)) throw NexusError('slot', 'This tool does not support the ' + kind + ' slot.');
       if (value !== 'founder') {
         const ids = Array.isArray(value) ? Array.from(new Set(value)) : [value], max = rule[kind];
         const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
         if (ids.length > max) throw NexusError('slot-full', tool + ' only allows ' + max + ' ' + kind.toUpperCase() + ' connector(s).');
-        for (const id of ids) { const rec = Store.get(id); if (!rec || rec.kind !== 'ext' || !rec.ext || rec.ext.category !== expected || rec.usage === 'off') throw NexusError('assignment', 'The assigned connector is missing, disabled, or has the wrong category.'); }
+        for (const id of ids) {
+          const rec = Store.get(id);
+          if (!rec || rec.kind !== 'ext' || !rec.ext || rec.ext.category !== expected || rec.usage === 'off') throw NexusError('assignment', 'The assigned connector is missing, disabled, or has the wrong category.');
+        }
         value = max === 1 ? (ids[0] || 'founder') : ids;
       }
-      if (value === 'founder') { // returning to Founder detaches every connector of that slot from the tool
+      if (value === 'founder') {
         const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
-        Store.byKind('ext').filter(r => r.ext && r.ext.category === expected && (r.tools || []).includes(tool)).forEach(r => Store.patch(r.id, x => { x.tools = (x.tools || []).filter(t => t !== tool); }));
+        Store.byKind('ext').filter(r => r.ext && r.ext.category === expected && (r.tools || []).includes(tool))
+          .forEach(r => Store.patch(r.id, x => { x.tools = (x.tools || []).filter(t => t !== tool); }));
       }
-      const a = this.all(); a[moduleId] = Object.assign({}, a[moduleId] || {}, { [kind]: value }); localStorage.setItem(LS_ASSIGNMENTS, JSON.stringify(a));
-      if (value !== 'founder') { try { localStorage.removeItem('nexus_founder_fallback_v1:' + moduleId + ':' + kind); } catch (_) {} }
-      emitChange(false); return value;
+      const key = this._key(moduleId,kind), previous = this._cache[key] == null ? 'founder' : this._cache[key];
+      const next = value === 'founder' ? 'founder' : (Array.isArray(value) ? value.slice() : value);
+      this._cache[key] = next;
+      if (next !== 'founder') { try { localStorage.removeItem('nexus_founder_fallback_v1:' + moduleId + ':' + kind); } catch (_) {} }
+      const ids = next === 'founder' ? [] : (Array.isArray(next) ? next : [next]);
+      this._writeQueue = this._writeQueue.catch(() => {}).then(async () => {
+        try {
+          const headers = await this._headers();
+          const revision = Number(this._revision[key] || 0);
+          const response = await fetch(Community._cfg.url + '/rest/v1/rpc/nexus_set_connector_route', {
+            method:'POST', headers,
+            body:JSON.stringify({ p_module_id:moduleId, p_resource_kind:kind, p_connector_ids:ids, p_expected_revision:revision }),
+            signal:AbortSignal.timeout(15000)
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) {
+            if (response.status === 409 || /Route changed in another session/i.test(JSON.stringify(payload))) {
+              await this.refresh();
+              throw NexusError('route-conflict', 'This route was changed in another tab or device. The latest Supabase selection has been reloaded; review it before saving again.');
+            }
+            throw NexusError('routes-save', 'Supabase rejected the connector route (HTTP ' + response.status + '): ' + String(payload && (payload.message || payload.details) || 'unknown error'));
+          }
+          const row = Array.isArray(payload) ? payload[0] : payload;
+          if (!row || !Number(row.revision)) throw NexusError('routes-save', 'Supabase did not confirm the saved connector route.');
+          this._revision[key] = Number(row.revision);
+          this._cache[key] = ids.length ? (ids.length === 1 && moduleId !== 'quantum-puzzle' ? ids[0] : ids) : 'founder';
+          this._lastError = null;
+          emitChange(false);
+        } catch (error) {
+          if (error.code !== 'route-conflict') {
+            this._cache[key] = previous;
+            this._lastError = error;
+            emitChange(true);
+          }
+          throw error;
+        }
+      });
+      emitChange(false);
+      return next;
     },
     bind(connectorId, tool, kind) {
       const moduleId = TOOL_MODULE[tool], rec = Store.get(connectorId), rule = SLOT_RULES[tool];
@@ -650,35 +773,30 @@
       return true;
     },
     remove(connectorId) {
-      const a = this.all();
-      Object.keys(a).forEach(mod => Object.keys(a[mod] || {}).forEach(kind => {
-        const v = a[mod][kind], ids = Array.isArray(v) ? v.filter(id => id !== connectorId) : v === connectorId ? [] : null;
-        if (ids) a[mod][kind] = ids.length ? ids : 'founder';
-      }));
-      localStorage.setItem(LS_ASSIGNMENTS, JSON.stringify(a)); emitChange(false);
+      Object.keys(this._cache).forEach(key => {
+        const value = this._cache[key], ids = Array.isArray(value) ? value.filter(id => id !== connectorId) : value === connectorId ? [] : null;
+        if (ids) { const [moduleId,kind] = key.split('.'); this.set(moduleId,kind,ids.length ? ids : 'founder'); }
+      });
     },
     normalize() {
-      const assignments = this.all();
+      if (!this._ready) throw NexusError('routes-not-ready', 'Cannot normalize routes before Supabase synchronization.');
       Object.keys(TOOL_MODULE).forEach(tool => {
-        const moduleId = TOOL_MODULE[tool], rule = SLOT_RULES[tool], slots = assignments[moduleId] || {};
+        const moduleId = TOOL_MODULE[tool], rule = SLOT_RULES[tool];
         Object.keys(rule).forEach(kind => {
-          const value = slots[kind];
-          if (value == null || value === 'founder') return;
-          const ids = Array.isArray(value) ? value.slice() : [value];
-          const kept = ids.slice(0, rule[kind]);
-          const dropped = ids.slice(rule[kind]);
-          slots[kind] = kept.length ? (rule[kind] === 1 ? kept[0] : kept) : 'founder';
-          dropped.forEach(id => Store.patch(id, rec => { rec.tools = (rec.tools || []).filter(t => t !== tool); }));
+          const value = this.get(moduleId,kind);
+          if (value === 'founder') return;
+          const ids = Array.isArray(value) ? value.slice(0,rule[kind]) : [value];
+          const kept = ids.filter(id => Store.get(id));
+          const next = kept.length ? (rule[kind] === 1 ? kept[0] : kept) : 'founder';
+          if (JSON.stringify(value) !== JSON.stringify(next)) this.set(moduleId,kind,next);
         });
-        assignments[moduleId] = slots;
       });
-      localStorage.setItem(LS_ASSIGNMENTS, JSON.stringify(assignments));
-      emitChange(false);
-      return assignments;
+      return this.all();
     },
     resolve(moduleId, kind) { const value = this.get(moduleId, kind); if (value === 'founder') return null; return (Array.isArray(value) ? value : [value]).map(id => Store.get(id)).filter(Boolean); }
   };
   async function validateAssignedRoute(moduleId, kind, tool) {
+    await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
     if (assigned === 'founder') return { source:'founder', name:'Founder' };
     const ids = Array.isArray(assigned) ? assigned : (assigned ? [assigned] : []);
@@ -720,6 +838,7 @@
     o = o || {};
     const moduleId = String(o.moduleId || ''), kind = String(o.kind || '').toLowerCase(), tool = String(o.tool || '');
     if (!moduleId || !['cpu','qpu','storage'].includes(kind) || !tool || TOOL_MODULE[tool] !== moduleId) throw NexusError('route', 'Invalid Nexus route identity: module and tool do not match.');
+    await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
     const ids = Array.isArray(assigned) ? assigned : (assigned && assigned !== 'founder' ? [assigned] : []);
     const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
