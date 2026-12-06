@@ -73,9 +73,9 @@ assert.match(core, /All enabled AI providers failed in priority order/);
 assert.match(core, /for \\(const rec of connectors\\)/);
 assert.match(core, /parallel:false/);
 assert.match(core, /Ordered failover/);
-assert.doesNotMatch(core, /Promise\\.any\\(attempts\\)/);
+assert.doesNotMatch(core, /Promise\.any\(attempts\)/);
 assert.doesNotMatch(core, /parallel:true/);
-assert.match(core, /ai\\.priority/);
+assert.match(core, /ai\.priority/);
 
 assert.doesNotMatch(ui, /Only one AI API can be active for QNexusAi/i);
 assert.match(ui, /Assign it to a tool later using the selector on its connector card/i);
