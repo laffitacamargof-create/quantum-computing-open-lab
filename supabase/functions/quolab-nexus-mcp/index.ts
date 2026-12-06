@@ -169,11 +169,11 @@ async function requireFirstPartyAdmin(clientId:string|null,userId:string){
  if(error||!profile||profile.role!=="admin"||profile.account_status!=="active")throw new Error("active_founder_admin_required");
  return elevated;
 }
-async function resolveClientAccess(db:any,userId:string):Promise<{clientId:string|null;permissions:Set<string>}>{
+async function resolveClientAccess(db:any,userId:string):Promise<{clientId:string|null;permissions:Set<string>;callerType:"internal_qnexusai"|"external_ai"}>{
  const {data:rawClientId,error:clientIdError}=await db.rpc("nexus_current_oauth_client_id");
  if(clientIdError)throw new Error("oauth_client_context_unavailable");
  const clientId=typeof rawClientId==="string"?rawClientId.trim():"";
- if(!clientId)return {clientId:null,permissions:FULL_CLIENT_PERMISSIONS};
+ if(!clientId)return {clientId:null,permissions:FULL_CLIENT_PERMISSIONS,callerType:"internal_qnexusai"};
  const {data:grant,error:grantError}=await db.from("nexus_oauth_client_permissions")
   .select("permissions,revoked_at")
   .eq("owner_id",userId)
@@ -183,7 +183,7 @@ async function resolveClientAccess(db:any,userId:string):Promise<{clientId:strin
  const allowed=new Set(["read","write","execute","connectors","share","operator"]);
  const permissions=new Set<string>(Array.isArray(grant.permissions)?grant.permissions.filter((p:unknown)=>typeof p==="string"&&allowed.has(p)) : []);
  if(!permissions.has("read"))throw new Error("oauth_client_read_permission_required");
- return {clientId,permissions};
+ return {clientId,permissions,callerType:"external_ai"};
 }
 async function hashToken(token:string){
  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
@@ -278,7 +278,7 @@ function normalizeNotebookCells(value:unknown,preserveResults=false):Array<any>{
   return normalized;
  });
 }
-async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string="",clientPermissions:Set<string>=FULL_CLIENT_PERMISSIONS,clientId:string|null=null):Promise<any>{
+async function callTool(name:string,a:Record<string,unknown>,db:any,userId:string,accessToken:string="",clientPermissions:Set<string>=FULL_CLIENT_PERMISSIONS,clientId:string|null=null,callerType:"internal_qnexusai"|"external_ai"="external_ai"):Promise<any>{
  if(!canUseTool(name,clientPermissions,clientId))throw new Error("oauth_client_permission_denied:"+permissionForTool(name));
  if(name==="quolab.nexus.capabilities"){
   if(!clientPermissions.has("read"))throw new Error("oauth_client_permission_denied:read");
@@ -300,7 +300,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   }
   const desiredFormat=str(a.desired_format,"desired_format",80);
   const enriched={...context,...(desiredFormat?{desired_format:desiredFormat}:{}),collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId,history}:{})}};
-  const submitted=await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId);
+  const submitted=await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId,callerType);
   if(parentTaskId&&!submitted.isError){
    const childId=submitted.structuredContent?.data?.job_id||null;
    const elevated=adminDb();
@@ -327,7 +327,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const elevated=adminDb();
   const {data:job,error:jobError}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
   if(jobError||!job)throw new Error("operator_task_not_found");
-  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:clientId===null?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
+  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
   if(eventError||!event)throw new Error("operator_task_message_store_failed");
   await audit(db,userId,null,"external_ai","operator.task.message",{task_id:taskId,event_id:event.id,message_type:messageType});
   return toolResult({accepted:true,task_id:taskId,event:sanitizeExternalTask(event)});
@@ -432,8 +432,8 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    catalog_version:"1.0.0",
    available_tools:toolDefs.filter(t=>allowed.includes(t.name)).map(t=>({name:t.name,inputSchema:t.inputSchema})),
    context:redactOperatorContext(obj(a.context)),
-   caller_type:"external_ai" as const,
-   agent:"external_ai" as const
+   caller_type:callerType,
+   agent:callerType==="internal_qnexusai"?"qnexusai":"external_ai"
   };
   if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",next_action:"The shared operator request was rejected. No operation was executed; configure or repair the shared operator before retrying."});
   const goalHash=await sha256Hex(JSON.stringify({goal,catalog_version:request.catalog_version,available_tools:request.available_tools,context:request.context,caller_type:request.caller_type,agent:request.agent}));
@@ -491,7 +491,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    const {data:stepStarted,error:stepStartError}=await queueDb.rpc("qnexus_operator_start_step",{p_job_id:job.job_id,p_step_id:step.step_id,p_ordinal:i,p_tool_name:step.tool,p_arguments_hash:argsHash});
    if(stepStartError||stepStarted!==true){results.push({step_id:step.step_id,tool:step.tool,status:"rejected",error_code:"step_idempotency_conflict"});break;}
    try{
-    const outcome=await callTool(step.tool,step.arguments,db,userId,accessToken,clientPermissions,clientId);
+    const outcome=await callTool(step.tool,step.arguments,db,userId,accessToken,clientPermissions,clientId,callerType);
     const ok=!outcome.isError;
     const safeResult=safeOperatorStorage(outcome.structuredContent||outcome.content);
     const item={step_id:step.step_id,tool:step.tool,status:ok?"completed":"failed",result:safeResult,evidence:ok?{kind:"tool_result",reference:requestId+":"+step.step_id}:undefined,error_code:ok?undefined:"tool_execution_failed"};
@@ -630,7 +630,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    code=cell.source;
   }
   const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
-  const executionResult=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:String(a.agent||"external_ai")},db,userId,accessToken,clientPermissions,clientId);
+  const executionResult=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:String(a.agent||"external_ai")},db,userId,accessToken,clientPermissions,clientId,callerType);
   if((executionResult as any).isError)throw new Error("quantum_runtime_execution_failed");
   const execution=(executionResult as any).structuredContent?.data?.execution;
   if(!execution)throw new Error("quantum_runtime_missing_execution_receipt");
@@ -853,7 +853,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(e||!app)throw new Error("published_app_not_found");
   const code=str(app.python_code,"published_python_code",20000,true)!;
   const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
-  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_puzzle"},db,userId,accessToken,clientPermissions,clientId);
+  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_puzzle"},db,userId,accessToken,clientPermissions,clientId,callerType);
   if((executed as any).isError)throw new Error("published_app_execution_failed");
   const execution=(executed as any).structuredContent?.data?.execution;
   if(!execution)throw new Error("published_app_missing_execution_receipt");
@@ -906,7 +906,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(e||!draft)throw new Error("draft_not_found_or_not_owned");
   const code=str(draft.python_code,"draft_python_code",20000,true)!;
   const requestId=str(a.request_id,"request_id",80)||crypto.randomUUID();
-  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_app_studio"},db,userId,accessToken,clientPermissions,clientId);
+  const executed=await callTool("quolab.runtime.execute_python",{code,request_id:requestId,agent:"quantum_app_studio"},db,userId,accessToken,clientPermissions,clientId,callerType);
   if((executed as any).isError)throw new Error("draft_python_test_failed");
   const execution=(executed as any).structuredContent?.data?.execution;
   if(!execution)throw new Error("draft_test_missing_execution_receipt");
@@ -957,7 +957,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  }
  throw new Error("unknown_tool");
 }
-async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string,clientPermissions:Set<string>,clientId:string|null):Promise<Response>{
+async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:string,clientPermissions:Set<string>,clientId:string|null,callerType:"internal_qnexusai"|"external_ai"):Promise<Response>{
  const path=url.pathname.slice(url.pathname.indexOf("/api/v1/")+8);const method=req.method.toUpperCase();let name="";let args:Record<string,unknown>={};
  const q=url.searchParams;
  if(method==="POST"&&path==="circuit-researcher/import-code"){name="quolab.circuit_researcher.import_code";}
@@ -1045,7 +1045,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  let clientAccess:{clientId:string|null;permissions:Set<string>};
  try{clientAccess=await resolveClientAccess(db,user.id);}catch(e){return reply(403,{error:e instanceof Error?e.message:"oauth_client_not_authorized"},origin);}
  if(limited(user.id))return reply(429,{error:"rate_limit_exceeded"},origin,{"Retry-After":"60"});
- if(isRest)return await routeRest(req,requestUrl,db,user.id,token,clientAccess.permissions,clientAccess.clientId);
+ if(isRest)return await routeRest(req,requestUrl,db,user.id,token,clientAccess.permissions,clientAccess.clientId,clientAccess.callerType);
  let msg:any;try{msg=JSON.parse(await body(req));}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},origin);}
  if(msg?.jsonrpc!=="2.0"||typeof msg.method!=="string")return reply(400,error(msg?.id,-32600,"Invalid JSON-RPC request"),origin);
  const headerVersion=req.headers.get("MCP-Protocol-Version");
@@ -1076,6 +1076,6 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  if(msg.method==="tools/list"){const visible=clientAccess.clientId===null?toolDefs.filter(tool=>canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId)):toolDefs.filter(tool=>["quolab.nexus.capabilities","quolab.nexus.task.submit","quolab.nexus.task.get","quolab.nexus.task.message","quolab.nexus.task.cancel"].includes(tool.name)&&canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId));return reply(200,result(msg.id,{resultType:"complete",tools:visible,ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.3.0"}}}),origin);}
  if(msg.method==="resources/list"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);}
  if(msg.method==="resources/read"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(clientAccess.clientId===null?catalog:catalog.map((module:any)=>({id:module.id,name:module.name,capabilities:module.capabilities})))}],ttlMs:3600000,cacheScope:"public"}),origin);}
- if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{if(clientAccess.clientId!==null&&!["quolab.nexus.capabilities","quolab.nexus.task.submit","quolab.nexus.task.get","quolab.nexus.task.message","quolab.nexus.task.cancel"].includes(name))throw new Error("external_mcp_tool_not_exposed");return reply(200,result(msg.id,await callTool(name,args,db,user.id,token,clientAccess.permissions,clientAccess.clientId)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
+ if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{if(clientAccess.clientId!==null&&!["quolab.nexus.capabilities","quolab.nexus.task.submit","quolab.nexus.task.get","quolab.nexus.task.message","quolab.nexus.task.cancel"].includes(name))throw new Error("external_mcp_tool_not_exposed");return reply(200,result(msg.id,await callTool(name,args,db,user.id,token,clientAccess.permissions,clientAccess.clientId,clientAccess.callerType)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
  return reply(200,error(msg.id,-32601,"Method not found"),origin);
 });
