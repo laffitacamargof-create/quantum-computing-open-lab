@@ -673,7 +673,7 @@
             throw NexusError('routes-load', 'Cannot load authoritative Supabase connector routes (HTTP ' + response.status + '): ' + detail.slice(0,240));
           }
           this._shape(await response.json());
-          await CloudStore.load();
+          if (!(options && options.routesOnly)) await CloudStore.load();
           this._ready = true; this._lastError = null;
           emitChange(true);
           return true;
@@ -684,7 +684,7 @@
       })();
       return this._loading;
     },
-    async refresh() { return this.init({ force:true }); },
+    async refresh(options) { return this.init(Object.assign({}, options || {}, { force:true })); },
     async flush() { await this._writeQueue; return true; },
     all() {
       if (!this._ready) return {};
