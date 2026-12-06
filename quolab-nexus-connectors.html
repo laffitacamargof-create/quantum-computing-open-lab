@@ -383,7 +383,7 @@ async function renderRouteWarnings(){
     if(!founderAllowedHere(cfg.module,kind))warnings.push({tool,cfg,kind,reason:'No connector is assigned. Founder routing is disabled until you authorize it explicitly.'});
     continue;
    }
-   const status=await NC.validateAssignedRoute(cfg.module,kind,tool);
+   const status=await NC.validateAssignedRoute(cfg.module,kind,tool,{skipRefresh:true});
    if(status.source==='unavailable')warnings.push({tool,cfg,kind,reason:status.reason||'The assigned connector is unavailable.'});
   }
  }
