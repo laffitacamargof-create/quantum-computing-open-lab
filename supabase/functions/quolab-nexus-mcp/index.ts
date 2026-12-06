@@ -26,7 +26,7 @@ const toolDefs = [
  {name:"quolab.operator.status",description:"Read the optional operator service status without exposing service or model credentials.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Internal compatibility entry point for the shared operator. General external MCP clients use the goal-oriented QuOLab Nexus task tools instead.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal"],additionalProperties:false}},
  {name:"quolab.nexus.capabilities",description:"Discover high-level QuOLab Nexus capabilities available under this authenticated account. Does not expose internal tool names or schemas.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
- {name:"quolab.nexus.task.submit",description:"Submit a natural-language objective to the shared QuOLab operator. The gateway selects authorized internal capabilities; callers must not provide tool names, schemas, user IDs or execution plans.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},correlation_id:{type:"string",minLength:8,maxLength:128},parent_task_id:{type:"string",format:"uuid"},desired_format:{type:"string",maxLength:80},context:{type:"object"}},required:["goal"],additionalProperties:false}},
+ {name:"quolab.nexus.task.submit",description:"Submit a natural-language objective to the shared QuOLab operator. The gateway selects authorized internal capabilities; callers must not provide tool names, schemas, user IDs or execution plans.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128,pattern:"^[A-Za-z0-9._:-]{8,128}$"},correlation_id:{type:"string",minLength:8,maxLength:128,pattern:"^[A-Za-z0-9._:-]{8,128}$"},parent_task_id:{type:"string",format:"uuid"},desired_format:{type:"string",maxLength:80},context:{type:"object"}},required:["goal"],additionalProperties:false}},
  {name:"quolab.nexus.task.get",description:"Retrieve an owned task status, progress, result, execution evidence and collaboration history.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"}},required:["task_id"],additionalProperties:false}},
  {name:"quolab.nexus.task.message",description:"Attach analysis, review, correction proposals or context to an owned task. Messages are attributed to the authenticated MCP participant and do not execute by themselves.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"},message_type:{type:"string",enum:["analysis","review","correction","context","follow_up"]},content:{type:"string",minLength:1,maxLength:12000},correlation_id:{type:"string",minLength:8,maxLength:128}},required:["task_id","message_type","content"],additionalProperties:false}},
  {name:"quolab.nexus.task.cancel",description:"Request cancellation of an owned task. The operator checks cancellation between execution steps.",inputSchema:{type:"object",properties:{task_id:{type:"string",format:"uuid"}},required:["task_id"],additionalProperties:false}},
@@ -136,6 +136,7 @@ async function participantIdFor(clientId:string|null,callerType:"internal_qnexus
  if(callerType==="internal_qnexusai")return "first_party";
  return "external_ai:"+ (await sha256Hex(clientId||"unknown")).slice(0,16);
 }
+function safeCorrelationId(value:unknown):string|null{return typeof value==="string"&&/^[A-Za-z0-9._:-]{8,128}$/.test(value)?value:null;}
 function trimTrailingSlashes(value:string){let result=value;while(result.endsWith("/"))result=result.slice(0,-1);return result;}
 function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
 
@@ -299,7 +300,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.nexus.task.submit"){
   if(!clientPermissions.has("operator"))throw new Error("oauth_client_permission_denied:operator");
   const context=obj(a.context);
-  const correlationId=str(a.correlation_id,"correlation_id",128)||str(a.request_id,"request_id",128)||crypto.randomUUID();
+  const correlationId=safeCorrelationId(a.correlation_id)||safeCorrelationId(a.request_id)||crypto.randomUUID();
   const parentTaskId=str(a.parent_task_id,"parent_task_id",64);
   let history:unknown[]=[];
   if(parentTaskId){
@@ -342,7 +343,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const elevated=adminDb();
   const {data:job,error:jobError}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
   if(jobError||!job)throw new Error("operator_task_not_found");
-  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:await participantIdFor(clientId,callerType),p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
+  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:await participantIdFor(clientId,callerType),p_message_type:messageType,p_correlation_id:safeCorrelationId(a.correlation_id),p_content:safeOperatorStorage({text:message})});
   if(eventError||!event)throw new Error("operator_task_message_store_failed");
   await audit(db,userId,null,"external_ai","operator.task.message",{task_id:taskId,event_id:event.id,message_type:messageType});
   return toolResult({accepted:true,task_id:taskId,event:sanitizeExternalTask(event)});
