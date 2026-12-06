@@ -404,6 +404,38 @@ begin
 end;
 $;
 
+create or replace function public.qnexus_operator_add_event(
+  p_job_id uuid,p_user_id uuid,p_oauth_client_id text,p_participant_type text,
+  p_participant_id text,p_message_type text,p_correlation_id text,p_content jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_event jsonb;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  if p_participant_type not in ('native_qnexusai','external_ai','operator','system')
+     or p_message_type not in ('analysis','review','correction','context','follow_up','progress','evidence')
+     or p_participant_id is null or length(p_participant_id) < 1 or length(p_participant_id) > 160
+     or p_correlation_id is not null and length(p_correlation_id) > 128 then
+    raise exception 'invalid_operator_event';
+  end if;
+  insert into private.qnexus_operator_job_events(
+    job_id,user_id,oauth_client_id,participant_type,participant_id,message_type,correlation_id,content
+  )
+  select j.id,j.user_id,j.oauth_client_id,p_participant_type,p_participant_id,p_message_type,p_correlation_id,coalesce(p_content,'{}'::jsonb)
+    from private.qnexus_operator_jobs j
+   where j.id=p_job_id and j.user_id=p_user_id and j.oauth_client_id=left(p_oauth_client_id,128)
+  returning to_jsonb(private.qnexus_operator_job_events.*) into v_event;
+  return v_event;
+end;
+$;
+revoke all on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) from public, anon, authenticated;
+grant execute on function public.qnexus_operator_add_event(uuid,uuid,text,text,text,text,text,jsonb) to service_role;
+
 create or replace function public.qnexus_operator_cancel_job(p_job_id uuid,p_user_id uuid)
 returns boolean
 language sql
