@@ -98,8 +98,8 @@ alter table private.qnexus_operator_jobs enable row level security;
 alter table private.qnexus_operator_job_steps enable row level security;
 alter table private.qnexus_operator_usage enable row level security;
 
-revoke all on schema private from anon, authenticated;
-revoke all on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage from anon, authenticated;
+revoke all on schema private from public, anon, authenticated;
+revoke all on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage, private.qnexus_operator_job_events from public, anon, authenticated;
 grant usage on schema private to service_role;
 grant select, insert, update, delete on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage to service_role;
 grant usage, select on sequence private.qnexus_operator_usage_id_seq to service_role;
@@ -148,6 +148,31 @@ begin
 end;
 $$;
 
+create or replace function private.qnexus_renew_operator_job_lease(
+  p_job_id uuid,p_worker_id text,p_lease_seconds integer default 180
+) returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_count integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  if p_worker_id is null or length(p_worker_id) < 8 or length(p_worker_id) > 160
+     or p_lease_seconds < 15 or p_lease_seconds > 600 then
+    raise exception 'invalid_worker_lease';
+  end if;
+  update private.qnexus_operator_jobs
+     set lease_until=now()+make_interval(secs=>p_lease_seconds),updated_at=now()
+   where id=p_job_id and state='running' and lease_owner=p_worker_id
+     and cancel_requested_at is null and lease_until>now();
+  get diagnostics v_count=row_count;
+  return v_count=1;
+end;
+$;
+
 create or replace function private.qnexus_finish_operator_job(
   p_job_id uuid, p_worker_id text, p_state text,
   p_result jsonb default null, p_error_code text default null
@@ -177,8 +202,10 @@ $$;
 
 revoke all on function private.qnexus_claim_operator_job(text, integer) from public, anon, authenticated;
 revoke all on function private.qnexus_finish_operator_job(uuid, text, text, jsonb, text) from public, anon, authenticated;
+revoke all on function private.qnexus_renew_operator_job_lease(uuid,text,integer) from public, anon, authenticated;
 grant execute on function private.qnexus_claim_operator_job(text, integer) to service_role;
 grant execute on function private.qnexus_finish_operator_job(uuid, text, text, jsonb, text) to service_role;
+grant execute on function private.qnexus_renew_operator_job_lease(uuid,text,integer) to service_role;
 
 
 create or replace function private.qnexus_start_operator_step(
@@ -311,6 +338,13 @@ begin
 end;
 $$;
 
+create or replace function public.qnexus_operator_renew_job_lease(p_job_id uuid,p_worker_id text,p_lease_seconds integer default 180)
+returns boolean
+language sql
+security definer
+set search_path = pg_catalog, private
+as $ select private.qnexus_renew_operator_job_lease(p_job_id,p_worker_id,p_lease_seconds); $;
+
 create or replace function public.qnexus_operator_start_step(
   p_job_id uuid,p_step_id text,p_ordinal integer,p_tool_name text,p_arguments_hash text
 ) returns boolean
@@ -339,11 +373,13 @@ as $$ select private.qnexus_finish_operator_job(p_job_id,p_worker_id,p_state,p_r
 revoke all on function public.qnexus_operator_enqueue(uuid,text,text,text,jsonb) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_start_job(uuid,text,integer) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_start_step(uuid,text,integer,text,text) from public, anon, authenticated;
+revoke all on function public.qnexus_operator_renew_job_lease(uuid,text,integer) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_finish_step(uuid,text,text,jsonb,jsonb,text) from public, anon, authenticated;
 revoke all on function public.qnexus_operator_finish_job(uuid,text,text,jsonb,text) from public, anon, authenticated;
 grant execute on function public.qnexus_operator_enqueue(uuid,text,text,text,jsonb) to service_role;
 grant execute on function public.qnexus_operator_start_job(uuid,text,integer) to service_role;
 grant execute on function public.qnexus_operator_start_step(uuid,text,integer,text,text) to service_role;
+grant execute on function public.qnexus_operator_renew_job_lease(uuid,text,integer) to service_role;
 grant execute on function public.qnexus_operator_finish_step(uuid,text,text,jsonb,jsonb,text) to service_role;
 grant execute on function public.qnexus_operator_finish_job(uuid,text,text,jsonb,text) to service_role;
 
