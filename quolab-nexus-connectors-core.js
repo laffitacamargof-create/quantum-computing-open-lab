@@ -819,8 +819,8 @@
       if (!userId) throw NexusError('cloud-connectors-auth', 'A valid Supabase session is required to load cloud connectors.');
       const rows = await this._request('/rest/v1/nexus_user_api_connections?select=id,user_id,service_kind,provider,endpoint_url,model,auth_type,secret_ref,display_name,enabled,config,created_at,updated_at&order=created_at.asc', { method:'GET' });
       const seen = new Set();
-      (Array.isArray(rows) ? rows : []).forEach(row => {
-        if (String(row.user_id) !== userId) return;
+      for (const row of (Array.isArray(rows) ? rows : [])) {
+        if (String(row.user_id) !== userId) continue;
         const old = Store.get(row.id), cfg = row.config && typeof row.config === 'object' ? row.config : {};
         const kind = row.service_kind === 'ai' ? 'ai' : 'ext';
         const cloudCategory = ({cpu:'classical',qpu:'quantum',storage:'storage',external:'external'})[row.service_kind] || row.service_kind;
@@ -829,18 +829,44 @@
           id:row.id, kind, name:row.display_name || row.provider || 'Cloud connector',
           usage:row.enabled ? ((old && old.usage) || 'always') : 'off',
           createdAt:(old && old.createdAt) || row.created_at, updatedAt:row.updated_at,
-          cloud:true, cloudSecretAvailable:!!row.secret_ref,
+          cloud:true, cloudSecretAvailable:false,
           tools:Array.isArray(cfg.tools) ? cfg.tools : (old && old.tools) || []
         });
         if (kind === 'ext') rec.ext = Object.assign({}, cfg, { category:cloudCategory, baseUrl:row.endpoint_url, auth });
-        else rec.ai = Object.assign({}, cfg, { provider:row.provider, url:row.endpoint_url, model:row.model, auth });
-        // Preserve the device-encrypted credential if this connector already exists here.
-        if (old && old.secrets) rec.secrets = old.secrets;
+        else rec.ai = Object.assign({}, cfg, { provider:row.provider, baseUrl:row.endpoint_url, model:row.model, auth });
+        if (row.secret_ref) {
+          try {
+            const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-connector-vault', {
+              method:'POST',
+              headers:{ apikey:Community._cfg.anon, Authorization:'Bearer ' + token, 'Content-Type':'application/json' },
+              body:JSON.stringify({ connector_id:row.id }),
+              signal:AbortSignal.timeout(15000)
+            });
+            const secretPayload = await response.json().catch(() => null);
+            if (!response.ok || !secretPayload || typeof secretPayload.secret !== 'string') {
+              throw new Error(String(secretPayload && secretPayload.error || 'Vault credential could not be restored'));
+            }
+            if (auth === 'basic') {
+              const pair = JSON.parse(secretPayload.secret);
+              rec.secrets = { user:await Vault.seal(String(pair.user || '')), pass:await Vault.seal(String(pair.pass || '')) };
+            } else if (kind === 'ai') {
+              rec.secrets = { apiKey:await Vault.seal(secretPayload.secret) };
+            } else if (auth !== 'none') {
+              rec.secrets = { secret:await Vault.seal(secretPayload.secret) };
+            }
+            rec.cloudSecretAvailable = true;
+          } catch (error) {
+            // Metadata remains visible, but execution fails closed until the owner can restore credentials.
+            rec.cloudSecretAvailable = false;
+            rec.cloudSecretError = String(error && error.message || error);
+          }
+        } else if (auth === 'none') {
+          rec.cloudSecretAvailable = true;
+        }
         Store.upsert(rec); seen.add(String(row.id));
-      });
-      Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id))).forEach(r => {
-        Store.save(Store.all().filter(x => x.id !== r.id));
-      });
+      }
+      const existing = Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id)));
+      if (existing.length) Store.save(Store.all().filter(r => !existing.some(x => x.id === r.id)));
       return true;
     },
     async save(rec) {
