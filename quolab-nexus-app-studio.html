@@ -357,6 +357,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     let pendingSaveDraft = null;
     let publishInFlight = false;
     let publishRequestId = null;
+    let publishTimeout = null;
 
     // ═══════════════════════════════════════════════════════════
     // 🛡️ PROTECTION: Force English AI + Clean editor on project switch
@@ -473,6 +474,8 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
             if (!publishInFlight || !data.requestId || data.requestId !== publishRequestId) return;
             publishInFlight = false;
             publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
             document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
             if (data.success) {
                 notify(data.status === 'published'
@@ -876,21 +879,25 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
             return;
         }
         const requestId = generateId();
-        const route = {
-            module:'quantum-app-studio',
-            slot:proj.nexusSlot || proj.nexus_slot || 'cpu',
-            connector:proj.nexusConnectorId || proj.nexus_connector_id || ''
-        };
         const appData = {
             id:String(proj.id), name:proj.name, title:proj.name,
             description:proj.description || '', tags:proj.tags || '',
             pythonCode:proj.pythonCode || '', htmlCode:proj.htmlCode || '',
-            serverUrl:proj.serverUrl || (window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : '') || '',
+            // Do not inherit Studio's connector route or founder engine URL.
+            // The published runtime resolves its own quantum-app CPU/QPU assignments.
+            serverUrl:proj.serverUrl || '',
             duration:proj.duration || 8,
-            nexusModule:'quantum-app-studio', nexusSlot:route.slot, nexusConnectorId:route.connector
+            nexusModule:'quantum-app'
         };
         publishInFlight = true;
         publishRequestId = requestId;
+        if (publishTimeout) clearTimeout(publishTimeout);
+        publishTimeout = setTimeout(() => {
+            if (!publishInFlight || publishRequestId !== requestId) return;
+            publishInFlight = false; publishRequestId = null; publishTimeout = null;
+            document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
+            notify('No publication confirmation arrived. Check Quantum Publish before retrying; your private project remains saved.', 7000);
+        }, 60000);
         document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = true; });
         if (window.parent !== window) {
             sendToParent({ type:'QCOL_STUDIO_SYNC_APP', requestId, appId:String(proj.id), appData });
@@ -900,6 +907,8 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
         const sync = window.quantumSync;
         if (!sync || !sync.isReady || typeof sync.publishApp !== 'function') {
             publishInFlight = false; publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
             document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
             notify('Publication service unavailable. Your private project was not changed.', 6000);
             return;
