@@ -72,6 +72,28 @@ create table if not exists private.qnexus_operator_usage (
 create index if not exists qnexus_operator_usage_user_idx
   on private.qnexus_operator_usage (user_id, created_at desc);
 
+-- Task-scoped collaboration messages and provenance shared by native and external participants.
+create table if not exists private.qnexus_operator_job_events (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null references private.qnexus_operator_jobs(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  oauth_client_id text not null default 'native',
+  participant_type text not null check (participant_type in ('native_qnexusai','external_ai','operator','system')),
+  participant_id text not null check (length(participant_id) between 1 and 160),
+  message_type text not null check (message_type in ('analysis','review','correction','context','follow_up','progress','evidence')),
+  correlation_id text,
+  content jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists qnexus_operator_job_events_timeline_idx
+  on private.qnexus_operator_job_events (job_id, created_at, id);
+create index if not exists qnexus_operator_job_events_owner_idx
+  on private.qnexus_operator_job_events (user_id, oauth_client_id, created_at desc);
+
+alter table private.qnexus_operator_job_events enable row level security;
+revoke all on private.qnexus_operator_job_events from anon, authenticated;
+grant select, insert on private.qnexus_operator_job_events to service_role;
+
 alter table private.qnexus_operator_jobs enable row level security;
 alter table private.qnexus_operator_job_steps enable row level security;
 alter table private.qnexus_operator_usage enable row level security;
@@ -175,6 +197,7 @@ begin
      or p_arguments_hash !~ '^[0-9a-f]{64} is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
 comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
 comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
+comment on table private.qnexus_operator_job_events is 'Private task-scoped collaboration messages and provenance shared by native and external AI participants.';
  then
     raise exception 'invalid_operator_step';
   end if;
@@ -363,10 +386,17 @@ begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
     raise exception 'service_role_required' using errcode = '42501';
   end if;
-  select jsonb_build_object('job',to_jsonb(j),'steps',coalesce((
-    select jsonb_agg(to_jsonb(s) order by s.ordinal)
-      from private.qnexus_operator_job_steps s where s.job_id=j.id
-  ),'[]'::jsonb))
+  select jsonb_build_object(
+    'job',to_jsonb(j),
+    'steps',coalesce((
+      select jsonb_agg(to_jsonb(s) order by s.ordinal)
+        from private.qnexus_operator_job_steps s where s.job_id=j.id
+    ),'[]'::jsonb),
+    'events',coalesce((
+      select jsonb_agg(to_jsonb(e) order by e.created_at,e.id)
+        from private.qnexus_operator_job_events e where e.job_id=j.id
+    ),'[]'::jsonb)
+  )
   into v_result
   from private.qnexus_operator_jobs j
   where j.id=p_job_id and j.user_id=p_user_id and j.oauth_client_id=left(p_oauth_client_id,128);
