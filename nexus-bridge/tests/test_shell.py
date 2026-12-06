@@ -33,7 +33,12 @@ class NexusShellRoutingTests(unittest.TestCase):
     def test_ai_chat_messages_are_handled(self): self.assertIn("OPENQ_AI_CHAT", self.index)
     def test_nested_iframe_sources_are_resolved(self): self.assertIn("while (current && depth++ < 8)", self.index)
     def test_per_tool_assignments_use_connector_store(self): self.assertIn("Assignments.get", self.index)
-    def test_cpu_qpu_storage_routes_are_pre_registered(self): self.assertIn("['quantum-app-studio',['cpu','qpu','storage']]", self.index)
+    def test_cpu_qpu_storage_routes_are_pre_registered(self):
+        self.assertIn("['architect',['cpu','qpu','storage']]", self.index)
+        self.assertIn("['architect-pro',['cpu','qpu','storage']]", self.index)
+        self.assertIn("['quantum-puzzle',['cpu','qpu','storage']]", self.index)
+        self.assertIn("['quantum-app',['cpu','qpu','storage']]", self.index)
+        self.assertIn("['quantum-app-studio',['cpu','qpu','storage']]", self.index)
     def test_puzzle_passes_app_route(self): self.assertIn("nexusConnector: window.__nexusConnector", self.puzzle)
     def test_published_app_has_independent_route_module(self):
         self.assertIn("const mod = appId ? 'quantum-app' : rootMod", self.index)
