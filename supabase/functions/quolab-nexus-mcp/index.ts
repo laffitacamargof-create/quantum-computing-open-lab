@@ -271,18 +271,16 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(parentTaskId){
    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parentTaskId))throw new Error("invalid_parent_task_id");
    const elevated=adminDb();
-   const {data:parent,error:parentError}=await elevated.from("qnexus_operator_jobs").select("id").eq("id",parentTaskId).eq("user_id",userId).eq("oauth_client_id",clientId||"native").maybeSingle();
+   const {data:parent,error:parentError}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
    if(parentError||!parent)throw new Error("operator_parent_task_not_found");
-   const {data:events,error:eventError}=await elevated.from("qnexus_operator_job_events").select("participant_type,participant_id,message_type,content,created_at").eq("job_id",parentTaskId).order("created_at",{ascending:true}).limit(20);
-   if(eventError)throw new Error("operator_task_history_unavailable");
-   history=events||[];
+   history=Array.isArray(parent.events)?parent.events.slice(-20):[];
   }
   const enriched={...context,collaboration:{correlation_id:correlationId,...(parentTaskId?{parent_task_id:parentTaskId,history}:{})}};
   const submitted=await callTool("quolab.operator.execute",{goal:a.goal,request_id:a.request_id,context:enriched},db,userId,accessToken,clientPermissions,clientId);
   if(parentTaskId&&!submitted.isError){
    const childId=submitted.structuredContent?.data?.job_id||null;
    const elevated=adminDb();
-   await elevated.from("qnexus_operator_job_events").insert({job_id:parentTaskId,user_id:userId,oauth_client_id:clientId||"native",participant_type:"external_ai",participant_id:clientId||"first_party",message_type:"follow_up",correlation_id:correlationId,content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
+   await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:"external_ai",p_participant_id:clientId||"first_party",p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
   }
   return submitted;
  }
@@ -300,9 +298,9 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(!["analysis","review","correction","context","follow_up"].includes(messageType))throw new Error("invalid_task_message_type");
   const message=str(a.content,"content",12000,true)!;
   const elevated=adminDb();
-  const {data:job,error:jobError}=await elevated.from("qnexus_operator_jobs").select("id,user_id,oauth_client_id").eq("id",taskId).eq("user_id",userId).eq("oauth_client_id",clientId||"native").maybeSingle();
+  const {data:job,error:jobError}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
   if(jobError||!job)throw new Error("operator_task_not_found");
-  const {data:event,error:eventError}=await elevated.from("qnexus_operator_job_events").insert({job_id:taskId,user_id:userId,oauth_client_id:clientId||"native",participant_type:"external_ai",participant_id:clientId||"first_party",message_type:messageType,correlation_id:str(a.correlation_id,"correlation_id",128)||null,content:safeOperatorStorage({text:message})}).select("id,participant_type,participant_id,message_type,correlation_id,content,created_at").single();
+  const {data:event,error:eventError}=await elevated.rpc("qnexus_operator_add_event",{p_job_id:taskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:"external_ai",p_participant_id:clientId||"first_party",p_message_type:messageType,p_correlation_id:str(a.correlation_id,"correlation_id",128)||null,p_content:safeOperatorStorage({text:message})});
   if(eventError||!event)throw new Error("operator_task_message_store_failed");
   await audit(db,userId,null,"external_ai","operator.task.message",{task_id:taskId,event_id:event.id,message_type:messageType});
   return toolResult({accepted:true,task_id:taskId,event});
