@@ -1443,15 +1443,26 @@ class QuOLabNexusConfigSyncReader {
           if (!nx || !nx.Assignments) throw new Error('Nexus connector assignments are unavailable.');
           const assigned = nx.Assignments.get('quantum-app', slot);
           const assignedIds = assigned === 'founder' ? [] : (Array.isArray(assigned) ? assigned : [assigned]);
-          if (!assignedIds.length) throw new Error('No CPU/QPU connector is assigned to this published Quantum App.');
-          if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Published Quantum Apps slot.');
-          for (const connectorId of assignedIds) {
-            const rec = nx.Store.get(connectorId);
-            if (!rec || rec.usage === 'off') throw new Error('An assigned Puzzle connector is unavailable; reassign it before allowing this app.');
-            const consentKey = 'nexus_app_connector_consent_v1:' + encodeURIComponent(appId) + ':' + encodeURIComponent(connectorId);
+          if (assignedIds.length) {
+            if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Published Quantum Apps slot.');
+            for (const connectorId of assignedIds) {
+              const rec = nx.Store.get(connectorId);
+              if (!rec || rec.usage === 'off') throw new Error('An assigned Published Quantum Apps connector is unavailable; reassign it before allowing this app.');
+              const consentKey = 'nexus_app_connector_consent_v1:' + encodeURIComponent(appId) + ':' + encodeURIComponent(connectorId);
+              if (localStorage.getItem(consentKey) !== '1') {
+                const allow = window.confirm('Allow published Quantum App ' + appId + ' to use ' + rec.name + ' (' + slot.toUpperCase() + ')?');
+                if (!allow) throw new Error('Connector access was not approved for this app.');
+                localStorage.setItem(consentKey, '1');
+              }
+            }
+          } else {
+            const founder = await founderCloudRoute(slot);
+            if (!founder || !founder.connector_id) throw new Error('No CPU/QPU connector is assigned to Published Quantum Apps and no Founder fallback exists in Supabase.');
+            if (data.connector && data.connector !== founder.connector_id) throw new Error('This app requested a connector that is not the configured Founder fallback.');
+            const consentKey = 'nexus_app_founder_consent_v1:' + encodeURIComponent(appId) + ':' + slot + ':' + String(founder.revision || 0);
             if (localStorage.getItem(consentKey) !== '1') {
-              const allow = window.confirm('Allow published Quantum App ' + appId + ' to use ' + rec.name + ' (' + slot.toUpperCase() + ')?');
-              if (!allow) throw new Error('Connector access was not approved for this app.');
+              const allow = window.confirm('Allow published Quantum App ' + appId + ' to use the Founder ' + slot.toUpperCase() + ' connector?');
+              if (!allow) throw new Error('Founder connector access was not approved for this app.');
               localStorage.setItem(consentKey, '1');
             }
           }
