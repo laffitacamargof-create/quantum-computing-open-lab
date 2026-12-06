@@ -10,8 +10,8 @@
     'quolab-nexus-quantum-notebook.html': 'architect-pro',
     'quolab-nexus-connectors.html': 'nexus-connectors',
     'quolab-nexus-help.html': 'help',
-    'quolab-nexus-quantum-puzzle.html': 'quantum-puzzle',
-    'quolab-nexus-app-studio.html': 'quantum-app-studio'
+    'quolab-nexus-quantum-puzzle.html': 'quantum-app',
+    'quolab-nexus-app-studio.html': 'quantum-app'
   };
   const tool = global.__QUOLAB_NEXUS_TOOL || TOOL_BY_FILE[global.location.pathname.split('/').pop()] || 'unknown';
   const SENSITIVE = /password|passphrase|secret|token|api.?key|private.?key|credential|founder|authorization|cookie|session/i;
@@ -156,17 +156,19 @@
       'architect-pro': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
       'notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
       'quantum-notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
-      'quantum-puzzle': { slots:['cpu','qpu'], tool:'quantum-puzzle' },
-      'app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' },
-      'quantum-app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' }
+      'quantum-app': { slots:['cpu','qpu','storage'], tool:'quantum-app' },
+      'quantum-puzzle': { slots:['cpu','qpu','storage'], tool:'quantum-app' },
+      'quantum-app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app' },
+      'app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app' }
     };
     const fileToTool = {
       'quolab-nexus-architect.html':'architect',
       'quolab-nexus-quantum-notebook.html':'architect-pro',
-      'quolab-nexus-quantum-puzzle.html':'quantum-puzzle',
-      'quolab-nexus-app-studio.html':'quantum-app-studio'
+      'quolab-nexus-quantum-puzzle.html':'quantum-app',
+      'quolab-nexus-app-studio.html':'quantum-app'
     };
-    const explicitTool = String(global.__QUOLAB_NEXUS_TOOL || '').trim();
+    const explicitToolRaw = String(global.__QUOLAB_NEXUS_TOOL || '').trim();
+    const explicitTool = ['apps','app_studio','quantum-puzzle','quantum-app-studio','app-studio'].includes(explicitToolRaw) ? 'quantum-app' : explicitToolRaw;
     const tool = modules[explicitTool] ? modules[explicitTool].tool : (fileToTool[filename] || (modules[filename] && modules[filename].tool));
     const config = tool ? modules[tool] : null;
     if (!config) return null;
