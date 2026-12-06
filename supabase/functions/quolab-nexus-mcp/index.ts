@@ -346,7 +346,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   return toolResult({researcher_url:researcherUrl,qubits:n,gate_count:normalized.length,mode:"ideal_noiseless",max_qubits:8,limitations:["No measurement collapse","No noise or classical feed-forward","No QPU execution"],ready:true});
  }
  if(name==="quolab.operator.status"){
-  const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\/+$/,"");
+  const endpoint=trimTrailingSlashes(safeEndpoint(env("QUOLAB_OPERATOR_URL")));
   const serviceKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!serviceKey)return toolResult({available:false,status:"not_configured",service_auth_configured:Boolean(serviceKey),model_configured:false,fallback:"direct_large_model"});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),5000);
@@ -357,7 +357,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(name==="quolab.operator.plan"){
   const goal=str(a.goal,"goal",12000,true)!;const agent=str(a.agent,"agent",80)||"qnexusai";
   if(agent!=="qnexusai")throw new Error("native_operator_agent_required");
-  const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\/+$/,"");const apiKey=env("QUOLAB_OPERATOR_API_KEY");
+  const endpoint=trimTrailingSlashes(safeEndpoint(env("QUOLAB_OPERATOR_URL")));
   if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",steps:[],next_action:"Execute the large-model action plan directly."});
   const nativeTools=[
    {name:"quolab.browser.navigate",description:"Navigate the native QNexusAi shell to a supported QuOLab module before operating it.",inputSchema:{type:"object",properties:{screen:{type:"string",enum:["projects","architect","architect-pro","circuit-researcher","quantum-puzzle","quantum-app-studio","nexus-connectors","help"]}},required:["screen"],additionalProperties:false}},
@@ -391,7 +391,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   // The gateway, not the external caller, resolves the live internal tool catalog.
   const allowed=toolDefs.filter(t=>canUseTool(t.name,clientPermissions,clientId)&&!t.name.startsWith("quolab.operator.")&&!t.name.startsWith("quolab.oauth.clients.")).map(t=>t.name);
   if(!allowed.length)throw new Error("operator_no_authorized_capabilities");
-  const endpoint=safeEndpoint(env("QUOLAB_OPERATOR_URL")).replace(/\\/+$/,"");
+  const endpoint=trimTrailingSlashes(safeEndpoint(env("QUOLAB_OPERATOR_URL")));
   const apiKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The large model/client should execute the requested task directly with the available quolab.* tools. The selected large model is unchanged."});
   const requestId=str(a.request_id,"request_id",128)||crypto.randomUUID();
