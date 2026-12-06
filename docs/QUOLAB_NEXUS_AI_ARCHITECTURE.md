@@ -105,3 +105,16 @@ QNexusAi remains one superagent. The large external reasoner owns domain reasoni
 See [QNexusAi operator protocol](QNEXUSAI_OPERATOR_PROTOCOL.md) for request/plan/result contracts, context redaction, limits and recovery behavior, and [External AI API](QUOLAB_NEXUS_EXTERNAL_AI_API.md) for the canonical MCP/REST entry point and authentication model. The dependency-free TypeScript contract and Deno tests are under `supabase/functions/_shared/`.
 
 The v1 operator contract is branch-only. The deployed gateway still uses the earlier v0.2.0 operator payload, so production compatibility must not be claimed until the exact deployed MCP source is checked into version control, upgraded with a compatibility window, tested on a non-production Supabase branch and explicitly deployed. The small model remains optional and is installed/configured last.
+
+
+## Shared operator core and bidirectional external-AI collaboration
+
+Native QNexusAi and external MCP-connected AIs are two collaboration participants using one operational core. They do not have separate small models, planners, execution engines, queues or tool implementations. The single operator service receives trusted requests from either entry adapter; the authenticated gateway supplies the internal catalog and rechecks each planned action against the current user/client permissions.
+
+The native path starts from a QuOLab user request and coordinates the large reasoning model with the shared operator. The external path starts from a standard MCP client such as Claude or ChatGPT and submits a high-level objective or task-scoped analysis. Entry identity, context, grants and output filtering differ; the operator core does not.
+
+Collaboration is iterative and bidirectional. An external AI can submit an objective, inspect progress, analyze returned evidence, add a correction or supplementary context, and request another round. Native QNexusAi can use that analysis, delegate a correction to the same operator, verify the changed ecosystem state and return updated evidence. Task messages and results must retain correlation IDs, participant identity, provenance and ownership. Model-generated analysis must remain distinguishable from facts established by tool execution.
+
+The external API remains a standard MCP server so any compatible client can connect through protocol negotiation and OAuth. General external clients should discover curated high-level task/collaboration tools and capability resources, not the internal implementation catalog. The gateway privately maps those objectives to the same operator's internal tool catalog. Provider-specific adapters may improve onboarding but must not become required for interoperability.
+
+Implementation status and target MCP contracts are tracked in [External AI MCP interoperability and collaboration](QUOLAB_NEXUS_EXTERNAL_AI_API.md). The curated collaboration surface, cross-model message exchange and end-to-end Claude/independent-client tests are still pending; do not claim they are active in production.
