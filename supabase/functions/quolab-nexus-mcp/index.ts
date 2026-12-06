@@ -25,6 +25,8 @@ const toolDefs = [
  {name:"quolab.circuit_researcher.prepare",description:"Validate a normalized circuit payload for Quantum Circuit Researcher and return a direct researcher URL. The researcher performs ideal, noiseless state evolution and is limited to 8 qubits. This prepares a visualization; it does not run a QPU job.",inputSchema:{type:"object",properties:{circuit:{type:"object",properties:{title:{type:"string",maxLength:160},n:{type:"integer",minimum:1,maximum:8},init:{type:"array",maxItems:8,items:{type:"string",maxLength:4}},gates:{type:"array",minItems:0,maxItems:150,items:{type:"object",properties:{g:{type:"string",minLength:1,maxLength:12},c:{type:"array",maxItems:8,items:{type:"integer",minimum:0,maximum:7}},t:{type:"array",minItems:1,maxItems:8,items:{type:"integer",minimum:0,maximum:7}},p:{type:"array",maxItems:3,items:{type:"number"}}},required:["g"],additionalProperties:false}}},required:["n","gates"],additionalProperties:false},agent:{type:"string",maxLength:80}},required:["circuit"],additionalProperties:false}},
  {name:"quolab.operator.status",description:"Read the optional operator service status without exposing service or model credentials.",inputSchema:{type:"object",properties:{},additionalProperties:false}},
  {name:"quolab.operator.execute",description:"Delegate bounded ecosystem operation to the optional small QuOLab operator. If it is unavailable, returns direct-mode fallback and the large model should call the same tools itself.",inputSchema:{type:"object",properties:{goal:{type:"string",minLength:1,maxLength:12000},request_id:{type:"string",minLength:8,maxLength:128},allowed_tools:{type:"array",items:{type:"string"},minItems:1,maxItems:24},context:{type:"object"},agent:{type:"string",maxLength:80}},required:["goal","allowed_tools"],additionalProperties:false}},
+ {name:"quolab.operator.job.get",description:"Read the status, persisted results and step history of an operator job owned by the authenticated user and current OAuth client.",inputSchema:{type:"object",properties:{job_id:{type:"string",format:"uuid"}},required:["job_id"],additionalProperties:false}},
+ {name:"quolab.operator.job.cancel",description:"Request cancellation of a queued or running operator job owned by the authenticated user. A running tool call may finish before cancellation is observed.",inputSchema:{type:"object",properties:{job_id:{type:"string",format:"uuid"}},required:["job_id"],additionalProperties:false}},
  {name:"quolab.quantum.circuit.create",description:"Create a saved Open Lab circuit artifact in an owned workspace. Stores Qiskit source; it does not modify a browser tab.",inputSchema:{type:"object",properties:{workspace_id:{type:"string",format:"uuid"},title:{type:"string",minLength:1,maxLength:200},qiskit_code:{type:"string",minLength:1,maxLength:20000},description:{type:"string",maxLength:2000},agent:{type:"string",maxLength:80}},required:["workspace_id","title","qiskit_code"],additionalProperties:false}},
  {name:"quolab.quantum.circuit.get",description:"Read an owned or explicitly shared saved Open Lab circuit artifact.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"}},required:["artifact_id"],additionalProperties:false}},
  {name:"quolab.quantum.circuit.update",description:"Update saved Qiskit source or title for a circuit artifact. Optional expected_version provides optimistic concurrency.",inputSchema:{type:"object",properties:{artifact_id:{type:"string",format:"uuid"},title:{type:"string",maxLength:200},qiskit_code:{type:"string",maxLength:20000},expected_version:{type:"integer",minimum:1},agent:{type:"string",maxLength:80}},required:["artifact_id"],additionalProperties:false}},
@@ -420,6 +422,23 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:finalState==="completed"?"job_completed":finalState==="partial"?"job_partial":"job_failed",p_units:1,p_metadata:{plan_id:plan.plan_id,steps:results.length}});
   await audit(db,userId,null,"external_ai","operator.execute",{request_id:requestId,job_id:job.job_id,plan_id:plan.plan_id,protocol_version:OPERATOR_PROTOCOL_VERSION,steps:results.length,status:execution.status});
   return toolResult({available:true,job_id:job.job_id,mode:"operator",...execution,next_action:execution.status==="completed"?"Return the results to the large model for domain-level correctness review against the original request.":"The plan stopped at the first failed step. The large model must inspect partial results and continue from the first uncompleted step; do not replay completed steps."});
+ }
+ if(name==="quolab.operator.job.get"){
+  const jobId=str(a.job_id,"job_id",64,true)!;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId))throw new Error("invalid_job_id");
+  const elevated=adminDb();
+  const {data,error}=await elevated.rpc("qnexus_operator_get_job",{p_job_id:jobId,p_user_id:userId,p_oauth_client_id:clientId||"native"});
+  if(error)throw new Error("operator_job_status_unavailable");
+  if(!data)return toolResult({found:false,job_id:jobId});
+  return toolResult({found:true,...data});
+ }
+ if(name==="quolab.operator.job.cancel"){
+  const jobId=str(a.job_id,"job_id",64,true)!;
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId))throw new Error("invalid_job_id");
+  const elevated=adminDb();
+  const {data,error}=await elevated.rpc("qnexus_operator_cancel_job",{p_job_id:jobId,p_user_id:userId});
+  if(error)throw new Error("operator_job_cancel_unavailable");
+  return toolResult({job_id:jobId,cancellation_requested:data===true});
  }
  if(name==="quolab.ecosystem.describe")return toolResult({name:"QuOLab Nexus",roles:{small_operator:"Optional operational specialist; interprets requests, knows tools and performs deterministic operations. It is not the physics/programming reasoner.",large_reasoner:"Selected by native agent through Nexus Connectors, or supplied by external AI; performs deep reasoning, mathematics, physics and programming."},fallback:"If the small operator is unavailable, the large model/client calls the same operation tools directly. Native large-model selection remains independent.",modules:catalog});
  if(name==="quolab.runtime.status"||name==="quolab.runtime.execute_python"){
