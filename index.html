@@ -1451,7 +1451,7 @@ class QuOLabNexusConfigSyncReader {
         let result;
         const nx = NXC();
         if (appId) {
-          if (!['cpu','qpu'].includes(slot)) throw new Error('Published apps may use only their assigned CPU or QPU slot.');
+          if (!['cpu','qpu','storage'].includes(slot)) throw new Error('Published apps may use only their assigned CPU, QPU or Storage slot.');
           if (!nx || !nx.Assignments) throw new Error('Nexus connector assignments are unavailable.');
           const assigned = nx.Assignments.get('quantum-app', slot);
           const assignedIds = assigned === 'founder' ? [] : (Array.isArray(assigned) ? assigned : [assigned]);
