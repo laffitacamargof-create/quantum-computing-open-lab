@@ -129,7 +129,7 @@
       this.save(l); return rec;
     },
     patch(id, fn) { const r = this.get(id); if (!r) return null; fn(r); return this.upsert(r); },
-    remove(id) { this.save(this.all().filter(r => r.id !== id)); try { Assignments.remove(id); } catch (_) {} },
+    remove(id) { const target=String(id||''); this.save(this.all().filter(r => String(r.id)!==target)); Assignments.remove(target); },
     byKind(k) { return this.all().filter(r => r.kind === k); },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
   };
