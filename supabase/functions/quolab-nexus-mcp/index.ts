@@ -435,7 +435,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
     }else return toolResult({available:false,mode:"direct",reason:"operator_tool_not_allowed",steps:[],next_action:"Execute the large-model action plan directly."});
     if(JSON.stringify(args).length>24000||containsSensitiveOperatorData(args))return toolResult({available:false,mode:"direct",reason:"operator_step_preflight_rejected",steps:[],next_action:"Execute the large-model action plan directly."});
    }
-   return toolResult({available:true,mode:"operator_plan",plan_id:String(plan.plan_id||""),steps:plan.steps,execution:"not_started",large_model_verification_required:true});
+   return toolResult({available:true,mode:"operator_plan",plan_id:String(plan.plan_id||""),steps:safeOperatorStorage(plan.steps),execution:"not_started",large_model_verification_required:true});
   }catch(e){return toolResult({available:false,mode:"direct",reason:e instanceof Error?e.message:"operator_unavailable",steps:[],next_action:"Execute the large-model action plan directly."});}
   finally{clearTimeout(timeout);}
  }
