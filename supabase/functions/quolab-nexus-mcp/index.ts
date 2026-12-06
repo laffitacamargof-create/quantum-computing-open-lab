@@ -423,7 +423,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify(request)});
    if(!response.ok)return toolResult({available:false,mode:"direct",reason:"operator_http_"+response.status,steps:[],next_action:"Execute the large-model action plan directly."});
    const plan=await response.json();
-   if(!validateOperatorPlan(plan,request)||plan.steps.length>20)return toolResult({available:false,mode:"direct",reason:"operator_invalid_or_empty_plan",steps:[],next_action:"Execute the large-model action plan directly."});
+   if(!validateOperatorPlan(plan,request)||plan.steps.length>20||JSON.stringify(plan.steps).length>64000)return toolResult({available:false,mode:"direct",reason:"operator_invalid_or_empty_plan",steps:[],next_action:"Execute the large-model action plan directly."});
    for(const step of plan.steps){
     const args=step&&step.arguments;
     if(!step||!args||typeof args!=="object"||Array.isArray(args))return toolResult({available:false,mode:"direct",reason:"operator_step_invalid",steps:[],next_action:"Execute the large-model action plan directly."});
