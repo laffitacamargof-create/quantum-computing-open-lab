@@ -241,6 +241,93 @@ grant execute on function private.qnexus_start_operator_step(uuid, text, integer
 grant execute on function private.qnexus_finish_operator_step(uuid, text, text, jsonb, jsonb, text) to service_role;
 grant execute on function private.qnexus_request_operator_cancel(uuid, uuid) to service_role;
 
+
+-- Public RPC wrappers are service-role-only so Edge Functions can use PostgREST
+-- without exposing the private schema to browser or OAuth clients.
+create or replace function public.qnexus_operator_enqueue(
+  p_user_id uuid, p_oauth_client_id text, p_request_id text,
+  p_goal_hash text, p_request_payload jsonb
+) returns table(job_id uuid, job_state text, stored_goal_hash text, result_payload jsonb, was_created boolean)
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_id uuid; v_created boolean := false;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  insert into private.qnexus_operator_jobs(user_id, oauth_client_id, request_id, goal_hash, request_payload)
+  values (p_user_id, left(p_oauth_client_id,128), p_request_id, p_goal_hash, coalesce(p_request_payload,'{}'::jsonb))
+  on conflict (user_id, oauth_client_id, request_id) do nothing
+  returning id into v_id;
+  v_created := v_id is not null;
+  if v_id is null then
+    select j.id into v_id from private.qnexus_operator_jobs j
+     where j.user_id=p_user_id and j.oauth_client_id=left(p_oauth_client_id,128) and j.request_id=p_request_id;
+  end if;
+  return query select j.id,j.state,j.goal_hash,j.result_payload,v_created
+    from private.qnexus_operator_jobs j where j.id=v_id;
+end;
+$;
+
+create or replace function public.qnexus_operator_start_job(p_job_id uuid, p_worker_id text, p_lease_seconds integer default 120)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_count integer;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  update private.qnexus_operator_jobs
+     set state='running', lease_owner=p_worker_id,
+         lease_until=now()+make_interval(secs=>p_lease_seconds),
+         attempts=attempts+1, updated_at=now()
+   where id=p_job_id and state='queued' and attempts<max_attempts;
+  get diagnostics v_count=row_count;
+  return v_count=1;
+end;
+$;
+
+create or replace function public.qnexus_operator_start_step(
+  p_job_id uuid,p_step_id text,p_ordinal integer,p_tool_name text,p_arguments_hash text
+) returns boolean
+language sql
+security definer
+set search_path = pg_catalog, private
+as $ select private.qnexus_start_operator_step(p_job_id,p_step_id,p_ordinal,p_tool_name,p_arguments_hash); $;
+
+create or replace function public.qnexus_operator_finish_step(
+  p_job_id uuid,p_step_id text,p_state text,p_result jsonb default null,
+  p_evidence jsonb default null,p_error_code text default null
+) returns boolean
+language sql
+security definer
+set search_path = pg_catalog, private
+as $ select private.qnexus_finish_operator_step(p_job_id,p_step_id,p_state,p_result,p_evidence,p_error_code); $;
+
+create or replace function public.qnexus_operator_finish_job(
+  p_job_id uuid,p_worker_id text,p_state text,p_result jsonb default null,p_error_code text default null
+) returns boolean
+language sql
+security definer
+set search_path = pg_catalog, private
+as $ select private.qnexus_finish_operator_job(p_job_id,p_worker_id,p_state,p_result,p_error_code); $;
+
+revoke all on function public.qnexus_operator_enqueue(uuid,text,text,text,jsonb) from public, anon, authenticated;
+revoke all on function public.qnexus_operator_start_job(uuid,text,integer) from public, anon, authenticated;
+revoke all on function public.qnexus_operator_start_step(uuid,text,integer,text,text) from public, anon, authenticated;
+revoke all on function public.qnexus_operator_finish_step(uuid,text,text,jsonb,jsonb,text) from public, anon, authenticated;
+revoke all on function public.qnexus_operator_finish_job(uuid,text,text,jsonb,text) from public, anon, authenticated;
+grant execute on function public.qnexus_operator_enqueue(uuid,text,text,text,jsonb) to service_role;
+grant execute on function public.qnexus_operator_start_job(uuid,text,integer) to service_role;
+grant execute on function public.qnexus_operator_start_step(uuid,text,integer,text,text) to service_role;
+grant execute on function public.qnexus_operator_finish_step(uuid,text,text,jsonb,jsonb,text) to service_role;
+grant execute on function public.qnexus_operator_finish_job(uuid,text,text,jsonb,text) to service_role;
+
 comment on table private.qnexus_operator_jobs is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
 comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
 comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
