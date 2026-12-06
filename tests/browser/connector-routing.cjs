@@ -28,6 +28,17 @@ async function bootShell(page) {
   await page.waitForFunction(() => !!window.QuOLabNexusConnectors && document.querySelectorAll('#menu-grid .menu-card').length >= 5 &&
     document.getElementById('splash')?.classList.contains('hidden'), undefined, { timeout: 30000 });
   await page.waitForFunction(() => !!window.configSync && window.configSync.isReady === true, undefined, { timeout: 20000 });
+  await page.evaluate(async () => {
+    const NC=window.QuOLabNexusConnectors, url='https://rtkcfbnoqbivylejhspv.supabase.co';
+    NC.Community.configure({url,anon:'browser-test-key'});
+    NC.Assignments._headers=async()=>({apikey:'browser-test-key',Authorization:'Bearer browser-test-session','Content-Type':'application/json',Prefer:'return=representation'});
+    NC.Assignments.refresh=async()=>{
+      const response=await fetch(url+'/rest/v1/nexus_connector_routes?select=module_id,resource_kind,connector_ids,revision',{headers:await NC.Assignments._headers(),cache:'no-store'});
+      if(!response.ok)throw new Error('Mock route refresh failed: '+response.status);
+      NC.Assignments._shape(await response.json());NC.Assignments._ready=true;return true;
+    };
+    await NC.Assignments.refresh();
+  });
 }
 
 async function openModule(page, m) {
@@ -79,10 +90,21 @@ async function runProfile(browser, profile) {
   page.on('response', res => { try { const u = new URL(res.url()); if (u.hostname.endsWith('.test')) networkTrace.push({ event:'response', url:res.url(), status:res.status() }); } catch (_) {} });
 
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-  // Isolate the browser test from the user's live Supabase configuration.
-  // Empty cloud rows let the fixture set nexus_colab_url deterministically.
-  await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//, route =>
-    route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' }));
+  // Isolate connector routing from live Supabase while preserving real per-tool
+  // route persistence and revision checks inside the browser.
+  const mockRoutes = new Map();
+  await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//, async route => {
+    const req=route.request(),url=new URL(req.url());
+    if(url.pathname.endsWith('/rpc/nexus_set_connector_route')){
+      const body=JSON.parse(req.postData()||'{}'),key=body.p_module_id+'.'+body.p_resource_kind;
+      const old=mockRoutes.get(key),row={module_id:body.p_module_id,resource_kind:body.p_resource_kind,connector_ids:body.p_connector_ids||[],revision:Number(old&&old.revision||0)+1};
+      mockRoutes.set(key,row);
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(row)});
+    }
+    if(url.pathname.endsWith('/nexus_connector_routes')&&req.method()==='GET')
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(Array.from(mockRoutes.values()))});
+    return route.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'});
+  });
   await context.route(/^https:\/\/(a|b|founder)\.test\//, async route => {
     const req = route.request(), url = new URL(req.url()), who = url.hostname.split('.')[0];
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
