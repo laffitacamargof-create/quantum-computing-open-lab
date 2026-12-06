@@ -122,7 +122,7 @@ assert.match(core, /const FounderRoutes/);
 assert.match(core, /nexus_ai_provider_routes/);
 assert.match(core, /nexus_founder_connector_routes/);
 assert.match(core, /quolab-nexus-connector-vault/);
-assert.match(core, /quolab-nexus-connector-proxy/);
+assert.match(index, /quolab-nexus-connector-proxy/);
 assert.match(core, /quolab-nexus-founder-routes/);
 assert.match(core, /published_app:\{cpu:1,qpu:1,storage:0\}/);
 assert.match(core, /published_app:'quantum-app'/);
