@@ -157,7 +157,7 @@
       'notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
       'quantum-notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
       'quantum-puzzle': { slots:['cpu','qpu'], tool:'quantum-puzzle' },
-      'quantum-app': { slots:['cpu','qpu'], tool:'quantum-app' },
+      'quantum-app': { slots:['cpu','qpu','storage'], tool:'quantum-app' },
       'app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' },
       'quantum-app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' }
     };
