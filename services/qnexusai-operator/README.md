@@ -33,3 +33,7 @@ deno task start
 ```
 
 Container deployment can use the included Dockerfile. Keep all credentials in the host secret manager.
+
+## Before connecting a model
+
+See [QNexusAi pre-connection readiness](../../docs/QNEXUSAI_PRECONNECTION_READINESS.md) for the exact secret names, activation sequence and outstanding non-production validation. The `.env.example` file contains placeholders only.
