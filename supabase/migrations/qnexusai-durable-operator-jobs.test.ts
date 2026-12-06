@@ -15,8 +15,11 @@ Deno.test("all private operator tables enable RLS and deny browser roles", () =>
       throw new Error(`RLS missing for ${table}`);
     }
   }
-  if (!migration.includes("revoke all on schema private from public, anon, authenticated;")) {
-    throw new Error("private schema browser access was not revoked");
+  if (!migration.includes("revoke all on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage, private.qnexus_operator_job_events from public, anon, authenticated;")) {
+    throw new Error("operator table access was not revoked from browser roles");
+  }
+  if (migration.includes("revoke all on schema private")) {
+    throw new Error("migration must not revoke pre-existing private-schema RPC access");
   }
 });
 
