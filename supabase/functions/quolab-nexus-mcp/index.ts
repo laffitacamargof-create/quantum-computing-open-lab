@@ -136,7 +136,7 @@ async function participantIdFor(clientId:string|null,callerType:"internal_qnexus
  if(callerType==="internal_qnexusai")return "first_party";
  return "external_ai:"+ (await sha256Hex(clientId||"unknown")).slice(0,16);
 }
-function safeCorrelationId(value:unknown):string|null{return typeof value==="string"&&/^[A-Za-z0-9._:-]{8,128}$/.test(value)?value:null;}
+function safeCorrelationId(value:unknown):string|null{return typeof value==="string"&&/^[A-Za-z0-9._:-]{8,128}$/.test(value)&&redactOperatorText(value)===value?value:null;}
 function trimTrailingSlashes(value:string){let result=value;while(result.endsWith("/"))result=result.slice(0,-1);return result;}
 function safeEndpoint(raw:string){try{const u=new URL(raw);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash)return "";return u.origin+u.pathname;}catch(_){return "";}}
 
@@ -439,7 +439,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   const endpoint=trimTrailingSlashes(safeEndpoint(env("QUOLAB_OPERATOR_URL")));
   const apiKey=env("QUOLAB_OPERATOR_API_KEY");
   if(!endpoint||!apiKey)return toolResult({available:false,mode:"direct",reason:"operator_not_configured",next_action:"The shared operator is not configured. No task was executed; configure the shared operator service before enabling external task submission."});
-  const requestId=str(a.request_id,"request_id",128)||crypto.randomUUID();
+  const requestId=safeCorrelationId(a.request_id)||crypto.randomUUID();
   if(!/^[A-Za-z0-9._:-]{8,128}$/.test(requestId))throw new Error("invalid_operator_request_id");
   const request={
    protocol_version:OPERATOR_PROTOCOL_VERSION,
