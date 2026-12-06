@@ -434,7 +434,24 @@ NC.Assignments.init().then(async()=>{
  render();
 });
 NC.Store.subscribe(()=>{render();if(NC.Assignments._ready)renderRouteWarnings();});
-setInterval(()=>{if(navigator.onLine)refreshBridge();},15000);
+let routeRefreshBusy=false;
+async function refreshAuthoritativeRoutes(){
+ if(routeRefreshBusy||!navigator.onLine||document.visibilityState==='hidden'||!NC.Assignments._ready)return;
+ routeRefreshBusy=true;
+ try{
+  // Finish queued writes first so a background refresh cannot replace an
+  // optimistic selection while Supabase is still acknowledging it.
+  await NC.Assignments.flush();
+  await NC.Assignments.refresh({routesOnly:true});
+  render();
+  await renderRouteWarnings();
+ }catch(error){
+  console.warn('[Nexus] Route status refresh failed; the last confirmed routes remain visible:',error);
+ }finally{routeRefreshBusy=false;}
+}
+setInterval(()=>{if(navigator.onLine){refreshBridge();refreshAuthoritativeRoutes();}},8000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAuthoritativeRoutes();});
+window.addEventListener('online',refreshAuthoritativeRoutes);
 })();
 </script>
 </body>
