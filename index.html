@@ -1222,11 +1222,14 @@ class QuOLabNexusConfigSyncReader {
 
   // Nexus connector routing: the shell is the only broker for non-AI APIs.
   const NXC = () => window.QuOLabNexusConnectors || null;
-  let nexusRoutesInitPromise = null;
+  let nexusRoutesInitPromise = null, nexusRoutesRefreshPromise = null;
   async function ensureNexusRoutes(forceRefresh) {
     const nx = NXC();
     if (!nx || !nx.Assignments) throw new Error('Nexus connector core is unavailable.');
-    if (forceRefresh) return nx.Assignments.refresh();
+    if (forceRefresh) {
+      if (!nexusRoutesRefreshPromise) nexusRoutesRefreshPromise = nx.Assignments.refresh().finally(() => { nexusRoutesRefreshPromise = null; });
+      return nexusRoutesRefreshPromise;
+    }
     if (!nexusRoutesInitPromise) nexusRoutesInitPromise = nx.Assignments.init().catch(error => { nexusRoutesInitPromise = null; throw error; });
     return nexusRoutesInitPromise;
   }
@@ -1391,7 +1394,7 @@ class QuOLabNexusConfigSyncReader {
     if (data.module && data.module !== mod) return;
     const reply = payload => { try { event.source.postMessage(payload, '*'); } catch (_) {} };
     if (['OPENQ_API_REQUEST','OPENQ_GET_API_ROUTES','OPENQ_API_REGISTER'].includes(data.type)) {
-      try { await ensureNexusRoutes(true); }
+      try { await ensureNexusRoutes(data.type !== 'OPENQ_API_REQUEST'); }
       catch (error) {
         reply({ type:data.type === 'OPENQ_API_REQUEST' ? 'OPENQ_API_RESULT' : 'OPENQ_API_ROUTES', id:data.id, ok:false, error:String(error && error.message || error) });
         return;
