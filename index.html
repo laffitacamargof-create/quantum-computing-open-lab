@@ -1243,8 +1243,9 @@ class QuOLabNexusConfigSyncReader {
     // lives inside Puzzle, but it owns a separate connector identity and route.
     const puzzleRoot = iframes['quantum-puzzle'];
     try {
-      const appFrame = puzzleRoot && puzzleRoot.contentDocument && puzzleRoot.contentDocument.getElementById('execIframe');
-      if (appFrame && appFrame.contentWindow === win && appFrame.dataset.appId) return 'app:' + appFrame.dataset.appId;
+      const appFrames = puzzleRoot && puzzleRoot.contentDocument ? [puzzleRoot.contentDocument.getElementById('execIframe'), puzzleRoot.contentDocument.getElementById('previewIframe')] : [];
+      const appFrame = appFrames.find(frame => frame && frame.contentWindow === win && frame.dataset.appId);
+      if (appFrame) return 'app:' + appFrame.dataset.appId;
       const studioFrame = puzzleRoot && puzzleRoot.contentDocument && puzzleRoot.contentDocument.getElementById('studioIframe');
       if (studioFrame && studioFrame.contentWindow === win) return 'quantum-app-studio';
     } catch (_) {}
@@ -1405,11 +1406,12 @@ class QuOLabNexusConfigSyncReader {
     }
     if (appId) {
       const puzzleFrame = iframes['quantum-puzzle'];
-      const appFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('execIframe');
+      const appFrames = puzzleFrame && puzzleFrame.contentDocument ? [puzzleFrame.contentDocument.getElementById('execIframe'), puzzleFrame.contentDocument.getElementById('previewIframe')] : [];
+      const appFrame = appFrames.find(frame => frame && String(frame.dataset.appId || '') === appId);
       if (!appFrame) return;
       if (isPublishedAppRelay) {
         if (event.source !== puzzleFrame.contentWindow || String(puzzleFrame.contentWindow.__QUANTUM_ACTIVE_APP_ID || '') !== appId) return;
-      } else if (event.source !== appFrame.contentWindow || String(appFrame.dataset.appId || '') !== appId) return;
+      } else if (event.source !== appFrame.contentWindow) return;
     } else if (rootMod === 'quantum-puzzle') {
       const puzzleFrame = iframes['quantum-puzzle'];
       if (!puzzleFrame || event.source !== puzzleFrame.contentWindow) return;
