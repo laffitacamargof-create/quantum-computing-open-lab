@@ -35,6 +35,16 @@ class NexusShellRoutingTests(unittest.TestCase):
     def test_per_tool_assignments_use_connector_store(self): self.assertIn("Assignments.get", self.index)
     def test_cpu_qpu_storage_routes_are_pre_registered(self): self.assertIn("['quantum-app-studio',['cpu','qpu','storage']]", self.index)
     def test_puzzle_passes_app_route(self): self.assertIn("nexusConnector: window.__nexusConnector", self.puzzle)
+    def test_published_app_has_independent_route_module(self):
+        self.assertIn("const mod = appId ? 'quantum-app' : rootMod", self.index)
+        self.assertIn("Assignments.get('quantum-app', slot)", self.index)
+        self.assertIn("['quantum-app',['cpu','qpu']]", self.index)
+    def test_direct_menu_studio_uses_same_publisher(self):
+        self.assertIn("directStudioFrame = iframes['quantum-app-studio']", self.index)
+        self.assertIn("QCOL_PUBLISH_READY", self.index)
+        self.assertIn("QCOL_STUDIO_SYNC_CANCEL", self.index)
+        self.assertIn("nexusModule:'quantum-app'", self.studio)
+
     def test_studio_passes_per_app_route(self): self.assertIn("function nexusRouteFrom(app)", self.studio); self.assertIn("function selectedNexusRoute()", self.studio)
     def test_studio_persists_connector_id(self): self.assertIn("nexusConnectorId", self.studio)
     def test_workflow_no_longer_checks_library_page(self): self.assertNotIn("quolab-nexus-library.html", self.workflow)
