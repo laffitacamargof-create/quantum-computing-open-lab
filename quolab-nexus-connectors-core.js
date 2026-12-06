@@ -878,14 +878,24 @@
       }
       const aiRoutes = await this._request('/rest/v1/nexus_ai_provider_routes?select=connector_id,priority,enabled&order=priority.asc', { method:'GET' }).catch(() => []);
       const aiPriority = new Map((Array.isArray(aiRoutes) ? aiRoutes : []).map(route => [String(route.connector_id), route]));
-      Store.byKind('ai').filter(r => r.cloud).forEach(rec => {
+      const cloudAi = Store.byKind('ai').filter(r => r.cloud).sort((a,b) => String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+      const usedPriorities = new Set((Array.isArray(aiRoutes) ? aiRoutes : []).map(route => Number(route.priority)));
+      let nextPriority = Math.max(90, ...Array.from(usedPriorities).filter(Number.isFinite)) + 10;
+      for (const rec of cloudAi) {
         const route = aiPriority.get(String(rec.id));
         if (route) {
           rec.ai = Object.assign({}, rec.ai || {}, { priority:Number(route.priority || 100) });
           if (route.enabled === false) rec.usage = 'off';
           Store.upsert(rec);
+        } else {
+          let priority = Number(rec.ai && rec.ai.priority || 100);
+          if (usedPriorities.has(priority)) priority = nextPriority, nextPriority += 10;
+          usedPriorities.add(priority);
+          rec.ai = Object.assign({}, rec.ai || {}, { priority });
+          Store.upsert(rec);
+          try { await this.save(rec); } catch (error) { console.warn('[Nexus] AI provider priority could not sync:', rec.name, error); }
         }
-      });
+      }
       const existing = Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id)));
       if (existing.length) Store.save(Store.all().filter(r => !existing.some(x => x.id === r.id)));
       this._loadedAt = Date.now();
