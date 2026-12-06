@@ -823,6 +823,7 @@
         if (String(row.user_id) !== userId) return;
         const old = Store.get(row.id), cfg = row.config && typeof row.config === 'object' ? row.config : {};
         const kind = row.service_kind === 'ai' ? 'ai' : 'ext';
+        const cloudCategory = ({cpu:'classical',qpu:'quantum',storage:'storage',external:'external'})[row.service_kind] || row.service_kind;
         const auth = ({api_key:'apikey',bearer:'bearer',basic:'basic',oauth:'bearer',none:'none'})[row.auth_type] || 'none';
         const rec = Object.assign({}, old || {}, {
           id:row.id, kind, name:row.display_name || row.provider || 'Cloud connector',
@@ -831,7 +832,7 @@
           cloud:true, cloudSecretAvailable:!!row.secret_ref,
           tools:Array.isArray(cfg.tools) ? cfg.tools : (old && old.tools) || []
         });
-        if (kind === 'ext') rec.ext = Object.assign({}, cfg, { category:row.service_kind, baseUrl:row.endpoint_url, auth });
+        if (kind === 'ext') rec.ext = Object.assign({}, cfg, { category:cloudCategory, baseUrl:row.endpoint_url, auth });
         else rec.ai = Object.assign({}, cfg, { provider:row.provider, url:row.endpoint_url, model:row.model, auth });
         // Preserve the device-encrypted credential if this connector already exists here.
         if (old && old.secrets) rec.secrets = old.secrets;
@@ -848,9 +849,9 @@
       const token = await Assignments._accessToken(), userId = this._userId(token);
       if (!userId) throw NexusError('cloud-connectors-auth', 'A valid Supabase account is required to save API connectors.');
       const ext = rec.ext || {}, aiRec = rec.ai || {};
-      const serviceKind = rec.kind === 'ai' ? 'ai' : String(ext.category || '');
-      if (!['ai','classical','quantum','storage'].includes(serviceKind)) throw NexusError('cloud-connectors-kind', 'Unsupported cloud connector category.');
-      const endpoint = rec.kind === 'ai' ? (aiRec.url || aiRec.endpoint_url || '') : (ext.baseUrl || '');
+      const serviceKind = rec.kind === 'ai' ? 'ai' : ({classical:'cpu',quantum:'qpu',storage:'storage'})[String(ext.category || '')] || '';
+      if (!['ai','cpu','qpu','storage'].includes(serviceKind)) throw NexusError('cloud-connectors-kind', 'Unsupported cloud connector category.');
+      const endpoint = rec.kind === 'ai' ? (aiRec.baseUrl || aiRec.url || (PROVIDERS[aiRec.provider] && PROVIDERS[aiRec.provider].url) || '') : (ext.baseUrl || '');
       if (!/^https:\/\//i.test(endpoint)) throw NexusError('cloud-connectors-url', 'Cloud API connectors must use HTTPS.');
       const auth = String(rec.kind === 'ai' ? (aiRec.auth || 'apikey') : (ext.auth || 'none')).toLowerCase();
       const authType = ({apikey:'api_key',api_key:'api_key',bearer:'bearer',basic:'basic',oauth:'oauth',none:'none'})[auth] || 'none';
