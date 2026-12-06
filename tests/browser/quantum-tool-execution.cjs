@@ -90,7 +90,7 @@ async function waitForPyCall(frame,iframeId){
     await page.evaluate(()=>['nexus_colab_url','openq_colab_url','qcol_colab_url'].forEach(k=>localStorage.removeItem(k)));
     const ids=await page.evaluate(async()=>{
       const NC=window.QuOLabNexusConnectors,out={};
-      for(const [key,tool] of [['a','open_lab'],['b','notebook'],['c','apps'],['d','app_studio']]){
+      for(const [key,tool] of [['a','open_lab'],['b','notebook'],['c','published_app'],['d','app_studio']]){
         const rec=await NC.Make.ext({name:'EXEC '+key.toUpperCase(),category:'classical',baseUrl:'https://'+key+'.test/v1',auth:'apikey',secret:'dummy-test-key',usage:'always',tools:[]});
         NC.Store.upsert(rec);NC.Assignments.bind(rec.id,tool,'cpu');out[key]=rec.id;
       }
@@ -137,7 +137,7 @@ async function waitForPyCall(frame,iframeId){
         id:'ci-puzzle-execution',title:'CPU route test',name:'CPU route test',desc:'Automated runner check',
         python_code:'def ping():\n    return "PUZZLE_CPU_OK"',
         html_code:'<!doctype html><html><head><meta charset="utf-8"></head><body><button id="run" onclick="window.pyCall(\'ping\').then(v=>document.body.dataset.result=String(v)).catch(e=>document.body.dataset.error=e.message)">Run</button></body></html>',
-        server_url:'',nexusSlot:'cpu',nexusConnectorId:connectorId,nexusModule:'quantum-puzzle'
+        server_url:'',nexusSlot:'cpu',nexusConnectorId:connectorId,nexusModule:'quantum-app'
       };
       window.quantumSync=window.quantumSync||{};
       window.quantumSync.publishedApps=[app];
