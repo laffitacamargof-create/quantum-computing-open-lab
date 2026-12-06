@@ -2,13 +2,13 @@
 
 ## Core architecture: one shared operator
 
-Native QNexusAi and every authorized external AI integration use **the same operational core, the same small operator model, the same planner, the same execution engine, the same policy checks and the same task lifecycle**. Do not create an external-only operator, duplicate planner, separate execution engine or parallel tool implementation.
+Native QNexusAi and every authorized external AI integration use **the same operational core, the same small operator model, the same planner, the same versioned contract, the same gateway authorization policy and the same task/provenance model**. Context-specific adapters may differ for native browser actions versus remote MCP operations; they must not create a second operator, duplicate planner or parallel model.
 
 The entry adapters remain distinct because their callers, identities, context and permissions differ:
 
 - Native QNexusAi receives a request from a signed-in QuOLab user. Its large reasoning model handles domain reasoning, coordinates with the shared operator and verifies the resulting work.
 - An external AI (Claude, ChatGPT or any other MCP-compatible model/client) connects through the standard MCP interface. It submits a high-level objective or collaboration message. It does not need internal tool names, schemas, parameters or execution sequences.
-- Both adapters hand trusted requests to the same operator core. The gateway resolves the authenticated user and grants, builds the internal tool catalog, validates the operator's plan, executes authorized steps and records evidence.
+- Both adapters hand trusted requests to the same operator core. The gateway resolves the authenticated user and grants and validates the operator's plan. Native browser actions are applied through the authenticated browser bridge; remote MCP actions are executed through the existing authorized server-side tool path. Both paths preserve the same policy boundary and evidence requirements.
 
 The shared core is not a one-way command runner. It supports collaboration and iterative work: an external model can submit a task, provide analysis or corrections, request status and review results; QuOLab can execute or revise the work, return progress and evidence, and accept follow-up reasoning. The internal QNexusAi model and the external model can exchange task-scoped context and results through the gateway when the user/client grants permit it. Each model remains responsible for its own reasoning; the operator is the common operational executor.
 
@@ -41,7 +41,7 @@ The gateway resolves the live internal catalog and filters it by the authenticat
 
 - Resolve the QuOLab user from the verified bearer token; never accept `user_id` from request content.
 - Resolve the OAuth client and its explicit user grant before exposing capabilities or accepting tasks.
-- Distinguish caller type from OAuth client identity. An OAuth client ID alone must not be treated as proof that a request is native QNexusAi or external AI; classify trusted entry paths using server-side registration/configuration.
+- Distinguish caller type from OAuth client identity. The gateway obtains the OAuth `client_id` from the verified JWT through the server-side `nexus_current_oauth_client_id` RPC, then requires a matching active per-user grant. It assigns `internal_qnexusai` or `external_ai` itself; the request body cannot choose caller type.
 - Intersect high-level capability grants with account status and the gateway's per-tool authorization checks. Never bypass `canUseTool`, RLS or existing module-level authorization.
 - The shared operator receives only the trusted internal tool catalog filtered for that authenticated user and task. The general external MCP surface does not return that catalog.
 - Scope task ownership, status, cancellation, follow-up messages, idempotency and result retrieval by user and OAuth client.
