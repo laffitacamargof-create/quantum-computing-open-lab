@@ -306,14 +306,14 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
    {name:"quolab.browser.navigate",description:"Navigate the native QNexusAi shell to a supported QuOLab module before operating it.",inputSchema:{type:"object",properties:{screen:{type:"string",enum:["projects","architect","architect-pro","circuit-researcher","quantum-puzzle","quantum-app-studio","nexus-connectors","help"]}},required:["screen"],additionalProperties:false}},
    {name:"quolab.browser.domain_operation",description:"Perform one bounded action in a currently loaded QuOLab browser module. Choose only supported module-operation pairs.",inputSchema:{type:"object",properties:{module:{type:"string",enum:["architect","architect-pro","quantum-puzzle","quantum-app-studio","projects","nexus-connectors","help"]},operation:{type:"string",enum:["set_code","run","noise","add_cell","set_markdown","load_circuit","import_code","set_step","play","pause","get_state","ui_action"]},arguments:{type:"object"}},required:["module","operation","arguments"],additionalProperties:false}}
   ];
-  const context=obj(a.context);const serialized=JSON.stringify(context,(key,value)=>/secret|token|password|api.?key|credential|authorization/i.test(key)?"[REDACTED]":value);
-  const safeContext=serialized.length>24000?{truncated:true,preview:serialized.slice(0,23000)}:JSON.parse(serialized);
+  const request={protocol_version:OPERATOR_PROTOCOL_VERSION,request_id:crypto.randomUUID(),goal,catalog_version:"1.0.0",available_tools:nativeTools,context:redactOperatorContext(obj(a.context)),agent:"qnexusai" as const};
+  if(!validateOperatorRequest(request))return toolResult({available:false,mode:"direct",reason:"operator_request_contract_rejected",steps:[],next_action:"Execute the large-model action plan directly."});
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);
   try{
-   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify({request_id:crypto.randomUUID(),goal,catalog_version:"0.2.0",available_tools:nativeTools,modules:catalog,context:safeContext,agent:"qnexusai"})});
+   const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify(request)});
    if(!response.ok)return toolResult({available:false,mode:"direct",reason:"operator_http_"+response.status,steps:[],next_action:"Execute the large-model action plan directly."});
    const plan=await response.json();
-   if(!plan||plan.status!=="planned"||!Array.isArray(plan.steps)||!plan.steps.length||plan.steps.length>3)return toolResult({available:false,mode:"direct",reason:"operator_invalid_or_empty_plan",steps:[],next_action:"Execute the large-model action plan directly."});
+   if(!validateOperatorPlan(plan,request)||plan.steps.length>3)return toolResult({available:false,mode:"direct",reason:"operator_invalid_or_empty_plan",steps:[],next_action:"Execute the large-model action plan directly."});
    for(const step of plan.steps){
     const args=step&&step.arguments;
     if(!step||!args||typeof args!=="object"||Array.isArray(args))return toolResult({available:false,mode:"direct",reason:"operator_step_invalid",steps:[],next_action:"Execute the large-model action plan directly."});
