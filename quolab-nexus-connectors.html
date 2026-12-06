@@ -300,7 +300,34 @@ function normalizeExclusiveState(){
 }
 function validToolsFor(r){const c=r.ext&&r.ext.category;return Object.keys(names).filter(k=>k!=='chat'&&(c==='classical'?true:c==='quantum'?['open_lab','notebook','apps','published_app','app_studio'].includes(k):c==='storage'?['open_lab','notebook','app_studio'].includes(k):false));}
 function toolPicker(r){return '<div class="tool-picker" aria-label="Select connected tools">'+validToolsFor(r).map(k=>'<button type="button" data-card-tool="'+k+'" class="'+((r.tools||[]).includes(k)?'on':'')+'" aria-pressed="'+((r.tools||[]).includes(k))+'">'+esc(names[k])+'</button>').join('')+'</div>';}
-async function setCardTool(id,tool,enabled){const current=S.get(id);if(!current||current.kind!=='ext'||tool==='chat')return;const records=S.all(),assignments=NC.Assignments.all();try{if(enabled&&current.usage==='off')S.patch(id,r=>{r.usage='always';});await NC.CloudStore.save(S.get(id));if(enabled){if(tool!=='apps')records.filter(r=>r.id!==id&&r.kind==='ext'&&r.ext&&current.ext&&r.ext.category===current.ext.category&&(r.tools||[]).includes(tool)).forEach(other=>NC.Assignments.unbind(other.id,tool));NC.Assignments.bind(id,tool,({classical:'cpu',quantum:'qpu',storage:'storage'})[current.ext.category]);}else NC.Assignments.unbind(id,tool);await NC.Assignments.flush();for(const item of S.all().filter(x=>x.kind==='ext'))await NC.CloudStore.save(item);render();toast(enabled?'Connector assigned to '+names[tool]+'.':'Connector removed from '+names[tool]+'.');}catch(e){records.forEach(r=>S.upsert(r));Object.entries(assignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>{try{NC.Assignments.set(mod,kind,value);}catch(_){}}));await NC.Assignments.flush().catch(()=>{});fail(e);render();}}
+async function setCardTool(id,tool,enabled){
+ const current=S.get(id);if(!current||current.kind!=='ext'||tool==='chat')return;
+ const records=S.all(),assignments=NC.Assignments.all();
+ try{
+  const kind=({classical:'cpu',quantum:'qpu',storage:'storage'})[current.ext&&current.ext.category];
+  const moduleId=({open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',published_app:'quantum-app',app_studio:'quantum-app-studio'})[tool];
+  if(!kind||!moduleId)throw Error('This tool does not support the connector category.');
+  const previous=NC.Assignments.get(moduleId,kind);
+  const displaced=previous==='founder'?[]:(Array.isArray(previous)?previous:[previous]).filter(oldId=>String(oldId)!==String(id));
+  if(enabled){
+   if(current.usage==='off')S.patch(id,r=>{r.usage='always';});
+   // bind() replaces the old route atomically for single-connector slots;
+   // Quantum Puzzle keeps its intentionally multi-connector route.
+   NC.Assignments.bind(id,tool,kind);
+  }else NC.Assignments.unbind(id,tool);
+  await NC.Assignments.flush();
+  const persistIds=new Set([String(id),...displaced.map(String)]);
+  await Promise.all(Array.from(persistIds).map(connectorId=>{
+   const record=S.get(connectorId);
+   return record&&record.cloud?NC.CloudStore.save(record):Promise.resolve(true);
+  }));
+  render();toast(enabled?'Connector assigned to '+names[tool]+'.':'Connector removed from '+names[tool]+'.');
+ }catch(e){
+  records.forEach(r=>S.upsert(r));
+  Object.entries(assignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([slot,value])=>{try{NC.Assignments.set(mod,slot,value);}catch(_){}}));
+  await NC.Assignments.flush().catch(()=>{});fail(e);render();
+ }
+}
 function useValue(p){const b=document.querySelector('#'+p+' [data-u] .on');return b?(b.dataset.v||['once','always','off'][Array.from(b.parentElement.children).indexOf(b)]):'always';}
 function useSet(p,v){document.querySelectorAll('#'+p+' [data-u] button').forEach((b,i)=>b.classList.toggle('on',['once','always','off'][i]===v));}
 function useBar(r,showOff){const connected=Array.isArray(r.tools)&&r.tools.length>0;const states=showOff?['always','off']:(connected?['once','always']:['once','always','off']);return '<div class="seg" data-id="'+esc(r.id)+'" data-kind="'+esc(r.kind)+'">'+states.map(v=>'<button type="button" data-v="'+v+'" aria-pressed="'+(r.usage===v)+'" class="'+(r.usage===v?'on':'')+'">'+(showOff?(v==='always'?'ON':'OFF'):v.toUpperCase())+'</button>').join('')+'</div>'; }
