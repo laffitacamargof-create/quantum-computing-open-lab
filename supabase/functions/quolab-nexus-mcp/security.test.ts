@@ -22,6 +22,7 @@ Deno.test("external task responses suppress internal execution details", () => {
     if (!source.includes(field)) throw new Error(`external task sanitizer does not hide ${field}`);
   }
   if (!source.includes("recordOperatorEvent")) throw new Error("task provenance/event recording missing");
+  if (!source.includes("function containsSensitiveOperatorData")) throw new Error("operator argument secret scanner missing");
   if (!source.includes("async function participantIdFor")) throw new Error("OAuth participant IDs are not pseudonymized");
   if (source.includes("p_participant_id:clientId||")) throw new Error("raw OAuth client ID is persisted as participant identity");
   if (!source.includes("redactOperatorText(value)===value")) throw new Error("correlation identifiers are not screened for embedded credentials");
