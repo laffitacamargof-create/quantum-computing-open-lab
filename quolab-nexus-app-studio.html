@@ -894,6 +894,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
         if (publishTimeout) clearTimeout(publishTimeout);
         publishTimeout = setTimeout(() => {
             if (!publishInFlight || publishRequestId !== requestId) return;
+            if (window.parent !== window) sendToParent({ type:'QCOL_STUDIO_SYNC_CANCEL', requestId });
             publishInFlight = false; publishRequestId = null; publishTimeout = null;
             document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
             notify('No publication confirmation arrived. Check Quantum Publish before retrying; your private project remains saved.', 7000);
