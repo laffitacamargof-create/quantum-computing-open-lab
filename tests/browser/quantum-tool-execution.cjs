@@ -13,6 +13,17 @@ async function bootShell(page){
   await page.goto(BASE,{waitUntil:'domcontentloaded',timeout:45000});
   await page.waitForFunction(()=>!!window.QuOLabNexusConnectors&&document.querySelectorAll('#menu-grid .menu-card').length>=5&&document.getElementById('splash')?.classList.contains('hidden'),undefined,{timeout:45000});
   await page.waitForFunction(()=>!!window.configSync&&window.configSync.isReady===true,undefined,{timeout:30000});
+  await page.evaluate(async()=>{
+    const NC=window.QuOLabNexusConnectors,url='https://rtkcfbnoqbivylejhspv.supabase.co';
+    NC.Community.configure({url,anon:'browser-test-key'});
+    NC.Assignments._headers=async()=>({apikey:'browser-test-key',Authorization:'Bearer browser-test-session','Content-Type':'application/json',Prefer:'return=representation'});
+    NC.Assignments.refresh=async()=>{
+      const response=await fetch(url+'/rest/v1/nexus_connector_routes?select=module_id,resource_kind,connector_ids,revision',{headers:await NC.Assignments._headers(),cache:'no-store'});
+      if(!response.ok)throw new Error('Mock route refresh failed: '+response.status);
+      NC.Assignments._shape(await response.json());NC.Assignments._ready=true;return true;
+    };
+    await NC.Assignments.refresh();
+  });
 }
 async function openModule(page,m){
   const active=await page.locator('.screen.active').first().getAttribute('id').catch(()=>null);
@@ -49,7 +60,19 @@ async function waitForPyCall(frame,iframeId){
     const page=await context.newPage();
     const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};
     const hits={a:0,b:0,c:0,d:0};
-    await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//,r=>r.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'}));
+    const mockRoutes=new Map();
+    await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//,async route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(url.pathname.endsWith('/rpc/nexus_set_connector_route')){
+        const body=JSON.parse(req.postData()||'{}'),key=body.p_module_id+'.'+body.p_resource_kind,old=mockRoutes.get(key);
+        const row={module_id:body.p_module_id,resource_kind:body.p_resource_kind,connector_ids:body.p_connector_ids||[],revision:Number(old&&old.revision||0)+1};
+        mockRoutes.set(key,row);
+        return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(row)});
+      }
+      if(url.pathname.endsWith('/nexus_connector_routes')&&req.method()==='GET')
+        return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(Array.from(mockRoutes.values()))});
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'});
+    });
     await context.route(/^https:\/\/(a|b|c|d)\.test\//,async route=>{
       const req=route.request(),host=new URL(req.url()).hostname.split('.')[0],path=new URL(req.url()).pathname;
       if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
