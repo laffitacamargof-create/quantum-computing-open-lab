@@ -614,6 +614,9 @@ document.addEventListener('DOMContentLoaded', async function initQuantumSync() {
         
         console.log('📌 quantumSync creado:', window.quantumSync);
         await window.quantumSync.init();
+        if (window.quantumSync.isReady && window.parent !== window) {
+            try { window.parent.postMessage({ type:'QCOL_PUBLISH_READY', ready:true }, window.location.origin); } catch (_) {}
+        }
         
         console.log('📌 quantumSync.isReady:', window.quantumSync.isReady);
         
