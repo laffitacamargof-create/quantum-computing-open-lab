@@ -39,6 +39,13 @@ class NexusShellRoutingTests(unittest.TestCase):
         self.assertIn("const mod = appId ? 'quantum-app' : rootMod", self.index)
         self.assertIn("Assignments.get('quantum-app', slot)", self.index)
         self.assertIn("['quantum-app',['cpu','qpu']]", self.index)
+    def test_published_app_api_calls_use_supabase_broker(self):
+        self.assertIn("__nexusPublishedAppRelay", self.puzzle)
+        self.assertIn("api.request('cpu'", self.puzzle)
+        self.assertIn("quolab-nexus-tool-connector.js?v=20261206-app-runtime", self.puzzle)
+        self.assertIn("const relayedAppId", self.index)
+        self.assertIn("isPublishedAppRelay", self.index)
+
     def test_direct_menu_studio_uses_same_publisher(self):
         self.assertIn("directStudioFrame = iframes['quantum-app-studio']", self.index)
         self.assertIn("QCOL_PUBLISH_READY", self.index)
