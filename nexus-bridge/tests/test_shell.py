@@ -38,7 +38,7 @@ class NexusShellRoutingTests(unittest.TestCase):
     def test_published_app_has_independent_route_module(self):
         self.assertIn("const mod = appId ? 'quantum-app' : rootMod", self.index)
         self.assertIn("Assignments.get('quantum-app', slot)", self.index)
-        self.assertIn("['quantum-app',['cpu','qpu']]", self.index)
+        self.assertIn("['quantum-app',['cpu','qpu','storage']]", self.index)
     def test_published_app_api_calls_use_supabase_broker(self):
         self.assertIn("__nexusPublishedAppRelay", self.puzzle)
         self.assertIn("api.request('cpu'", self.puzzle)
