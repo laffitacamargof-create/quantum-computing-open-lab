@@ -1363,10 +1363,8 @@ async function _runPythonRemote(code, serverUrl, nexusRoute) {
     const moduleId = String(route.module || 'quantum-app');
     const appId = String(route.appId || window.__QUANTUM_ACTIVE_APP_ID || '');
     if (!appId) throw new Error('No se pudo identificar la aplicación publicada que solicita CPU.');
-    const preferHF = /hf\.space|huggingface/i.test(String(serverUrl || ''));
-    const attempts = preferHF
-        ? [{ path:'/run/predict', body:{ data:[code], fn_index:0 } }, { path:'/run', body:{ code, lib:'python' } }]
-        : [{ path:'/run', body:{ code, lib:'python' } }, { path:'/run/predict', body:{ data:[code], fn_index:0 } }];
+    // The connector assignment, not a legacy project URL, selects the backend.
+    const attempts = [{ path:'/run', body:{ code, lib:'python' } }, { path:'/run/predict', body:{ data:[code], fn_index:0 } }];
     let lastError = null;
     for (const attempt of attempts) {
         const response = await api.request('cpu', {
@@ -1654,7 +1652,13 @@ window.addEventListener('message', async function(e) {
                 name:String(appData.name || appData.title).trim(),
                 title:String(appData.title || appData.name).trim(),
                 nexusModule:'quantum-app',
-                nexus_module:'quantum-app'
+                nexus_module:'quantum-app',
+                nexusSlot:'cpu',
+                nexus_slot:'cpu',
+                nexusConnectorId:'',
+                nexus_connector_id:'',
+                serverUrl:'',
+                server_url:''
             });
             const result = await window.quantumSync.publishApp(publicationPayload, { approve:canManageApps() });
             cachedPublishedApps = cachedPublishedHTML = cachedPendingApps = cachedPendingHTML = cachedTags = null;
