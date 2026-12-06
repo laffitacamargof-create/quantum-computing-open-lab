@@ -1587,7 +1587,8 @@ class QuOLabNexusConfigSyncReader {
       if (!d.message || typeof d.message !== 'object') return;
       const isNested = !!(nestedStudio && e.source === nestedStudio.contentWindow);
       const isDirect = !!(directStudio && e.source === directStudio.contentWindow);
-      if (!isNested && !isDirect) return;
+      const isNestedRelay = !!(puzzleAtStart && e.source === puzzleAtStart.contentWindow && nestedStudio && d.message.__nexusNestedStudioRelay === true);
+      if (!isNested && !isDirect && !isNestedRelay) return;
       if (d.message.type === 'QCOL_STUDIO_SYNC_CANCEL') {
         const requestId = String(d.message.requestId || '');
         const pendingAcks = window.__NEXUS_STUDIO_PUBLISH_ACKS;
@@ -1600,7 +1601,7 @@ class QuOLabNexusConfigSyncReader {
         const requestId = String(d.message.requestId || '');
         if (!requestId) return;
         const pendingAcks = window.__NEXUS_STUDIO_PUBLISH_ACKS || (window.__NEXUS_STUDIO_PUBLISH_ACKS = new Map());
-        pendingAcks.set(requestId, { source:e.source, origin:e.origin, createdAt:Date.now() });
+        pendingAcks.set(requestId, { source:isNestedRelay ? nestedStudio.contentWindow : e.source, origin:location.origin, createdAt:Date.now() });
       }
       if (!puzzleAtStart) loadModule('quantum-puzzle');
       const puzzle = iframes['quantum-puzzle'];
