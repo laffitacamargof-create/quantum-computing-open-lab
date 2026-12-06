@@ -1554,21 +1554,40 @@ class QuOLabNexusConfigSyncReader {
       else notify('Quantum App Studio todavía no está disponible');
       return;
     }
-    if (d.type === 'OPENQ_STUDIO_EVENT' || d.type === 'NEXUS_STUDIO_EVENT') {
+    if (d.type === 'QCOL_PUBLISH_READY') {
       const puzzle = iframes['quantum-puzzle'];
-      const nestedStudio = puzzle && puzzle.contentDocument && puzzle.contentDocument.getElementById('studioIframe');
+      if (!puzzle || e.source !== puzzle.contentWindow || e.origin !== location.origin || d.ready !== true) return;
+      puzzle.dataset.quantumPublishReady = '1';
+      const queue = window.__NEXUS_PENDING_STUDIO_EVENTS || [];
+      window.__NEXUS_PENDING_STUDIO_EVENTS = [];
+      queue.forEach(item => { try { puzzle.contentWindow.postMessage(item, location.origin); } catch (_) {} });
+      return;
+    }
+    if (d.type === 'OPENQ_STUDIO_EVENT' || d.type === 'NEXUS_STUDIO_EVENT') {
+      const puzzleAtStart = iframes['quantum-puzzle'];
+      const nestedStudio = puzzleAtStart && puzzleAtStart.contentDocument && puzzleAtStart.contentDocument.getElementById('studioIframe');
       const directStudio = iframes['quantum-app-studio'];
-      if (!puzzle || !d.message || typeof d.message !== 'object') return;
+      if (!d.message || typeof d.message !== 'object') return;
       const isNested = !!(nestedStudio && e.source === nestedStudio.contentWindow);
       const isDirect = !!(directStudio && e.source === directStudio.contentWindow);
       if (!isNested && !isDirect) return;
       if (d.message.type === 'QCOL_STUDIO_SYNC_APP') {
         const requestId = String(d.message.requestId || '');
         if (!requestId) return;
-        const pending = window.__NEXUS_STUDIO_PUBLISH_ACKS || (window.__NEXUS_STUDIO_PUBLISH_ACKS = new Map());
-        pending.set(requestId, { source:e.source, origin:e.origin, createdAt:Date.now() });
+        const pendingAcks = window.__NEXUS_STUDIO_PUBLISH_ACKS || (window.__NEXUS_STUDIO_PUBLISH_ACKS = new Map());
+        pendingAcks.set(requestId, { source:e.source, origin:e.origin, createdAt:Date.now() });
       }
-      puzzle.contentWindow.postMessage({ ...d.message, __nexusStudioRelay:true }, location.origin);
+      if (!puzzleAtStart) loadModule('quantum-puzzle');
+      const puzzle = iframes['quantum-puzzle'];
+      if (!puzzle) return;
+      const relay = { ...d.message, __nexusStudioRelay:true };
+      if (puzzle.dataset.quantumPublishReady === '1') {
+        puzzle.contentWindow.postMessage(relay, location.origin);
+      } else {
+        const queue = window.__NEXUS_PENDING_STUDIO_EVENTS || (window.__NEXUS_PENDING_STUDIO_EVENTS = []);
+        queue.push(relay);
+        if (queue.length > 20) queue.shift();
+      }
       return;
     }
     if (d.type === 'QCOL_STUDIO_SYNC_CONFIRMED') {
