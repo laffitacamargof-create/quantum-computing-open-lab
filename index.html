@@ -1297,6 +1297,19 @@ class QuOLabNexusConfigSyncReader {
   function founderFallbackAllowed(mod, kind) {
     try { return localStorage.getItem('nexus_founder_fallback_v1:' + mod + ':' + kind) !== '0'; } catch (_) { return true; }
   }
+  async function founderCloudRoute(kind) {
+    const nx = NXC();
+    if (!nx || !nx.Assignments || !nx.Community) return null;
+    try {
+      await nx.Community.init();
+      const headers = await nx.Assignments._headers();
+      const response = await fetch(nx.Community._cfg.url + '/rest/v1/nexus_founder_connector_routes?resource_kind=eq.' +
+        encodeURIComponent(kind) + '&select=connector_id,revision&limit=1', { headers, cache:'no-store', signal:AbortSignal.timeout(12000) });
+      if (!response.ok) return null;
+      const rows = await response.json();
+      return Array.isArray(rows) && rows.length ? rows[0] : null;
+    } catch (_) { return null; }
+  }
   async function routesFor(mod) {
     const out = {}, nx = NXC();
     for (const kind of ['cpu','qpu','storage']) {
@@ -1308,8 +1321,13 @@ class QuOLabNexusConfigSyncReader {
         continue;
       }
       if (founderFallbackAllowed(mod, kind)) {
+        const cloudFounder = await founderCloudRoute(kind);
+        if (cloudFounder && cloudFounder.connector_id) {
+          out[kind] = { source:'founder', name:'Founder · Supabase ' + kind.toUpperCase(), options:[], revision:Number(cloudFounder.revision || 0) };
+          continue;
+        }
         const founder = founderRouteFor(mod, kind);
-        out[kind] = founder ? { source:'founder', name:founder.name, options:[] } : { source:'unavailable', name:'Founder route unavailable', reason:'No Founder service is configured for this slot.', options:[] };
+        out[kind] = founder ? { source:'founder', name:founder.name, options:[] } : { source:'unavailable', name:'Founder route unavailable', reason:'No Founder service is configured in Supabase or on this device for this slot.', options:[] };
       } else {
         out[kind] = { source:'unavailable', name:'Founder route requires approval', reason:'No Nexus connector is assigned. Choose “Return to Founder” explicitly in Nexus Connectors to authorize this route.', options:[] };
       }
@@ -1317,8 +1335,25 @@ class QuOLabNexusConfigSyncReader {
     return out;
   }
   async function requestFounderFallback(mod, kind, data, method) {
+    const cloudFounder = await founderCloudRoute(kind);
+    if (cloudFounder && cloudFounder.connector_id) {
+      const nx = NXC();
+      await nx.Community.init();
+      const headers = await nx.Assignments._headers();
+      const response = await fetch(nx.Community._cfg.url + '/functions/v1/quolab-nexus-connector-proxy', {
+        method:'POST',
+        headers:{ apikey:nx.Community._cfg.anon, Authorization:headers.Authorization, 'Content-Type':'application/json' },
+        body:JSON.stringify({ module_id:mod, resource_kind:kind, method, path:data.path || '', headers:data.headers || {}, body:data.body, timeout:data.timeout }),
+        signal:AbortSignal.timeout(Math.max(5000,Math.min(Number(data.timeout)||45000,60000)))
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload || typeof payload.status !== 'number') {
+        throw new Error(String(payload && (payload.error || payload.message) || 'Supabase Founder connector proxy failed (HTTP ' + response.status + ').'));
+      }
+      return payload;
+    }
     const route = founderRouteFor(mod, kind);
-    if (!route) throw new Error('No compatible API route is available for ' + kind + '. Connect an API in Nexus Connectors or configure the Founder service.');
+    if (!route) throw new Error('No compatible API route is available for ' + kind + '. Connect an API in Nexus Connectors or configure the Founder service in Supabase.');
     if (!['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(method)) throw new Error('HTTP method is not allowed for Founder fallback.');
     const rawPath = String(data.path || (route.type === 'engine' ? '/run' : ''));
     if (!rawPath || rawPath.length > 500 || /[\r\n]/.test(rawPath)) throw new Error('Founder API path is missing or invalid.');
