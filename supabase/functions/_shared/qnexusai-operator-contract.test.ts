@@ -8,6 +8,7 @@ const request: OperatorRequest = {
   request_id: "request-12345678",
   goal: "Inspect the active notebook",
   catalog_version: "test-catalog",
+  caller_type: "internal_qnexusai",
   agent: "qnexusai",
   available_tools: [{ name: "quolab.quantum.notebook.get", inputSchema: { type: "object" } }],
   context: { active_module: "architect-pro" },
