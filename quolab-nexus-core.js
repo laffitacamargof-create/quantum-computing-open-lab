@@ -85,7 +85,8 @@
   }
   function sendToParent(type, payload) {
     if (global.parent && global.parent !== global) {
-      global.parent.postMessage(envelope(type, payload), global.location.origin);
+      const targetOrigin = global.location.origin === 'null' ? '*' : global.location.origin;
+      global.parent.postMessage(envelope(type, payload), targetOrigin);
       return true;
     }
     return false;
