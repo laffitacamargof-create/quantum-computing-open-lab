@@ -154,7 +154,7 @@ create or replace function private.qnexus_renew_operator_job_lease(
 language plpgsql
 security definer
 set search_path = pg_catalog, private
-as $
+as $$
 declare v_count integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -171,7 +171,7 @@ begin
   get diagnostics v_count=row_count;
   return v_count=1;
 end;
-$;
+$$;
 
 create or replace function private.qnexus_finish_operator_job(
   p_job_id uuid, p_worker_id text, p_state text,
@@ -343,7 +343,7 @@ returns boolean
 language sql
 security definer
 set search_path = pg_catalog, private
-as $ select private.qnexus_renew_operator_job_lease(p_job_id,p_worker_id,p_lease_seconds); $;
+as $$ select private.qnexus_renew_operator_job_lease(p_job_id,p_worker_id,p_lease_seconds); $$;
 
 create or replace function public.qnexus_operator_start_step(
   p_job_id uuid,p_step_id text,p_ordinal integer,p_tool_name text,p_arguments_hash text
