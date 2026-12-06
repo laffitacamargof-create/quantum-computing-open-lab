@@ -3610,16 +3610,34 @@ async function checkEngine() {
     notify('❌ Could not connect after 3 attempts');
 }
 
-function useNexusExternalEngine(){
-    const nc=window.QuOLabNexusConnectors;
-    const rec=nc&&nc.Policy&&nc.Policy.pick('ext','open_lab');
-    if(!rec||!rec.ext||rec.ext.category!=='classical')return false;
-    engineURL='https://nexus-connectors.invalid';engineOK=true;
+async function useNexusExternalEngine(){
+    // The iframe's local connector store is not authoritative. The shell owns
+    // Supabase routes, so ask its broker for this module's effective CPU route.
+    const api=window.QuOLabNexusAPI||(window.QuOLabNexusReady?await window.QuOLabNexusReady:null);
+    if(!api||typeof api.getRoutes!=='function')return false;
     const badge=document.getElementById('eng-badge');
     const status=document.getElementById('compiler-status');
-    if(badge){badge.textContent='● NEXUS CONNECTOR ACTIVE';badge.className='badge badge-on';}
-    if(status){status.textContent='● NEXUS CONNECTOR ACTIVE';status.className='compiler-status active';}
-    return true;
+    const setRouteStatus=(label,active)=>{
+        if(badge){badge.textContent=label;badge.className='badge '+(active?'badge-on':'badge-off');}
+        if(status){status.textContent=label;status.className='compiler-status '+(active?'active':'waiting');}
+    };
+    try{
+        const result=await api.getRoutes('architect');
+        const cpu=result&&result.routes&&result.routes.cpu;
+        if(!cpu||!['nexus','founder'].includes(cpu.source)){
+            engineOK=false;
+            setRouteStatus('● CPU ROUTE UNAVAILABLE',false);
+            return false;
+        }
+        engineURL='https://nexus-connectors.invalid';engineOK=true;
+        setRouteStatus(cpu.source==='nexus'?'● NEXUS CONNECTOR ACTIVE':'● FOUNDER CPU ACTIVE',true);
+        return true;
+    }catch(error){
+        engineOK=false;
+        setRouteStatus('● ROUTE CHECK FAILED',false);
+        console.warn('[Open Lab] Could not resolve the authoritative CPU route:',error);
+        return false;
+    }
 }
 
 // ── Opción de ruido (usa quolab-nexus-noise.js) ──
