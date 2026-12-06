@@ -960,6 +960,29 @@
     }
   };
 
+  const FounderRoutes = {
+    async list() {
+      if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
+      const rows = await CloudStore._request('/rest/v1/nexus_founder_connector_routes?select=resource_kind,connector_id,revision,updated_by,updated_at&order=resource_kind',{method:'GET'});
+      return Array.isArray(rows) ? rows : [];
+    },
+    async set(kind, connectorId, expectedRevision, founderKey) {
+      if (!['cpu','qpu','storage'].includes(kind)) throw NexusError('founder-route-kind','Unsupported Founder slot.');
+      if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
+      const token = await Assignments._accessToken();
+      const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-founder-routes',{
+        method:'POST',
+        headers:{apikey:Community._cfg.anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({action:'set',resource_kind:kind,connector_id:connectorId || null,expected_revision:Number(expectedRevision || 0),founder_key:String(founderKey || '')}),
+        signal:AbortSignal.timeout(20000)
+      });
+      const payload = await response.json().catch(()=>null);
+      if (!response.ok || !payload || !payload.route) throw NexusError('founder-route-save',String(payload && (payload.error || payload.message) || 'Founder route could not be saved.'));
+      return payload.route;
+    },
+    async clear(kind, expectedRevision, founderKey) { return this.set(kind,null,expectedRevision,founderKey); }
+  };
+
   async function validateAssignedRoute(moduleId, kind, tool) {
     await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
@@ -1068,7 +1091,7 @@
   // Secret decryption remains inside this closure and is used only by connector requests.
   const publicVault = Object.freeze({ seal: Vault.seal.bind(Vault) });
   const publicExt = Object.freeze({ pick: ext.pick.bind(ext), request: ext.request.bind(ext), test: ext.test.bind(ext) });
-  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, Store, CloudStore, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
+  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, Store, CloudStore, FounderRoutes, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
   root.QuOLabNexusConnectors = api;
   if (root.QuOLabNexusCore && !Object.isFrozen(root.QuOLabNexusCore)) root.QuOLabNexusCore.connectors = api;
 })(typeof window !== 'undefined' ? window : globalThis);
