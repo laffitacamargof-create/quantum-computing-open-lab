@@ -40,6 +40,9 @@ Deno.test("rejects request-id substitution and oversized step arguments", () => 
     steps: [{ step_id: "step-00000001", tool: "quolab.quantum.notebook.get", arguments: {} }],
   };
   if (validateOperatorPlan(plan, request)) throw new Error("request ID mismatch accepted");
+  plan.request_id = request.request_id;
+  plan.steps[0].arguments = { payload: "x".repeat(64_001) };
+  if (validateOperatorPlan(plan, request)) throw new Error("oversized step arguments accepted");
 });
 
 Deno.test("redacts secrets recursively before operator context leaves gateway", () => {
@@ -54,4 +57,14 @@ Deno.test("partial result envelope requires large-model verification", () => {
     { step_id: "step-00000002", tool: "quolab.quantum.notebook.update", status: "failed", error_code: "conflict" },
   ]);
   if (result.status !== "partial" || result.large_model_verification_required !== true) throw new Error("partial result semantics invalid");
+});
+
+Deno.test("accepts external AI requests through the same operator contract", () => {
+  const external: OperatorRequest = {
+    ...request,
+    request_id: "external-12345678",
+    caller_type: "external_ai",
+    agent: "external_ai",
+  };
+  if (!validateOperatorRequest(external)) throw new Error("external request rejected");
 });
