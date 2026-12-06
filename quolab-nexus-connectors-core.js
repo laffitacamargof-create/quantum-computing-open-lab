@@ -1069,8 +1069,11 @@
     async clear(kind, expectedRevision, founderKey) { return this.set(kind,null,expectedRevision,founderKey); }
   };
 
-  async function validateAssignedRoute(moduleId, kind, tool) {
-    if (!o.skipRefresh) await Assignments.refresh();
+  async function validateAssignedRoute(moduleId, kind, tool, options) {
+    // Route validation is called both after an explicit refresh and from UI status
+    // rendering. Never read an undeclared request object here: that exception
+    // prevented the module from advertising an otherwise valid assigned CPU.
+    if (!(options && options.skipRefresh)) await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
     if (assigned === 'founder') return { source:'founder', name:'Founder' };
     const ids = Array.isArray(assigned) ? assigned : (assigned ? [assigned] : []);
