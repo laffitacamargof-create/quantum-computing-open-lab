@@ -98,7 +98,6 @@ alter table private.qnexus_operator_jobs enable row level security;
 alter table private.qnexus_operator_job_steps enable row level security;
 alter table private.qnexus_operator_usage enable row level security;
 
-revoke all on schema private from public, anon, authenticated;
 revoke all on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage, private.qnexus_operator_job_events from public, anon, authenticated;
 grant usage on schema private to service_role;
 grant select, insert, update, delete on private.qnexus_operator_jobs, private.qnexus_operator_job_steps, private.qnexus_operator_usage to service_role;
