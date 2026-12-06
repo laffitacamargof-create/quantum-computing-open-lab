@@ -889,8 +889,12 @@
           Store.upsert(rec);
         } else {
           let priority = Number(rec.ai && rec.ai.priority || 100);
-          if (usedPriorities.has(priority)) priority = nextPriority, nextPriority += 10;
+          if (usedPriorities.has(priority)) {
+            while (usedPriorities.has(nextPriority)) nextPriority += 10;
+            priority = nextPriority;
+          }
           usedPriorities.add(priority);
+          nextPriority = Math.max(nextPriority, priority + 10);
           rec.ai = Object.assign({}, rec.ai || {}, { priority });
           Store.upsert(rec);
           try { await this.save(rec); } catch (error) { console.warn('[Nexus] AI provider priority could not sync:', rec.name, error); }
