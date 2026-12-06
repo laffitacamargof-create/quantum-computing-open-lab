@@ -328,6 +328,28 @@ grant execute on function public.qnexus_operator_start_step(uuid,text,integer,te
 grant execute on function public.qnexus_operator_finish_step(uuid,text,text,jsonb,jsonb,text) to service_role;
 grant execute on function public.qnexus_operator_finish_job(uuid,text,text,jsonb,text) to service_role;
 
+
+create or replace function public.qnexus_operator_record_usage(
+  p_user_id uuid,p_oauth_client_id text,p_job_id uuid,p_event_type text,p_units integer default 1,p_metadata jsonb default '{}'::jsonb
+) returns bigint
+language plpgsql
+security definer
+set search_path = pg_catalog, private
+as $
+declare v_id bigint;
+begin
+  if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
+    raise exception 'service_role_required' using errcode = '42501';
+  end if;
+  insert into private.qnexus_operator_usage(user_id,oauth_client_id,job_id,event_type,units,metadata)
+  values(p_user_id,left(p_oauth_client_id,128),p_job_id,p_event_type,p_units,coalesce(p_metadata,'{}'::jsonb))
+  returning id into v_id;
+  return v_id;
+end;
+$;
+revoke all on function public.qnexus_operator_record_usage(uuid,text,uuid,text,integer,jsonb) from public, anon, authenticated;
+grant execute on function public.qnexus_operator_record_usage(uuid,text,uuid,text,integer,jsonb) to service_role;
+
 comment on table private.qnexus_operator_jobs is 'Private durable QNexusAi operator queue; only authenticated service workers may access it.';
 comment on table private.qnexus_operator_job_steps is 'Per-step idempotency and evidence records for QNexusAi operator jobs.';
 comment on table private.qnexus_operator_usage is 'Private per-user operator usage ledger for durable quotas and audit.';
