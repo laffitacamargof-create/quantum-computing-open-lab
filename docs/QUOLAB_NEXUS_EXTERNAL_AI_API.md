@@ -35,7 +35,7 @@ External OAuth clients discover only these high-level tools. Their direct attemp
 
 Follow-up submission can name a parent task. The gateway verifies ownership, reads the bounded collaboration history, passes it as untrusted context to the same shared operator, creates a child job and records the follow-up on the parent. Analysis/review/correction messages are stored as attributed events; they do not execute by themselves. A correction is executed only when a subsequent task submission asks the shared operator to apply it.
 
-The gateway resolves the live internal catalog and filters it by the authenticated OAuth grants. It validates the operator plan and every step against the current JSON schema, then executes through the existing authenticated `callTool` path. Execution evidence and model-authored collaboration messages are stored as different event types. Internal tool names and argument keys are filtered from external task responses.
+The gateway resolves the live internal catalog and filters it by the authenticated OAuth grants. It validates the operator plan and every step against the current JSON schema, then executes through the existing authenticated `callTool` path. Execution evidence and model-authored collaboration messages are stored as different event types. Internal tool names and argument keys are filtered from external task responses. Credential-like strings are redacted from goals, context and stored messages before they reach the operator or task history; correlation/request identifiers are format-checked and screened. External participant IDs in the collaboration timeline are pseudonymized rather than exposing raw OAuth client IDs.
 
 ## Separation of identity, permissions and internal details
 
