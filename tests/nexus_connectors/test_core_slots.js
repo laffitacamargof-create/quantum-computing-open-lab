@@ -103,6 +103,13 @@ require('../../quolab-nexus-connectors-core.js');
   assert.equal(NC.Assignments.get('quantum-puzzle','cpu').map(String).includes(String(cpu2.id)), false);
   assert.equal(NC.Assignments.get('architect','cpu') === cpu2.id, false);
 
+  // Route-status validation must work after refresh without throwing a stale
+  // ReferenceError from an undeclared options object.
+  NC.Assignments.set('architect','cpu','founder');
+  await assert.doesNotReject(async () => {
+    const status = await NC.validateAssignedRoute('architect','cpu','open_lab');
+    assert.equal(status.source, 'founder');
+  });
   const routeCpu = await make('Route CPU','classical');
   NC.Assignments.set('architect','cpu','founder');
   NC.Assignments.bind(routeCpu.id,'open_lab','cpu');
