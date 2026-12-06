@@ -30,7 +30,7 @@ Protocol version: `1.0.0`.
 
 ## Limits and security
 
-- Goal: 12,000 characters; context: 24 KB; at most 24 advertised tools; at most 20 steps; each arguments object: 64 KB.
+- Goal: 12,000 characters; context: 24 KB; at most 64 gateway-authorized advertised tools; at most 20 steps; each arguments object: 64 KB.
 - Secrets, tokens, passwords, API keys, credentials, authorization headers, cookies and sessions are redacted before context leaves the gateway.
 - The operator never receives Supabase service-role keys, user access tokens or connector secrets.
 - The operator's service key authenticates the gateway-to-operator service call only; it is not forwarded to tools or user-facing clients.
@@ -40,7 +40,13 @@ Protocol version: `1.0.0`.
 
 ## Implemented source in this branch
 
-`supabase/functions/_shared/qnexusai-operator-contract.ts` provides dependency-free request/plan validation, context redaction and execution-envelope construction. It is a reusable contract module; the deployed MCP function has not been changed by this branch and must be explicitly wired to this module in a later reviewed deployment.
+- `supabase/functions/_shared/qnexusai-operator-contract.ts`: dependency-free v1 request/plan validation, context redaction, bounded 64-tool gateway catalog and explicit cancellation outcome.
+- `services/qnexusai-operator/index.ts`: one shared model-backed planner endpoint. It has no tool execution credentials and cannot execute actions.
+- `supabase/functions/quolab-nexus-mcp/index.ts`: native browser planning adapter plus curated external MCP task/collaboration adapter. External goals are mapped to the live internal catalog by the trusted gateway; external clients do not provide internal tool names or schemas.
+- `supabase/migrations/20261206090000_qnexusai_durable_operator_jobs.sql`: branch-only durable job, step, usage and collaboration-event schema with ownership-scoped service-role RPCs.
+- `supabase/migrations/qnexusai-durable-operator-jobs.test.ts`: static checks for SQL delimiters, RLS and RPC authorization. Deno workflow also type-checks the MCP gateway and operator service and runs contract tests.
+
+The first-party browser path and external MCP path use the same operator service/model endpoint, while their execution adapters differ where necessary: native browser actions are applied through the authenticated browser bridge; external remote actions are executed through the authenticated MCP gateway. The operator itself never executes tools.
 
 ## Verified gaps before production activation
 
