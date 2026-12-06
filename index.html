@@ -1387,9 +1387,12 @@ class QuOLabNexusConfigSyncReader {
   }
   async function handleModuleMsg(event, data) {
     const rootMod = moduleOf(event.source); if (!rootMod) return;
-    const appId = rootMod.startsWith('app:') ? rootMod.slice(4) : null;
-    // Studio and Puzzle are separate execution principals with separate route keys.
-    // They share the same publication/data core, not connector assignments.
+    const frameAppId = rootMod.startsWith('app:') ? rootMod.slice(4) : null;
+    const relayedAppId = rootMod === 'quantum-puzzle' && data.__nexusPublishedAppRelay === true ? String(data.appId || '') : null;
+    const appId = frameAppId || relayedAppId || null;
+    const isPublishedAppRelay = !!relayedAppId;
+    // Published app Python/API calls are relayed by the trusted Puzzle host after
+    // it validates the exact running app iframe and active app ID.
     const mod = appId ? 'quantum-app' : rootMod;
     if (data.module && data.module !== mod) return;
     const reply = payload => { try { event.source.postMessage(payload, '*'); } catch (_) {} };
@@ -1403,7 +1406,10 @@ class QuOLabNexusConfigSyncReader {
     if (appId) {
       const puzzleFrame = iframes['quantum-puzzle'];
       const appFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('execIframe');
-      if (!appFrame || event.source !== appFrame.contentWindow || String(appFrame.dataset.appId || '') !== appId) return;
+      if (!appFrame) return;
+      if (isPublishedAppRelay) {
+        if (event.source !== puzzleFrame.contentWindow || String(puzzleFrame.contentWindow.__QUANTUM_ACTIVE_APP_ID || '') !== appId) return;
+      } else if (event.source !== appFrame.contentWindow || String(appFrame.dataset.appId || '') !== appId) return;
       if (data.type === 'OPENQ_API_REGISTER') { reply({type:'OPENQ_API_ROUTES',id:data.id,ok:false,error:'Published apps cannot register or change Nexus routes.'}); return; }
     } else if (rootMod === 'quantum-puzzle') {
       const puzzleFrame = iframes['quantum-puzzle'];
