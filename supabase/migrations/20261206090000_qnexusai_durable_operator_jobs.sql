@@ -390,7 +390,10 @@ begin
     ),'[]'::jsonb),
     'events',coalesce((
       select jsonb_agg(to_jsonb(e) order by e.created_at,e.id)
-        from private.qnexus_operator_job_events e where e.job_id=j.id
+        from (
+          select * from private.qnexus_operator_job_events
+           where job_id=j.id order by created_at desc,id desc limit 50
+        ) e
     ),'[]'::jsonb)
   )
   into v_result
