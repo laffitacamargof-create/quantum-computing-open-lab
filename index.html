@@ -1582,6 +1582,14 @@ class QuOLabNexusConfigSyncReader {
       const isNested = !!(nestedStudio && e.source === nestedStudio.contentWindow);
       const isDirect = !!(directStudio && e.source === directStudio.contentWindow);
       if (!isNested && !isDirect) return;
+      if (d.message.type === 'QCOL_STUDIO_SYNC_CANCEL') {
+        const requestId = String(d.message.requestId || '');
+        const pendingAcks = window.__NEXUS_STUDIO_PUBLISH_ACKS;
+        if (pendingAcks) pendingAcks.delete(requestId);
+        const queue = window.__NEXUS_PENDING_STUDIO_EVENTS || [];
+        window.__NEXUS_PENDING_STUDIO_EVENTS = queue.filter(item => String(item.requestId || '') !== requestId);
+        return;
+      }
       if (d.message.type === 'QCOL_STUDIO_SYNC_APP') {
         const requestId = String(d.message.requestId || '');
         if (!requestId) return;
