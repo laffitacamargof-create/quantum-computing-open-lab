@@ -604,6 +604,7 @@
     _ready: false,
     _loading: null,
     _writeQueue: Promise.resolve(),
+    _pendingVersion: Object.create(null),
     _lastError: null,
     _sessionKey: 'quolab_nexus_ai_auth_v1',
     async _accessToken() {
@@ -712,7 +713,7 @@
       const previousValue = this._cache[key];
       const previousIds = previousValue == null || previousValue === 'founder' ? [] : (Array.isArray(previousValue) ? previousValue : [previousValue]).map(String);
       if (value !== 'founder') {
-        const ids = Array.isArray(value) ? Array.from(new Set(value.map(String))) : [String(value)], max = rule[kind];
+        const ids = Array.isArray(value) ? Array.from(new Set(value.map(x => String(x || '').trim()).filter(Boolean))) : [String(value || '').trim()].filter(Boolean), max = rule[kind];
         const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
         if (ids.length > max) throw NexusError('slot-full', tool + ' only allows ' + max + ' ' + kind.toUpperCase() + ' connector(s).');
         for (const id of ids) {
@@ -722,16 +723,21 @@
         }
         value = max === 1 ? (ids[0] || 'founder') : ids;
       }
-      if (value === 'founder') {
-        const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
-        Store.byKind('ext').filter(r => r.ext && r.ext.category === expected && (r.tools || []).includes(tool))
-          .forEach(r => Store.patch(r.id, x => { x.tools = (x.tools || []).filter(t => t !== tool); }));
-      }
       const previous = this._cache[key] == null ? 'founder' : this._cache[key];
-      const next = value === 'founder' ? 'founder' : (Array.isArray(value) ? value.slice() : value);
+      const next = value === 'founder' ? 'founder' : (Array.isArray(value) ? Array.from(new Set(value.map(String))) : String(value));
+      const ids = next === 'founder' ? [] : (Array.isArray(next) ? next.slice() : [next]);
+      // Keep connector-card tool labels derived from the exact slot assignment.
+      // Replacing a route removes only this tool's tag from displaced connectors.
+      const nextSet = new Set(ids);
+      previousIds.filter(id => !nextSet.has(id)).forEach(id => Store.patch(id, rec => {
+        rec.tools = (rec.tools || []).filter(t => t !== tool);
+      }));
+      ids.forEach(id => Store.patch(id, rec => {
+        rec.tools = Array.from(new Set([...(rec.tools || []), tool]));
+      }));
       this._cache[key] = next;
+      const version = this._pendingVersion[key] = Number(this._pendingVersion[key] || 0) + 1;
       if (next !== 'founder') { try { localStorage.removeItem('nexus_founder_fallback_v1:' + moduleId + ':' + kind); } catch (_) {} }
-      const ids = next === 'founder' ? [] : (Array.isArray(next) ? next : [next]);
       this._writeQueue = this._writeQueue.catch(() => {}).then(async () => {
         try {
           const headers = await this._headers();
@@ -752,15 +758,18 @@
           const row = Array.isArray(payload) ? payload[0] : payload;
           if (!row || !Number(row.revision)) throw NexusError('routes-save', 'Supabase did not confirm the saved connector route.');
           this._revision[key] = Number(row.revision);
-          this._cache[key] = ids.length ? (ids.length === 1 && moduleId !== 'quantum-puzzle' ? ids[0] : ids) : 'founder';
+          // An older queued write must never overwrite a newer optimistic selection.
+          if (this._pendingVersion[key] === version) {
+            this._cache[key] = ids.length ? (ids.length === 1 && moduleId !== 'quantum-puzzle' ? ids[0] : ids) : 'founder';
+          }
           this._lastError = null;
           try { bc && bc.postMessage({ type:'routes-updated', moduleId, kind, revision:Number(row.revision) }); } catch (_) {}
           emitChange(false);
         } catch (error) {
           if (error.code !== 'route-conflict') {
-            this._cache[key] = previous;
             this._lastError = error;
-            emitChange(true);
+            // Recover the authoritative route before the next queued write.
+            await this.refresh().catch(() => {});
           }
           throw error;
         }
