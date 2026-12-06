@@ -36,6 +36,9 @@
     'file.read': 'Read files in the connector folder',
     'file.write': 'Write files in the connector folder',
     'net.http': 'Make outgoing HTTPS requests',
+    cpu: 'Serve CPU execution requests',
+    qpu: 'Serve QPU execution requests',
+    storage: 'Serve Storage requests',
   };
   const PROVIDERS = {
     deepseek: { label: 'DeepSeek', url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
