@@ -61,6 +61,9 @@ const bytes = (v: unknown) => encoder.encode(JSON.stringify(v)).byteLength;
 export function redactOperatorText(value: string): string {
   return value
     .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\bBasic\s+[A-Za-z0-9+/]{16,}={0,2}/gi, "Basic [REDACTED]")
+    .replace(/\b(api[-_ ]?key|client[-_ ]?secret|password|access[-_ ]?token|refresh[-_ ]?token)\s*[:=]\s*["']?[^,\s;"']+/gi, "$1=[REDACTED]")
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{1,8192}?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]")
     .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_JWT]")
     .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}\b/gi, "[REDACTED_API_KEY]")
     .replace(/\bsk_(?:live|test)_[A-Za-z0-9]{12,}\b/gi, "[REDACTED_API_KEY]")
@@ -109,7 +112,7 @@ export function validateOperatorPlan(v: unknown, request: OperatorRequest): v is
 
 export function redactOperatorContext(context: Record<string, unknown>): Record<string, unknown> {
   const serialized = JSON.stringify(context, (key, value) =>
-    /secret|token|password|api.?key|credential|authorization|cookie|session/i.test(key)
+    /secret|token|password|api.?key|private.?key|signing.?key|credential|authorization|cookie|session/i.test(key)
       ? "[REDACTED]" : typeof value === "string" ? redactOperatorText(value) : value);
   if (encoder.encode(serialized).byteLength <= MAX_CONTEXT_BYTES) return JSON.parse(serialized);
   return { truncated: true, reason: "context_budget_exceeded", preview: serialized.slice(0, 8_000) };
