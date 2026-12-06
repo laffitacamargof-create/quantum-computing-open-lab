@@ -304,18 +304,18 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(parentTaskId&&!submitted.isError){
    const childId=submitted.structuredContent?.data?.job_id||null;
    const elevated=adminDb();
-   await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:"external_ai",p_participant_id:clientId||"first_party",p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
+   await elevated.rpc("qnexus_operator_add_event",{p_job_id:parentTaskId,p_user_id:userId,p_oauth_client_id:clientId||"native",p_participant_type:callerType==="internal_qnexusai"?"native_qnexusai":"external_ai",p_participant_id:clientId||"first_party",p_message_type:"follow_up",p_correlation_id:correlationId,p_content:safeOperatorStorage({goal:a.goal,child_task_id:childId})});
   }
   const submittedData=submitted.structuredContent?.data;
   return submittedData?toolResult(sanitizeExternalTask(submittedData)):submitted;
  }
  if(name==="quolab.nexus.task.get"){
-  const task=await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
+  const task=await callTool("quolab.operator.job.get",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId,callerType);
   const taskData=task.structuredContent?.data;
   return taskData?toolResult(sanitizeExternalTask(taskData)):task;
  }
  if(name==="quolab.nexus.task.cancel"){
-  return await callTool("quolab.operator.job.cancel",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId);
+  return await callTool("quolab.operator.job.cancel",{job_id:a.task_id},db,userId,accessToken,clientPermissions,clientId,callerType);
  }
  if(name==="quolab.nexus.task.message"){
   if(!clientPermissions.has("operator"))throw new Error("oauth_client_permission_denied:operator");
@@ -1005,7 +1005,7 @@ async function routeRest(req:Request,url:URL,db:any,userId:string,accessToken:st
  else if(method==="POST"&&/^apps\/drafts\/[0-9a-f-]{36}\/open-url$/i.test(path)){name="quolab.app.get_open_url";args.app_id=path.split("/")[2];}
  else return reply(404,{error:"route_not_found"},req.headers.get("origin"));
  if(method==="POST"||method==="PATCH"){try{const raw=await body(req);const parsed=raw?JSON.parse(raw):{};if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return reply(400,{error:"invalid_json_object"},req.headers.get("origin"));args={...parsed,...args};}catch(e){return reply(400,{error:e instanceof Error?e.message:"invalid_json"},req.headers.get("origin"));}}
- try{const result=await callTool(name,args,db,userId,accessToken,clientPermissions,clientId);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
+ try{const result=await callTool(name,args,db,userId,accessToken,clientPermissions,clientId,callerType);if((result as any).isError)return reply(400,{error:"operation_failed",detail:(result as any).content?.[0]?.text||""},req.headers.get("origin"));return reply(200,(result as any).structuredContent?.data??result,req.headers.get("origin"));}
  catch(e){return reply(400,{error:"operation_failed",detail:e instanceof Error?e.message:"unknown_error"},req.headers.get("origin"));}
 }
 Deno.serve(async(req:Request):Promise<Response>=>{
