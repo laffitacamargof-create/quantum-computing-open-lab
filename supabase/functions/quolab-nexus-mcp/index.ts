@@ -469,7 +469,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
   if(startError||startData!==true)return toolResult({available:true,mode:"queued",job_id:job.job_id,state:"queued",next_action:"The job was durably accepted but could not be claimed by this gateway instance. Do not replay it with a new request_id."});
   await queueDb.rpc("qnexus_operator_record_usage",{p_user_id:userId,p_oauth_client_id:clientId||"native",p_job_id:job.job_id,p_event_type:"job_started",p_units:1,p_metadata:{request_id:requestId}});
   await recordOperatorEvent(userId,clientId,job.job_id,"system","progress",String((request.context as any)?.collaboration?.correlation_id||requestId),{state:"running",request_id:requestId});
-  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),8000);let plan:any;
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),30000);let plan:any;
   try{
    const response=await fetch(endpoint+"/v1/operate",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json","Accept":"application/json"},signal:controller.signal,body:JSON.stringify(request)});
    if(!response.ok)throw new Error("operator_http_"+response.status);
