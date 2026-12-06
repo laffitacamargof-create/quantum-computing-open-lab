@@ -1228,11 +1228,14 @@ class QuOLabNexusConfigSyncReader {
   function aiNexusRecs(tool) { const nx=NXC(); return nx && nx.Policy ? (typeof nx.Policy.list === 'function' ? nx.Policy.list('ai', tool || 'chat') : [nx.Policy.pick('ai', tool || 'chat')].filter(Boolean)) : []; }
   function aiNexusRec(tool) { return aiNexusRecs(tool)[0] || null; }
   function moduleOf(win) {
-    // Identify the opaque-origin published app iframe before walking up to Puzzle.
+    // Resolve nested execution principals before their parent shell. App Studio
+    // lives inside Puzzle, but it owns a separate connector identity and route.
     const puzzleRoot = iframes['quantum-puzzle'];
     try {
       const appFrame = puzzleRoot && puzzleRoot.contentDocument && puzzleRoot.contentDocument.getElementById('execIframe');
       if (appFrame && appFrame.contentWindow === win && appFrame.dataset.appId) return 'app:' + appFrame.dataset.appId;
+      const studioFrame = puzzleRoot && puzzleRoot.contentDocument && puzzleRoot.contentDocument.getElementById('studioIframe');
+      if (studioFrame && studioFrame.contentWindow === win) return 'quantum-app-studio';
     } catch (_) {}
     for (const key of Object.keys(iframes)) {
       const rootFrame = iframes[key]; if (!rootFrame || !rootFrame.contentWindow) continue;
@@ -1383,24 +1386,25 @@ class QuOLabNexusConfigSyncReader {
   async function handleModuleMsg(event, data) {
     const rootMod = moduleOf(event.source); if (!rootMod) return;
     const appId = rootMod.startsWith('app:') ? rootMod.slice(4) : null;
-    // Published apps are separate principals. They can only ask for the Puzzle
-    // CPU/QPU slots and must obtain per-app, per-connector user consent.
-    let mod = appId ? 'quantum-puzzle' : rootMod;
-    if (!appId && data.module && TOOL_OF[data.module] && data.module !== rootMod) {
-      const puzzle = iframes['quantum-puzzle'];
-      const studio = puzzle && puzzle.contentDocument && puzzle.contentDocument.getElementById('studioIframe');
-      if (data.module !== 'quantum-app-studio' || rootMod !== 'quantum-puzzle' || !studio || event.source !== studio.contentWindow) return;
-      mod = data.module;
-    }
-    // Opaque-origin sandboxed apps cannot receive a reply targeted at location.origin.
+    // Studio and Puzzle are separate execution principals. They share the
+    // publication core, never connector assignments or route identities.
+    const mod = appId ? 'quantum-puzzle' : rootMod;
+    if (data.module && data.module !== mod) return;
     const reply = payload => { try { event.source.postMessage(payload, '*'); } catch (_) {} };
-    // Only the Puzzle module itself and its explicitly registered App Studio iframe
-    // may reach the shell broker. Published app iframes are never treated as Puzzle.
     if (appId) {
       const puzzleFrame = iframes['quantum-puzzle'];
       const appFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('execIframe');
       if (!appFrame || event.source !== appFrame.contentWindow || String(appFrame.dataset.appId || '') !== appId) return;
       if (data.type === 'OPENQ_API_REGISTER') { reply({type:'OPENQ_API_ROUTES',id:data.id,ok:false,error:'Published apps cannot register or change Nexus routes.'}); return; }
+    } else if (rootMod === 'quantum-puzzle') {
+      const puzzleFrame = iframes['quantum-puzzle'];
+      if (!puzzleFrame || event.source !== puzzleFrame.contentWindow) return;
+    } else if (rootMod === 'quantum-app-studio') {
+      const puzzleFrame = iframes['quantum-puzzle'];
+      const studioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
+      if (!studioFrame || event.source !== studioFrame.contentWindow) return;
+    } else if (!TOOL_OF[rootMod]) return;
+    if (data.type === 'OPENQ_API_REGISTER') { reply({type:'OPENQ_API_ROUTES',id:data.id,ok:false,error:'Published apps cannot register or change Nexus routes.'}); return; }
     } else if (rootMod === 'quantum-puzzle') {
       const puzzleFrame = iframes['quantum-puzzle'];
       const studioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
