@@ -1314,7 +1314,7 @@ class QuOLabNexusConfigSyncReader {
       const value = nx ? nx.Assignments.get(mod, kind) : 'founder';
       if (value !== 'founder') {
         if (!nx || typeof nx.validateAssignedRoute !== 'function') { out[kind] = { source:'unavailable', name:'Connector validation unavailable', reason:'Reload Nexus Connectors and try again.', options:[] }; continue; }
-        const status = await nx.validateAssignedRoute(mod, kind, TOOL_OF[mod] || 'chat');
+        const status = await nx.validateAssignedRoute(mod, kind, TOOL_OF[mod] || 'chat', { skipRefresh:true });
         out[kind] = status.source === 'nexus' ? status : { source:'unavailable', name:'Assigned connector unavailable', reason:status.reason || 'The assigned connector is not usable in this browser.', options:[] };
         continue;
       }
