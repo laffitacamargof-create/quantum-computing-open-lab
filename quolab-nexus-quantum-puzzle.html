@@ -1661,10 +1661,8 @@ window.addEventListener('message', async function(e) {
                 id:appId,
                 name:String(appData.name || appData.title).trim(),
                 title:String(appData.title || appData.name).trim(),
-                nexusModule:'quantum-app-studio',
-                nexus_module:'quantum-app-studio',
-                nexusSlot:appData.nexusSlot || 'cpu',
-                nexusConnectorId:appData.nexusConnectorId || ''
+                nexusModule:'quantum-app',
+                nexus_module:'quantum-app'
             });
             const result = await window.quantumSync.publishApp(publicationPayload, { approve:canManageApps() });
             cachedPublishedApps = cachedPublishedHTML = cachedPendingApps = cachedPendingHTML = cachedTags = null;
