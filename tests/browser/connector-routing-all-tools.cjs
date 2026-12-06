@@ -89,6 +89,13 @@ async function apiCall(page,m,options) {
       }
       if(url.pathname.endsWith('/nexus_connector_routes')&&req.method()==='GET')
         return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(Array.from(mockRoutes.values()))});
+      if(url.pathname.endsWith('/nexus_founder_connector_routes')&&req.method()==='GET')
+        return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify([{resource_kind:'cpu',connector_id:'founder-cpu',revision:1}])});
+      if(url.pathname.endsWith('/functions/v1/quolab-nexus-connector-proxy')&&req.method()==='POST'){
+        const body=JSON.parse(req.postData()||'{}');
+        if(String(body.path||'').endsWith('/route-probe'))hits.founder++;
+        return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:200,source:'founder',connector:'founder-cpu',headers:{'content-type':'application/json'},text:JSON.stringify({marker:'founder'})})});
+      }
       return route.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'});
     });
     await context.route(/^https:\/\/(a|b|c|d|founder|bad)\.test\//,async route=>{
