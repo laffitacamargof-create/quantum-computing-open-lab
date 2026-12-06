@@ -9,8 +9,9 @@ This checklist prepares the single small operator for a later model connection. 
 - [x] Gateway-side schema validation, per-step permission recheck, idempotency and result evidence.
 - [x] External MCP facade with capability discovery, submit/status/message/follow-up/cancel.
 - [x] External callers cannot send internal tool names, schemas, tool lists, user IDs or caller type.
+- [x] Free-text credential redaction, argument secret scanning and pseudonymous participant provenance.
 - [x] Task and event storage migration is branch-only; private tables use RLS and service-role-only RPCs.
-- [ ] Deno CI passes on the final branch head after the last code changes.
+- [x] Deno CI type-checks the operator service and MCP gateway and passes contract/security tests (run 111).\n- [x] The SQL migration is applied and exercised against an ephemeral PostgreSQL 16 instance, including queue lifecycle, step evidence, task events, client isolation and cancellation (run 111).
 
 ## Deployment configuration required later
 
