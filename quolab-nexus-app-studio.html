@@ -915,12 +915,16 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
         }
         sync.publishApp(appData, { approve:false }).then(result => {
             publishInFlight = false; publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
             document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
             notify(result.publicationStatus === 'published'
                 ? 'Application published in the public repository.'
                 : 'Application submitted to Quantum Publish for review.', 6000);
         }).catch(error => {
             publishInFlight = false; publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
             document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
             notify('Publication failed: ' + String(error.message || error) + '. Your private project remains saved.', 6500);
         });
