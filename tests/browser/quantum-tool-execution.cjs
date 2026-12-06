@@ -58,6 +58,8 @@ async function waitForPyCall(frame,iframeId){
     browser=await chromium.launch({headless:true,args:['--no-sandbox']});
     const context=await browser.newContext({viewport:{width:1440,height:900}});
     const page=await context.newPage();
+    // CI explicitly approves the same per-app connector-consent prompt that a real user must accept.
+    await page.addInitScript(()=>{window.confirm=()=>true;});
     const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};
     const hits={a:0,b:0,c:0,d:0};
     const mockRoutes=new Map();
