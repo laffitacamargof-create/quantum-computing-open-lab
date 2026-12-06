@@ -1460,6 +1460,7 @@ class QuOLabNexusConfigSyncReader {
             for (const connectorId of assignedIds) {
               const rec = nx.Store.get(connectorId);
               if (!rec || rec.usage === 'off') throw new Error('An assigned Published Quantum Apps connector is unavailable; reassign it before allowing this app.');
+              // Each published app must obtain explicit per-connector consent before its first routed request.
               const consentKey = 'nexus_app_connector_consent_v1:' + encodeURIComponent(appId) + ':' + encodeURIComponent(connectorId);
               if (localStorage.getItem(consentKey) !== '1') {
                 const allow = window.confirm('Allow published Quantum App ' + appId + ' to use ' + rec.name + ' (' + slot.toUpperCase() + ')?');
