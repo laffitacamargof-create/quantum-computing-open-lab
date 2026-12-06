@@ -19,13 +19,22 @@ require('../../quolab-nexus-connectors-core.js');
   NC.Assignments._ready = true;
   NC.Assignments._cache = Object.create(null);
   NC.Assignments._revision = Object.create(null);
-  // This unit test isolates local slot mechanics; Supabase persistence is covered by
-  // the shell integration checks and the deployed schema/RPC verification.
+  // Mock the Supabase RPC while retaining the real validation and cache logic.
+  NC.Community.configure({ url:'https://supabase.example.test', anon:'test-key' });
+  NC.Assignments._headers = async () => ({ apikey:'test-key', Authorization:'Bearer test-token', 'Content-Type':'application/json', Prefer:'return=representation' });
   NC.Assignments.refresh = async () => true;
-  NC.Assignments.flush = async () => true;
-  NC.Assignments.set = function(moduleId, kind, value) {
-    this._cache[this._key(moduleId, kind)] = Array.isArray(value) ? value.slice() : value;
-    return value;
+  let fetchedUrl = '';
+  global.fetch = async (url, options={}) => {
+    const target = String(url);
+    if (target.includes('/rpc/nexus_set_connector_route')) {
+      const body = JSON.parse(options.body || '{}');
+      const key = body.p_module_id + '.' + body.p_resource_kind;
+      const revision = Number(NC.Assignments._revision[key] || 0) + 1;
+      NC.Assignments._revision[key] = revision;
+      return new Response(JSON.stringify({ module_id:body.p_module_id, resource_kind:body.p_resource_kind, connector_ids:body.p_connector_ids || [], revision }), { status:200, headers:{'Content-Type':'application/json'} });
+    }
+    fetchedUrl = target;
+    return new Response('ok', { status:200, headers:{'Content-Type':'application/json'} });
   };
   const make = async (name, category, tools=[]) => {
     const rec = await NC.Make.ext({ name, category, baseUrl:'https://api.example.test/v1', auth:'apikey', tools, usage:'always' });
@@ -81,8 +90,7 @@ require('../../quolab-nexus-connectors-core.js');
   const routeCpu = await make('Route CPU','classical');
   NC.Assignments.set('architect','cpu','founder');
   NC.Assignments.bind(routeCpu.id,'open_lab','cpu');
-  let fetchedUrl = '';
-  global.fetch = async url => { fetchedUrl=String(url); return new Response('ok',{status:200}); };
+  await NC.Assignments.flush();
   await NC.ext.request({tool:'open_lab',connector:routeCpu.id,kind:'cpu',path:'/admin'});
   assert.equal(fetchedUrl,'https://api.example.test/v1/admin');
   await assert.rejects(
