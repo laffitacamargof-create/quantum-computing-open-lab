@@ -1,5 +1,5 @@
 import {
-  buildOperatorExecution, redactOperatorContext, validateOperatorPlan,
+  buildOperatorExecution, redactOperatorContext, redactOperatorText, validateOperatorPlan,
   validateOperatorRequest, type OperatorRequest,
 } from "./qnexusai-operator-contract.ts";
 
@@ -87,4 +87,12 @@ Deno.test("marks cancellation as distinct from completion or failure", () => {
     { step_id: "step-00000001", tool: "quolab.quantum.notebook.get", status: "completed" },
   ], true);
   if (result.status !== "cancelled") throw new Error("cancelled execution reported as completed");
+});
+
+Deno.test("redacts bearer tokens, JWTs and common provider keys embedded in free text", () => {
+  const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signaturewithlongvalue";
+  const providerKey = "sk-or-v1-abcdefghijklmnopqrstuvwxyz123456";
+  const safe = redactOperatorText(`Authorization: Bearer ${jwt}; key=${providerKey}`);
+  if (safe.includes(jwt) || safe.includes(providerKey)) throw new Error("free-text credential leaked");
+  if (!safe.includes("[REDACTED]")) throw new Error("bearer token was not redacted");
 });
