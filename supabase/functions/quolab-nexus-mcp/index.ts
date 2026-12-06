@@ -75,6 +75,11 @@ const toolDefs = [
  {name:"quolab.oauth.clients.revoke",description:"Revoke all QuOLab MCP capabilities for an external OAuth client. First-party session only.",inputSchema:{type:"object",properties:{client_id:{type:"string",minLength:1,maxLength:128}},required:["client_id"],additionalProperties:false}}
 ];
 const FULL_CLIENT_PERMISSIONS = new Set(["read","write","execute","connectors","share","operator","oauth_admin"]);
+const MODULE_PERMISSION:Record<string,string>={architect:"read","architect-pro":"read","circuit-researcher":"read","quantum-app-studio":"read","quantum-puzzle":"read","nexus-connectors":"connectors",projects:"read",runtime:"execute"};
+function externalCatalog(permissions:Set<string>){
+ return catalog.filter((module:any)=>permissions.has(MODULE_PERMISSION[module.id]||"read"))
+  .map((module:any)=>({id:module.id,name:module.name,capabilities:module.capabilities}));
+}
 function permissionForTool(name:string):string{
  if(name==="quolab.nexus.capabilities")return "read";
  if(name.startsWith("quolab.nexus.task."))return "operator";
@@ -284,7 +289,7 @@ async function callTool(name:string,a:Record<string,unknown>,db:any,userId:strin
  if(!canUseTool(name,clientPermissions,clientId))throw new Error("oauth_client_permission_denied:"+permissionForTool(name));
  if(name==="quolab.nexus.capabilities"){
   if(!clientPermissions.has("read"))throw new Error("oauth_client_permission_denied:read");
-  const capabilities=catalog.map((module:any)=>({id:module.id,name:module.name,capabilities:module.capabilities,access:module.id==="nexus-connectors"?(clientPermissions.has("connectors")?"available":"not_granted"):module.id==="runtime"?(clientPermissions.has("execute")?"available":"not_granted"):clientPermissions.has("read")?"available":"not_granted"}));
+  const capabilities=clientId===null?catalog.map((module:any)=>({id:module.id,name:module.name,capabilities:module.capabilities})):externalCatalog(clientPermissions);
   return toolResult({ecosystem:"QuOLab Nexus",interface:"MCP",operator_core:"shared",capabilities,task_operations:["submit","get","message","cancel"],notes:["The authenticated gateway selects internal operations.","Execution evidence is distinct from model analysis.","Sensitive operations retain existing approval checks."]});
  }
  if(name==="quolab.nexus.task.submit"){
@@ -1081,7 +1086,7 @@ Deno.serve(async(req:Request):Promise<Response>=>{
  if(msg.method==="ping"&&!modernProtocol)return reply(200,result(msg.id,{}),origin);
  if(msg.method==="tools/list"){const visible=clientAccess.clientId===null?toolDefs.filter(tool=>canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId)):toolDefs.filter(tool=>["quolab.nexus.capabilities","quolab.nexus.task.submit","quolab.nexus.task.get","quolab.nexus.task.message","quolab.nexus.task.cancel"].includes(tool.name)&&canUseTool(tool.name,clientAccess.permissions,clientAccess.clientId));return reply(200,result(msg.id,{resultType:"complete",tools:visible,ttlMs:300000,cacheScope:"private",_meta:{"io.modelcontextprotocol/serverInfo":{name:"QuOLab Nexus MCP",version:"0.3.0"}}}),origin);}
  if(msg.method==="resources/list"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);return reply(200,result(msg.id,{resultType:"complete",resources:[{uri:"quolab://ecosystem/catalog",name:"QuOLab ecosystem catalog",mimeType:"application/json"}],ttlMs:3600000,cacheScope:"public"}),origin);}
- if(msg.method==="resources/read"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(clientAccess.clientId===null?catalog:catalog.map((module:any)=>({id:module.id,name:module.name,capabilities:module.capabilities})))}],ttlMs:3600000,cacheScope:"public"}),origin);}
+ if(msg.method==="resources/read"){if(!clientAccess.permissions.has("read"))return reply(200,error(msg.id,-32003,"OAuth client permission denied"),origin);const uri=String(msg.params?.uri||"");if(uri!=="quolab://ecosystem/catalog")return reply(200,error(msg.id,-32602,"Resource not found"),origin);return reply(200,result(msg.id,{resultType:"complete",contents:[{uri,mimeType:"application/json",text:JSON.stringify(clientAccess.clientId===null?catalog:externalCatalog(clientAccess.permissions))}],ttlMs:3600000,cacheScope:"public"}),origin);}
  if(msg.method==="tools/call"){const name=String(msg.params?.name||"");const args=msg.params?.arguments&&typeof msg.params.arguments==="object"&&!Array.isArray(msg.params.arguments)?msg.params.arguments:{};try{if(clientAccess.clientId!==null&&!["quolab.nexus.capabilities","quolab.nexus.task.submit","quolab.nexus.task.get","quolab.nexus.task.message","quolab.nexus.task.cancel"].includes(name))throw new Error("external_mcp_tool_not_exposed");return reply(200,result(msg.id,await callTool(name,args,db,user.id,token,clientAccess.permissions,clientAccess.clientId,clientAccess.callerType)),origin);}catch(e){return reply(200,result(msg.id,toolError(e instanceof Error?e.message:"tool_failed")),origin);}}
  return reply(200,error(msg.id,-32601,"Method not found"),origin);
 });
