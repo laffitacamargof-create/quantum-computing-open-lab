@@ -1319,6 +1319,7 @@ class QuOLabNexusConfigSyncReader {
     return out;
   }
   async function requestFounderFallback(mod, kind, data, method) {
+    if (!founderFallbackAllowed(mod, kind)) throw new Error('Founder fallback is disabled for ' + mod + ' (' + kind.toUpperCase() + ').');
     const cloudFounder = await founderCloudRoute(kind);
     if (cloudFounder && cloudFounder.connector_id) {
       const nx = NXC();
@@ -1441,6 +1442,7 @@ class QuOLabNexusConfigSyncReader {
               }
             }
           } else {
+            if (!founderFallbackAllowed(mod, slot)) throw new Error('Founder fallback is disabled for this published app slot.');
             const founder = await founderCloudRoute(slot);
             if (!founder || !founder.connector_id) throw new Error('No CPU/QPU connector is assigned to Published Quantum Apps and no Founder fallback exists in Supabase.');
             if (data.connector && data.connector !== founder.connector_id) throw new Error('This app requested a connector that is not the configured Founder fallback.');
