@@ -42,6 +42,10 @@ assert.match(core, /startAutoRefresh\(\)[\s\S]{0,2200}root\.setInterval\(refresh
 assert.match(core, /await this\.flush\(\);\s*await this\.refresh\(\{ routesOnly:true \}\)/, 'Route polling must wait for pending writes before refreshing');
 assert.match(core, /Assignments\.flush\(\)\.then\(\(\) => Assignments\.refresh\(\{routesOnly:true\}\)\)/, 'Cross-tab route notifications must reconcile after queued writes');
 
+const routeAssignment = ui.slice(ui.indexOf('async function setCardTool(id,tool,enabled){'), ui.indexOf('function useValue', ui.indexOf('async function setCardTool(id,tool,enabled){')));
+assert.ok(routeAssignment.indexOf('await NC.CloudStore.save(S.get(id))') < routeAssignment.indexOf('NC.Assignments.bind(id,tool,kind)'), 'A cloud connector must be persisted before its route is saved');
+assert.match(core, /routes-auth-registered/);
+assert.match(core, /Anonymous QNexusAi guest sessions cannot own cloud connectors or Founder defaults/);
 assert.match(ui, /NC\.Assignments\.bind\(id,tool,kind\)/);
 assert.match(ui, /const persistIds=new Set\(\[String\(id\),\.\.\.displaced\.map\(String\)\]\)/);
 assert.match(ui, /await NC\.Assignments\.flush\(\)/);
