@@ -466,7 +466,7 @@ async function refreshAuthoritativeRoutes(){
  try{
   // Finish queued writes first so a background refresh cannot replace an
   // optimistic selection while Supabase is still acknowledging it.
-  await NC.Assignments.flush();
+  await NC.Assignments.flush().catch(()=>{});
   await NC.Assignments.refresh({routesOnly:true});
   syncRouteToolTags();
   render();
