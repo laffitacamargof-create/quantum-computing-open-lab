@@ -537,7 +537,7 @@ body::before{content:'';position:fixed;inset:0;
     <div class="ai-msgs" id="ai-messages">
       <div class="ai-msg bot">
         <div class="ai-lbl">QNEXUSAI</div>
-        <div class="markdown-body" id="ai-welcome">Welcome to QuOLab Nexus. I am the single autonomous agent for QuOLab Nexus. I can operate Projects, Quantum Notebook, Quantum Open Lab, Quantum Puzzle, Quantum App Studio and Help directly. I plan, execute, check results and continue until your task is verified or a concrete blocker is reached. Would you like a guided tour or help with something you are working on?</div>
+        <div class="markdown-body" id="ai-welcome">Welcome to QuOLab Nexus. I am the single autonomous agent for QuOLab Nexus. I can operate Projects, Quantum Notebook, Quantum Open Lab, Quantum Public, Quantum App Studio and Help directly. I plan, execute, check results and continue until your task is verified or a concrete blocker is reached. Would you like a guided tour or help with something you are working on?</div>
       </div>
     </div>
     <div class="ai-loading" id="ai-loading">
@@ -802,7 +802,7 @@ body::before{content:'';position:fixed;inset:0;
     <div class="module-iframe-wrap" id="circuit-researcher-wrap"><div id="circuit-researcher-ph"></div></div>
   </div>
 
-  <!-- NEW MODULE: QUANTUM PUZZLE (formerly MODULE LAB) -->
+  <!-- NEW MODULE: QUANTUM PUBLIC (formerly MODULE LAB) -->
   <div class="screen" id="screen-quantum-puzzle">
     <div class="screen-hdr">
       <button class="btn-back" onclick="QuOLabNexus.nav('home')">← MENU</button>
@@ -813,7 +813,7 @@ body::before{content:'';position:fixed;inset:0;
           <circle cx="12" cy="15" r="2" stroke="#ffd700" stroke-width="1.5"/>
           <path d="M4 20L12 15L20 20" stroke="#ffd700" stroke-width="1.5"/>
         </svg>
-        🧩 QUANTUM PUZZLE
+        🧩 QUANTUM PUBLIC
       </div>
       <button class="hbtn ai-btn" onclick="QuOLabNexus.toggleAI()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="vertical-align:middle;margin-right:3px;">
@@ -1292,19 +1292,23 @@ class QuOLabNexusConfigSyncReader {
   // Founder route is the default for any tool slot that has no connector assigned.
   // Only an explicit '0' (user pressed "Reassign"/disabled it) turns it off.
   function founderFallbackAllowed(mod, kind) {
+    // CPU always uses the global Founder default when no tool assignment exists.
+    // Ignore the old local opt-out flag created by the previous confirmation UI.
+    if (kind === 'cpu') return true;
     try { return localStorage.getItem('nexus_founder_fallback_v1:' + mod + ':' + kind) !== '0'; } catch (_) { return true; }
   }
   async function founderCloudRoute(kind) {
     const nx = NXC();
-    if (!nx || !nx.Assignments || !nx.Community) return null;
+    if (!nx || !nx.FounderRoutes || typeof nx.FounderRoutes.resolve !== 'function') return null;
     try {
-      await nx.Community.init();
-      const headers = await nx.Assignments._headers();
-      const response = await fetch(nx.Community._cfg.url + '/rest/v1/nexus_founder_connector_routes?resource_kind=eq.' +
-        encodeURIComponent(kind) + '&select=connector_id,revision&limit=1', { headers, cache:'no-store', signal:AbortSignal.timeout(12000) });
-      if (!response.ok) return null;
-      const rows = await response.json();
-      return Array.isArray(rows) && rows.length ? rows[0] : null;
+      const connector = await nx.FounderRoutes.resolve(kind);
+      return {
+        connector_id:String(connector.id || ''),
+        revision:Number(connector.route_revision || 0),
+        endpoint_url:String(connector.endpoint_url || ''),
+        display_name:String(connector.display_name || ''),
+        system_default:connector.system_default === true
+      };
     } catch (_) { return null; }
   }
   async function routesFor(mod) {
@@ -1321,40 +1325,30 @@ class QuOLabNexusConfigSyncReader {
       if (founderFallbackAllowed(mod, kind)) {
         const cloudFounder = await founderCloudRoute(kind);
         if (cloudFounder && cloudFounder.connector_id) {
-          out[kind] = { source:'founder', name:'Founder · Supabase ' + kind.toUpperCase(), options:[], revision:Number(cloudFounder.revision || 0) };
+          out[kind] = { source:'founder', name:cloudFounder.system_default ? 'QCOL Motor · Founder CPU (automatic default)' : 'Founder · Supabase ' + kind.toUpperCase(), options:[], revision:Number(cloudFounder.revision || 0) };
           continue;
         }
-        out[kind] = { source:'unavailable', name:'Founder route unavailable', reason:'No Founder connector is configured in Supabase for this slot. Set the Founder CPU, QPU or Storage default in Nexus Connectors.', options:[] };
+        out[kind] = { source:'unavailable', name:'Founder route unavailable', reason:'No automatic Founder default is configured in Supabase for this slot.', options:[] };
       } else {
-        out[kind] = { source:'unavailable', name:'Founder route requires approval', reason:'No Nexus connector is assigned. Choose “Return to Founder” explicitly in Nexus Connectors to authorize this route.', options:[] };
+        out[kind] = { source:'unavailable', name:'Founder route unavailable', reason:'No Nexus connector is assigned and no Founder default exists for this slot.', options:[] };
       }
     }
     return out;
   }
   async function requestFounderFallback(mod, kind, data, method) {
     if (!founderFallbackAllowed(mod, kind)) throw new Error('Founder fallback is disabled for ' + mod + ' (' + kind.toUpperCase() + ').');
-    const cloudFounder = await founderCloudRoute(kind);
-    if (cloudFounder && cloudFounder.connector_id) {
-      const nx = NXC();
-      await nx.Community.init();
-      const headers = await nx.Assignments._headers();
-      const response = await fetch(nx.Community._cfg.url + '/functions/v1/quolab-nexus-connector-proxy', {
-        method:'POST',
-        headers:{ apikey:nx.Community._cfg.anon, Authorization:headers.Authorization, 'Content-Type':'application/json' },
-        body:JSON.stringify({ module_id:mod, resource_kind:kind, method, path:data.path || '', headers:data.headers || {}, body:data.body, timeout:data.timeout }),
-        signal:AbortSignal.timeout(Math.max(5000,Math.min(Number(data.timeout)||45000,60000)))
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload || typeof payload.status !== 'number') {
-        throw new Error(String(payload && (payload.error || payload.message) || 'Supabase Founder connector proxy failed (HTTP ' + response.status + ').'));
+    const nx = NXC();
+    if (!nx || !nx.FounderRoutes || typeof nx.FounderRoutes.request !== 'function') throw new Error('Supabase Founder CPU proxy is unavailable.');
+    try {
+      const payload = await nx.FounderRoutes.request(mod,kind,{method,path:data.path || '',headers:data.headers || {},body:data.body,timeout:data.timeout});
+      return Object.assign({},payload,{source:'founder',connector:payload.connector || 'system-default-'+kind});
+    } catch (error) {
+      if (error && error.code === 'founder-route-missing') {
+        const missing = new Error('No automatic Founder default is configured in Supabase for ' + kind.toUpperCase() + '.');
+        missing.code='founder-route-missing';missing.category='configuration';missing.retryable=false;throw missing;
       }
-      return Object.assign({}, payload, { source:'founder', connector:cloudFounder.connector_id });
+      throw error;
     }
-    const missing = new Error('No Founder connector is configured in Supabase for ' + kind.toUpperCase() + '. Set the Founder default in Nexus Connectors before using this fallback.');
-    missing.code = 'founder-route-missing';
-    missing.category = 'configuration';
-    missing.retryable = false;
-    throw missing;
   }
   // Consent is scoped to one user task. It never changes or disables the selected connector.
   let founderFallbackApprovedForCurrentTask = false;
@@ -1475,13 +1469,17 @@ class QuOLabNexusConfigSyncReader {
           } else {
             if (!founderFallbackAllowed(mod, slot)) throw new Error('Founder fallback is disabled for this published app slot.');
             const founder = await founderCloudRoute(slot);
-            if (!founder || !founder.connector_id) throw new Error('No CPU/QPU connector is assigned to Published Quantum Apps and no Founder fallback exists in Supabase.');
-            if (data.connector && data.connector !== founder.connector_id) throw new Error('This app requested a connector that is not the configured Founder fallback.');
-            const consentKey = 'nexus_app_founder_consent_v1:' + encodeURIComponent(appId) + ':' + slot + ':' + String(founder.revision || 0);
-            if (localStorage.getItem(consentKey) !== '1') {
-              const allow = window.confirm('Allow published Quantum App ' + appId + ' to use the Founder ' + slot.toUpperCase() + ' connector?');
-              if (!allow) throw new Error('Founder connector access was not approved for this app.');
-              localStorage.setItem(consentKey, '1');
+            if (!founder || !founder.connector_id) throw new Error('No automatic Founder default is configured in Supabase for Quantum Public (' + slot.toUpperCase() + ').');
+            if (data.connector && data.connector !== founder.connector_id) throw new Error('This app requested a connector that is not the configured Founder default.');
+            // System CPU defaults do not require a manual Founder-key or app-consent step.
+            // Explicit external connectors above retain their app-scoped consent check.
+            if (!founder.system_default) {
+              const consentKey = 'nexus_app_founder_consent_v1:' + encodeURIComponent(appId) + ':' + slot + ':' + String(founder.revision || 0);
+              if (localStorage.getItem(consentKey) !== '1') {
+                const allow = window.confirm('Allow published Quantum App ' + appId + ' to use the Founder ' + slot.toUpperCase() + ' connector?');
+                if (!allow) throw new Error('Founder connector access was not approved for this app.');
+                localStorage.setItem(consentKey, '1');
+              }
             }
           }
         }
@@ -1489,7 +1487,7 @@ class QuOLabNexusConfigSyncReader {
           if (!nx || typeof nx.requestAssigned !== 'function') throw new Error('Nexus Connectors broker is unavailable');
           result = await nx.requestAssigned({ moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat', connector:data.connector, method, path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout, skipRefresh:true });
         } else {
-          if (!founderFallbackAllowed(apiMod, slot)) throw new Error('No automatic Founder fallback is permitted. Assign a Nexus connector or explicitly authorize “Return to Founder” in Nexus Connectors.');
+          if (!founderFallbackAllowed(apiMod, slot)) throw new Error('No Founder default is enabled for this slot.');
           result = await requestFounderFallback(apiMod, slot, data, method);
         }
         reply({ type:'OPENQ_API_RESULT', id:data.id, ok:true, status:result.status, headers:result.headers, text:result.text, source:result.source, connector:result.connector });
@@ -2429,7 +2427,7 @@ class QuOLabNexusConfigSyncReader {
       account:        { icon:'👤', title:'MY ACCOUNT',              desc:'Your profile and saved circuits.' },
       founder:        { icon:'👑', title:'FOUNDER PANEL',         desc:'Ecosystem configuration and management.' },
       help:           { icon:'❓', title:'HELP',                  desc:'Ecosystem usage guide.' },
-      'quantum-puzzle':{ icon:'🧩', title:'QUANTUM PUZZLE',        desc:'Quantum app store: run real programs on the compiler without installation.' },
+      'quantum-puzzle':{ icon:'🧩', title:'QUANTUM PUBLIC',        desc:'Quantum app store: run real programs on the compiler without installation.' },
       'quantum-app-studio':{ icon:'🧪', title:'QUANTUM APP STUDIO', desc:'Create and manage specialized quantum applications.' },
       'circuit-researcher':{ icon:'⚛', title:'QUANTUM CIRCUIT RESEARCHER', desc:'Explore ideal quantum circuit evolution, Bloch vectors and mathematical operations step by step.' },
     };
@@ -2556,7 +2554,7 @@ class QuOLabNexusConfigSyncReader {
           <circle cx="12" cy="15" r="2" stroke="#ffd700" stroke-width="1.5"/>
           <path d="M4 20L12 15L20 20" stroke="#ffd700" stroke-width="1.5"/>
         </svg>`,
-        title:'🧩 QUANTUM PUZZLE', badge:'badge-new', badgeTxt:'APPS',
+        title:'🧩 QUANTUM PUBLIC', badge:'badge-new', badgeTxt:'APPS',
         desc:'Quantum app store: run real programs on the compiler without installation. Create, share and run your own experiments.',
         delay:.4, show:true,
       },
@@ -2904,7 +2902,7 @@ class QuOLabNexusConfigSyncReader {
     if (Number(turn) > 0 && AI_SCREENS.includes(active)) return [active];
     const explicit = [
       ['quantum-app-studio', /\bquantum app studio\b|\bapp studio\b|\bstudio\b|\bstudio de aplicaciones\b|\beditor de app\b/],
-      ['quantum-puzzle', /\bquantum puzzle\b|\bpuzzle\b|\bdesaf[ií]o\b|\bchallenge\b/],
+      ['quantum-puzzle', /\bquantum public\b|\bquantum puzzle\b|\bpuzzle\b|\bdesaf[ií]o\b|\bchallenge\b/],
       ['nexus-connectors', /\bnexus connectors\b|\bconectores?\b|\bconnectors?\b|\bconector de ia\b/],
       ['architect-pro', /\bquantum notebook\b|\bnotebook\b|\bcuaderno\b|\bceldas?\b|\bipynb\b/],
       ['architect', /\bquantum open lab\b|\bquantum architect\b/],
@@ -3229,11 +3227,11 @@ CONTEXT (staged and size-limited): ${c}`;
             const openStudio = puzzleFrame && puzzleFrame.contentWindow && puzzleFrame.contentWindow.openQuantumAppStudio;
             if (typeof openStudio === 'function') {
               openStudio.call(puzzleFrame.contentWindow);
-              return { ok: true, message: 'Opened Quantum App Studio through its supported Quantum Puzzle iframe route.' };
+              return { ok: true, message: 'Opened Quantum App Studio through its supported Quantum Public iframe route.' };
             }
             await waitFor(150);
           }
-          return { ok: false, message: 'Quantum Puzzle loaded, but its supported App Studio opener was not available.' };
+          return { ok: false, message: 'Quantum Public loaded, but its supported App Studio opener was not available.' };
         }
         nav(a.screen);
         return { ok: true, message: 'Opened ' + a.screen + '.' };
@@ -3706,8 +3704,8 @@ CONTEXT (staged and size-limited): ${c}`;
       const configured = !!(aiCfg && (aiCfg.provider === 'gateway' || aiCfg.provider === 'deepseek' || (aiCfg.key && aiCfg.provider !== 'none')));
       const text = isFounderRouteMissing
         ? (spanish
-          ? 'La ruta predeterminada Founder para **' + missingSlot + '** no existe en Supabase. La petición se detiene antes de llegar al motor; no es un fallo de conexión del simulador. No crees un conector de IA ni una asignación adicional para Architect. En Nexus Connectors, el CPU debe guardarse como **External API → Remote classical hardware (CPU)** y después marcarse con **SET FOUNDER CPU** usando la Founder key. El preset de QCOL Motor está disponible en el formulario de CPU. La sesión de invitado no necesita cuenta ni tabla de perfiles, pero el valor predeterminado global sí requiere la autorización Founder.'
-          : 'The Founder default route for **' + missingSlot + '** is absent from Supabase. The request stops before reaching the engine; this is not a simulator network failure. Do not create an AI connector or an extra Architect assignment. In Nexus Connectors, save the CPU as **External API → Remote classical hardware (CPU)**, then select **SET FOUNDER CPU** with the Founder key. The QCOL Motor preset is available in the CPU form. Guest sessions need no application account or profile table, but the global Founder default still requires Founder authorization.')
+          ? 'No existe un valor predeterminado Founder para **' + missingSlot + '** en Supabase. Para CPU, QCOL Motor está configurado como destino automático: no necesitas crear un conector, asignarlo por herramienta ni pulsar un botón de autorización. Las asignaciones explícitas de cada herramienta siguen teniendo prioridad.'
+          : 'No Founder default exists in Supabase for **' + missingSlot + '**. The CPU slot uses QCOL Motor as the automatic system default; no connector creation, per-tool assignment or authorization button is required. Explicit tool assignments still take priority.')
         : (spanish
           ? 'He detectado un problema en **' + tool + '** (' + kind + '): `' + safeMessage + '`. ' + (configured ? 'Estoy analizando el error automáticamente.' : 'Configura un proveedor de IA para que pueda diagnosticarlo automáticamente.')
           : 'I detected a problem in **' + tool + '** (' + kind + '): `' + safeMessage + '`. ' + (configured ? 'I am analyzing the error automatically.' : 'Configure an AI provider so I can diagnose it automatically.'));
