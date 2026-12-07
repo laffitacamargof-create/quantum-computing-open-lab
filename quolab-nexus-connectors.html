@@ -143,7 +143,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
   <div class="mem" id="memBadge">● 0 CONNECTIONS REMEMBERED</div>
 </header>
 <main>
-  <p class="intro">Manage AI, hardware, storage APIs and local connectors. Only one AI API can be active for QNexusAi, and only one external API can be assigned to each tool outside Quantum Puzzle. Different connector types can coexist; Quantum Puzzle keeps its own multi-connector routing. Secrets remain encrypted in this browser vault.</p>
+  <p class="intro">Manage AI, hardware, storage APIs and local connectors. Multiple AI providers can be enabled and tried in saved priority order. Each tool has independent CPU, QPU and Storage assignments; Quantum Puzzle supports multiple connectors per slot. Secrets are stored in Supabase Vault and encrypted in the local device cache.</p>
   <section id="routeWarnings" aria-live="polite" style="display:none;margin:1rem 0;padding:.9rem 1rem;border:1px solid rgba(255,68,102,.45);background:rgba(255,68,102,.06);border-radius:9px">
     <strong style="display:block;color:var(--rd);font-family:var(--orb);font-size:.62rem;letter-spacing:.1em;margin-bottom:.55rem">NEXUS ROUTING NEEDS ATTENTION</strong>
     <div id="routeWarningsList" style="display:grid;gap:.65rem"></div>
@@ -224,12 +224,24 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
 'use strict';
 const NC=window.QuOLabNexusConnectors,$=id=>document.getElementById(id),S=NC.Store,P=NC.PROVIDERS;
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={open_lab:'Quantum Open Lab',notebook:'Quantum Notebook',apps:'Quantum Puzzle',app_studio:'Quantum App Studio',chat:'QNexusAi'};
-let user=null,bridge={state:'offline'},published=[],pending=[],dbState='checking',editing=null,timer=null;
+const names={open_lab:'Quantum Open Lab',notebook:'Quantum Notebook',apps:'Quantum Puzzle',published_app:'Published Quantum Apps',app_studio:'Quantum App Studio',chat:'QNexusAi'};
+let user=null,bridge={state:'offline'},published=[],pending=[],founderRoutes=[],dbState='checking',editing=null,timer=null;
 function toast(msg,bad){const t=$('toast');t.textContent=msg;t.style.display='block';t.style.borderColor=bad?'var(--rd)':'var(--cy)';clearTimeout(timer);timer=setTimeout(()=>t.style.display='none',bad?6000:3200);}
 function fail(e){toast(e.message||String(e),true);}
 function founderKey(){return window.QuOLabNexusCore.getFounderKey();}
 function author(){return user&&(user.name||user.username||user.id)||'anonymous';}
+async function loadFounderRoutes(){
+ if(!founderKey()){founderRoutes=[];return;}
+ try{founderRoutes=await NC.FounderRoutes.list();}catch(error){founderRoutes=[];console.warn('[Nexus] Founder routes are unavailable:',error);}
+}
+function founderRouteButtons(r){
+ if(!founderKey()||!r||r.kind!=='ext')return '';
+ const kind=({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext&&r.ext.category];
+ if(!kind)return '';
+ const active=founderRoutes.find(x=>x.resource_kind===kind);
+ const selected=!!(active&&active.connector_id===r.id);
+ return '<button class="btn '+(selected?'p':'g')+'" data-a="founder-route" data-kind="'+kind+'">'+(selected?'CLEAR FOUNDER '+kind.toUpperCase():'SET FOUNDER '+kind.toUpperCase())+'</button>';
+}
 function host(u){try{return new URL(u).host;}catch(_){return u||'';}}
 function isPrivateConnectorHost(host){
  const h=String(host||'').toLowerCase().replace(/\.$/,'');
@@ -267,18 +279,78 @@ function normalizeExternalBaseUrl(value){
  if(isPrivateConnectorHost(h))throw Error('Private, reserved, loopback and link-local addresses are blocked.');
  return parsed.href.replace(/\/$/,'');
 }
-function normalizeExclusiveState(){const all=S.all();const ai=all.filter(r=>r.kind==='ai').sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));let keptAI=false;ai.forEach(r=>{if(!Array.isArray(r.tools)||r.tools.length!==1||r.tools[0]!=='chat')S.patch(r.id,x=>{x.tools=['chat'];});if(r.usage!=='off'){if(keptAI)S.patch(r.id,x=>{x.usage='off';});else keptAI=true;}});all.filter(r=>r.kind==='ext'||r.kind==='loc').forEach(r=>{const next=Array.from(new Set((r.tools||[]).filter(tool=>tool!=='chat'&&Object.prototype.hasOwnProperty.call(names,tool))));if(next.length!==(r.tools||[]).length)S.patch(r.id,x=>{x.tools=next;});});all.filter(r=>r.kind==='ext'&&r.ext&&r.ext.category==='other').forEach(r=>S.patch(r.id,x=>{x.tools=[];x.usage='off';}));all.filter(r=>r.kind==='ext'&&r.ext&&r.ext.category!=='other').forEach(r=>(r.tools||[]).slice().forEach(tool=>{const kind=({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext.category],mod=({open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',app_studio:'quantum-app-studio'})[tool];if(!kind||!mod)return;const v=NC.Assignments.get(mod,kind),ids=v==='founder'?[]:(Array.isArray(v)?v:[v]),max=NC.SLOT_RULES[tool]&&NC.SLOT_RULES[tool][kind];if(ids.includes(r.id))return;if(ids.length<(max===undefined?0:max)){try{NC.Assignments.bind(r.id,tool,kind);}catch(_){}}else{S.patch(r.id,x=>{x.tools=(x.tools||[]).filter(t=>t!==tool);if(!x.tools.length)x.usage='off';});toast('A legacy connector exceeded a slot limit; the oldest assignment was kept.',true);}}));}
-function validToolsFor(r){const c=r.ext&&r.ext.category;return Object.keys(names).filter(k=>k!=='chat'&&(c==='classical'?true:c==='quantum'?['open_lab','notebook','apps','app_studio'].includes(k):c==='storage'?['open_lab','notebook','app_studio'].includes(k):false));}
+function normalizeExclusiveState(){
+ const all=S.all();
+ const ai=all.filter(r=>r.kind==='ai').sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+ ai.forEach(r=>{
+  if(!Array.isArray(r.tools)||r.tools.length!==1||r.tools[0]!=='chat')S.patch(r.id,x=>{x.tools=['chat'];});
+  if(!(Number(r.ai&&r.ai.priority)>0))S.patch(r.id,x=>{x.ai.priority=100+ai.findIndex(y=>y.id===r.id)*10;});
+ });
+ all.filter(r=>r.kind==='ext').forEach(r=>S.patch(r.id,x=>{x.tools=[];}));
+ all.filter(r=>r.kind==='loc').forEach(r=>S.patch(r.id,x=>{x.tools=Array.from(new Set((x.tools||[]).filter(tool=>tool!=='chat'&&Object.prototype.hasOwnProperty.call(names,tool))));}));
+ const routeTools={architect:'open_lab','architect-pro':'notebook','quantum-puzzle':'apps','quantum-app':'published_app','quantum-app-studio':'app_studio'};
+ const routes=NC.Assignments.all();
+ Object.entries(routes).forEach(([moduleId,slots])=>{
+  const tool=routeTools[moduleId];if(!tool)return;
+  Object.entries(slots||{}).forEach(([kind,value])=>{
+   const ids=value==='founder'?[]:(Array.isArray(value)?value:[value]);
+   ids.forEach(id=>{const rec=S.get(id);if(rec&&rec.kind==='ext')S.patch(id,x=>{x.tools=Array.from(new Set([...(x.tools||[]),tool]));});});
+  });
+ });
+}
+function syncRouteToolTags(){
+ const toolByModule={architect:'open_lab','architect-pro':'notebook','quantum-puzzle':'apps','quantum-app':'published_app','quantum-app-studio':'app_studio'};
+ const expected=new Map(S.all().filter(r=>r.kind==='ext').map(r=>[r.id,[]]));
+ Object.entries(NC.Assignments.all()).forEach(([moduleId,slots])=>{
+  const tool=toolByModule[moduleId];if(!tool)return;
+  Object.values(slots||{}).forEach(value=>{
+   const ids=value==='founder'?[]:(Array.isArray(value)?value:[value]);
+   ids.forEach(id=>{if(expected.has(id)&&!expected.get(id).includes(tool))expected.get(id).push(tool);});
+  });
+ });
+ S.all().filter(r=>r.kind==='ext').forEach(r=>{
+  const next=(expected.get(r.id)||[]).sort(),prev=(r.tools||[]).filter(t=>t!=='chat').sort();
+  if(JSON.stringify(prev)!==JSON.stringify(next))S.patch(r.id,x=>{x.tools=next;});
+ });
+}
+function validToolsFor(r){const c=r.ext&&r.ext.category;return Object.keys(names).filter(k=>k!=='chat'&&(c==='classical'?true:c==='quantum'?['open_lab','notebook','apps','published_app','app_studio'].includes(k):c==='storage'?['open_lab','notebook','apps','published_app','app_studio'].includes(k):false));}
 function toolPicker(r){return '<div class="tool-picker" aria-label="Select connected tools">'+validToolsFor(r).map(k=>'<button type="button" data-card-tool="'+k+'" class="'+((r.tools||[]).includes(k)?'on':'')+'" aria-pressed="'+((r.tools||[]).includes(k))+'">'+esc(names[k])+'</button>').join('')+'</div>';}
-function setCardTool(id,tool,enabled){const current=S.get(id);if(!current||current.kind!=='ext'||tool==='chat')return;const records=S.all(),assignments=NC.Assignments.all();try{if(enabled){if(tool!=='apps')records.filter(r=>r.id!==id&&r.kind==='ext'&&r.ext&&current.ext&&r.ext.category===current.ext.category&&(r.tools||[]).includes(tool)).forEach(other=>NC.Assignments.unbind(other.id,tool));if(current.usage==='off')S.patch(id,r=>{r.usage='always';});NC.Assignments.bind(id,tool,({classical:'cpu',quantum:'qpu',storage:'storage'})[current.ext.category]);}else NC.Assignments.unbind(id,tool);render();toast(enabled?'Connector assigned to '+names[tool]+'.':'Connector removed from '+names[tool]+'.');}catch(e){records.forEach(r=>S.upsert(r));Object.entries(assignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>{try{NC.Assignments.set(mod,kind,value);}catch(_){}}));fail(e);render();}}
+async function setCardTool(id,tool,enabled){
+ const current=S.get(id);if(!current||current.kind!=='ext'||tool==='chat')return;
+ const records=S.all(),assignments=NC.Assignments.all();
+ try{
+  const kind=({classical:'cpu',quantum:'qpu',storage:'storage'})[current.ext&&current.ext.category];
+  const moduleId=({open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',published_app:'quantum-app',app_studio:'quantum-app-studio'})[tool];
+  if(!kind||!moduleId)throw Error('This tool does not support the connector category.');
+  const previous=NC.Assignments.get(moduleId,kind);
+  const displaced=previous==='founder'?[]:(Array.isArray(previous)?previous:[previous]).filter(oldId=>String(oldId)!==String(id));
+  if(enabled){
+   if(current.usage==='off')S.patch(id,r=>{r.usage='always';});
+   // bind() replaces the old route atomically for single-connector slots;
+   // Quantum Puzzle keeps its intentionally multi-connector route.
+   NC.Assignments.bind(id,tool,kind);
+  }else NC.Assignments.unbind(id,tool);
+  await NC.Assignments.flush();
+  const persistIds=new Set([String(id),...displaced.map(String)]);
+  await Promise.all(Array.from(persistIds).map(connectorId=>{
+   const record=S.get(connectorId);
+   return record&&(connectorId===String(id)||record.cloud)?NC.CloudStore.save(record):Promise.resolve(true);
+  }));
+  render();toast(enabled?'Connector assigned to '+names[tool]+'.':'Connector removed from '+names[tool]+'.');
+ }catch(e){
+  records.forEach(r=>S.upsert(r));
+  Object.entries(assignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([slot,value])=>{try{NC.Assignments.set(mod,slot,value);}catch(_){}}));
+  await NC.Assignments.flush().catch(()=>{});fail(e);render();
+ }
+}
 function useValue(p){const b=document.querySelector('#'+p+' [data-u] .on');return b?(b.dataset.v||['once','always','off'][Array.from(b.parentElement.children).indexOf(b)]):'always';}
 function useSet(p,v){document.querySelectorAll('#'+p+' [data-u] button').forEach((b,i)=>b.classList.toggle('on',['once','always','off'][i]===v));}
 function useBar(r,showOff){const connected=Array.isArray(r.tools)&&r.tools.length>0;const states=showOff?['always','off']:(connected?['once','always']:['once','always','off']);return '<div class="seg" data-id="'+esc(r.id)+'" data-kind="'+esc(r.kind)+'">'+states.map(v=>'<button type="button" data-v="'+v+'" aria-pressed="'+(r.usage===v)+'" class="'+(r.usage===v?'on':'')+'">'+(showOff?(v==='always'?'ON':'OFF'):v.toUpperCase())+'</button>').join('')+'</div>'; }
 function perm(p){return Object.keys(p||{}).map(k=>'<div class="tl2"><b>'+esc(names[k]||k)+'</b> → '+esc((p[k]||[]).join(', '))+'</div>').join('');}
 function render(){
-const all=S.all(),ai=all.filter(x=>x.kind==='ai'),ex=all.filter(x=>x.kind==='ext'),lc=all.filter(x=>x.kind==='loc');
- $('g-ai').innerHTML=ai.map(r=>{const p=P[r.ai.provider]||P.other;return '<div class="card ai" data-id="'+esc(r.id)+'"><div class="row"><div class="sp"></div><button class="btn" data-a="test">TEST</button><button class="btn" data-a="edit">EDIT</button><button class="btn" data-a="del">DELETE</button></div><div class="top"><div class="ico">✦</div><div><div class="nm">'+esc(r.name)+'</div><div class="sub">'+esc(p.label)+' · '+esc(r.ai.model||p.model||'provider default')+'</div></div></div><div class="chips"><span class="chip k">🔑 '+esc(r.secrets&&r.secrets.apiKey&&r.secrets.apiKey.hint||'VAULT')+'</span><span class="chip">ENCRYPTED</span></div><div class="tl2">CONNECTED EXCLUSIVELY TO · QNexusAi</div>'+useBar(r,true)+'</div>';}).join('')||'<div class="note">No AI connectors yet. Founder AI remains the default.</div>';
- $('g-ext').innerHTML=ex.map(r=>{const c={quantum:['Quantum · cloud','⚛'],classical:['Classical · remote','▦'],storage:['Storage · cloud','▤'],other:['Other service','☁']}[r.ext.category]||['External API','☁'];return '<div class="card ext" data-id="'+esc(r.id)+'"><div class="row"><div class="sp"></div><button class="btn" data-a="test">TEST</button><button class="btn" data-a="edit">EDIT</button><button class="btn" data-a="del">DELETE</button></div><div class="top"><div class="ico">'+c[1]+'</div><div><div class="nm">'+esc(r.name)+'</div><div class="sub">'+esc(c[0])+' · '+esc(host(r.ext.baseUrl))+'</div></div></div><div class="chips"><span class="chip k">'+esc(r.ext.auth)+'</span><span class="chip">ENCRYPTED</span></div><div class="tl2">CONNECTED TOOLS · SELECT ON THIS CARD</div>'+toolPicker(r)+useBar(r)+'</div>';}).join('')||'<div class="note">No external APIs connected yet.</div>';
+const all=S.all(),ai=all.filter(x=>x.kind==='ai').sort((a,b)=>Number(a.ai&&a.ai.priority||100)-Number(b.ai&&b.ai.priority||100)),ex=all.filter(x=>x.kind==='ext'),lc=all.filter(x=>x.kind==='loc');
+ $('g-ai').innerHTML=ai.map(r=>{const p=P[r.ai.provider]||P.other;return '<div class="card ai" data-id="'+esc(r.id)+'"><div class="row"><div class="sp"></div><button class="btn" data-a="test">TEST</button><button class="btn" data-a="edit">EDIT</button><button class="btn" data-a="del">DELETE</button></div><div class="top"><div class="ico">✦</div><div><div class="nm">'+esc(r.name)+'</div><div class="sub">Priority '+esc(r.ai.priority||100)+' · '+esc(p.label)+' · '+esc(r.ai.model||p.model||'provider default')+'</div></div></div><div class="chips"><span class="chip k">🔑 '+esc(r.secrets&&r.secrets.apiKey&&r.secrets.apiKey.hint||'VAULT')+'</span><span class="chip">ENCRYPTED</span></div><div class="tl2">CONNECTED EXCLUSIVELY TO · QNexusAi</div>'+useBar(r,true)+'</div>';}).join('')||'<div class="note">No AI connectors yet. Founder AI remains the default.</div>';
+ $('g-ext').innerHTML=ex.map(r=>{const c={quantum:['Quantum · cloud','⚛'],classical:['Classical · remote','▦'],storage:['Storage · cloud','▤'],other:['Other service','☁']}[r.ext.category]||['External API','☁'];return '<div class="card ext" data-id="'+esc(r.id)+'"><div class="row"><div class="sp"></div><button class="btn" data-a="test">TEST</button><button class="btn" data-a="edit">EDIT</button><button class="btn" data-a="del">DELETE</button></div><div class="top"><div class="ico">'+c[1]+'</div><div><div class="nm">'+esc(r.name)+'</div><div class="sub">'+esc(c[0])+' · '+esc(host(r.ext.baseUrl))+'</div></div></div><div class="chips"><span class="chip k">'+esc(r.ext.auth)+'</span><span class="chip">ENCRYPTED</span></div><div class="tl2">CONNECTED TOOLS · SELECT ON THIS CARD</div>'+toolPicker(r)+'<div class="row">'+founderRouteButtons(r)+'</div>'+useBar(r)+'</div>';}).join('')||'<div class="note">No external APIs connected yet.</div>';
  $('g-loc').innerHTML=lc.map(r=>{const l=r.loc||{};return '<div class="card loc" data-id="'+esc(r.id)+'"><div class="row"><div class="sp"></div><button class="btn" data-a="edit">EDIT</button><button class="btn" data-a="del">DELETE</button></div><div class="top"><div class="ico">⬡</div><div><div class="nm">'+esc(r.name)+'</div><div class="sub">'+esc(l.description||'Local connector')+'</div></div></div><div class="chips"><span class="chip">v'+esc(l.version||'0.1.0')+'</span><span class="chip">'+(l.share==='pending'?'PENDING':l.share==='published'?'SHARED':l.share==='rejected'?'REJECTED':'PRIVATE')+'</span></div>'+perm(l.perms)+'<div class="tl2">CONNECTED TOOLS · SELECT ON THIS CARD</div>'+toolPicker(r)+'<div class="state"><span class="dot '+(l.installed?'on':'')+'"></span><span class="st">'+(l.installed?'Installed':'Not installed')+'</span></div><div class="bar"><i></i></div><div class="row">'+(l.installed?'<button class="btn g" data-a="open">OPEN</button>':'<button class="btn p" data-a="install">INSTALL</button>')+(l.share!=='pending'&&l.share!=='published'?'<button class="btn g" data-a="share">SHARE</button>':'')+(l.installed?'<button class="btn g" data-a="uninstall">REMOVE</button>':'')+'</div></div>';}).join('')||'<div class="note">No local connectors created or installed. None are bundled.</div>';
  $('n-ai').textContent=ai.length;$('n-ext').textContent=ex.length;$('n-loc').textContent=lc.length;$('memBadge').textContent='● '+all.length+' CONNECTION'+(all.length===1?'':'S')+' REMEMBERED';renderCommunity();
 }
@@ -295,10 +367,14 @@ function edit(r){resetForm();editing=r;openDialog(r.kind);if(r.kind==='ai'){$('a
 function analyze(){const a=NC.Analyze.python($('pyCode').value),ks=Object.keys(a.tools||{});$('detect').innerHTML=ks.length?ks.map(k=>'<div class="ln"><span class="tn">'+esc(k)+'</span>'+a.tools[k].map(p=>'<span class="chip k">'+esc(p)+'</span>').join('')+'</div>').join(''):'<div class="ln">No tool declared yet</div>';$('vmsg').className='vmsg '+(a.ok?'ok':'bad');$('vmsg').textContent=a.ok?'✓ '+ks.length+' tools · preview (regex); final validation uses bridge AST':'✗ '+(a.errors||['Invalid code']).join(' · ');updateSaveState();}
 async function save(){
 const k=document.querySelector('.tab.on').dataset.t,ts=k==='ai'?['chat']:(editing?(editing.tools||[]).filter(t=>t!=='chat'):[]);let r;
- if(k==='ai'){const key=$('ai-key').value.trim(),provider=$('ai-provider').value;if(!$('ai-name').value.trim())throw Error('Enter connector name');if(!editing&&!key)throw Error('API key required');if(provider==='other'&&!/^https:\/\//i.test($('ai-url').value.trim()))throw Error('Valid HTTPS URL required');r=await NC.Make.ai({id:editing&&editing.id,name:$('ai-name').value.trim(),provider,model:$('ai-model').value.trim(),baseUrl:$('ai-url').value.trim(),apiKey:key||undefined,usage:useValue('p-ai'),tools:ts});if(editing)r.secrets=Object.assign({},editing.secrets||{},r.secrets||{});}
+ if(k==='ai'){const key=$('ai-key').value.trim(),provider=$('ai-provider').value;if(!$('ai-name').value.trim())throw Error('Enter connector name');if(!editing&&!key)throw Error('API key required');if(provider==='other'&&!/^https:\/\//i.test($('ai-url').value.trim()))throw Error('Valid HTTPS URL required');r=await NC.Make.ai({id:editing&&editing.id,name:$('ai-name').value.trim(),provider,model:$('ai-model').value.trim(),baseUrl:$('ai-url').value.trim(),apiKey:key||undefined,usage:useValue('p-ai'),tools:ts});if(editing){r.secrets=Object.assign({},editing.secrets||{},r.secrets||{});r.ai.priority=Number(editing.ai&&editing.ai.priority||100); } else { r.ai.priority=100+S.byKind('ai').length*10; }}
 else if(k==='ext'){const url=normalizeExternalBaseUrl($('ext-url').value),auth=$('ext-auth').value,secret=$('ext-secret').value.trim();$('ext-url').value=url;if(!$('ext-name').value.trim())throw Error('Enter connector name');if(!editing&&!secret&&auth!=='basic')throw Error('API secret required');r=await NC.Make.ext({id:editing&&editing.id,name:$('ext-name').value.trim(),category:$('ext-category').value,baseUrl:url,auth,via:$('ext-via').value,secret:secret||undefined,user:$('ext-user').value.trim()||undefined,pass:$('ext-pass').value||undefined,usage:useValue('p-ext'),tools:ts});if(editing)r.secrets=Object.assign({},editing.secrets,r.secrets);}
  else{const a=NC.Analyze.python($('pyCode').value);if(!a.ok)throw Error(a.errors.join(' · '));if(!$('loc-name').value.trim())throw Error('Enter connector name');r=NC.Make.loc({id:editing&&editing.id,name:$('loc-name').value.trim(),version:$('loc-version').value.trim()||'0.1.0',description:$('loc-desc').value.trim(),ui:$('loc-ui').value,web:$('loc-web').value,py:$('pyCode').value,loc:editing&&editing.loc});}
-const previousAssignments=NC.Assignments.all();const previousRecord=k==='ext'&&editing?S.get(editing.id):null;if(k==='ext'&&editing)NC.Assignments.remove(r.id);if(k==='ai'&&r.usage!=='off')S.all().filter(x=>x.kind==='ai'&&x.id!==r.id&&x.usage!=='off').forEach(x=>S.patch(x.id,z=>{z.usage='off';}));S.upsert(r);if(k==='ext'&&editing){try{ts.forEach(tool=>NC.Assignments.bind(r.id,tool,({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext.category]));}catch(err){if(previousRecord){S.upsert(previousRecord);NC.Assignments.remove(r.id);Object.entries(previousAssignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>NC.Assignments.set(mod,kind,value)));}else S.remove(r.id);throw err;}}closeDialog();render();toast('Connector saved in encrypted local Vault.');
+const previousAssignments=NC.Assignments.all();const previousRecord=k==='ext'&&editing?S.get(editing.id):null;if(k==='ext'&&editing)NC.Assignments.remove(r.id);S.upsert(r);if(k==='ext'||k==='ai'){try{await NC.CloudStore.save(r);}catch(err){toast('Local encrypted copy saved; Supabase sync failed: '+String(err.message||err));throw err;}}
+if(k==='ext'&&editing){try{ts.forEach(tool=>NC.Assignments.bind(r.id,tool,({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext.category]));}catch(err){if(previousRecord){S.upsert(previousRecord);NC.Assignments.remove(r.id);Object.entries(previousAssignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>NC.Assignments.set(mod,kind,value)));}else S.remove(r.id);throw err;}}
+await NC.Assignments.flush();
+if(k==='ext'&&editing){for(const item of S.all().filter(x=>x.kind==='ext'))await NC.CloudStore.save(item);}
+closeDialog();render();toast(k==='loc'?'Private local connector saved on this device.':'Connector metadata and protected credential saved in Supabase Vault.');
 }
 async function loadCommunity(){try{published=await NC.Community.listPublished();dbState='ok';}catch(e){published=[];dbState=e.code==='db-missing'?'missing':'offline';}renderCommunity();await pendingCount();}
 async function pendingCount(){const b=$('bPending');b.style.display=user&&['founder','admin'].includes(user.role)?'':'none';if(b.style.display==='none'||!founderKey()||dbState!=='ok')return;try{pending=await NC.Community.listPending(founderKey());b.textContent='PENDING APPROVAL ('+pending.length+')';}catch(_){pending=[];}}
@@ -309,7 +385,7 @@ async function installCommunity(id){const x=published.find(y=>y.id===id);if(!x)t
 async function refreshBridge(){bridge=await NC.Bridge.status();$('bBridge').textContent=bridge.state==='ok'?'BRIDGE · CONNECTED':bridge.state==='unpaired'?'BRIDGE · PAIR IT':'BRIDGE · OFFLINE';if($('brState')){$('brState').className='vmsg '+(bridge.state==='ok'?'ok':'bad');$('brState').textContent=bridge.state==='ok'?'✓ Connected and paired':bridge.state==='unpaired'?'Bridge found; enter pairing code':'Bridge is not responding on this device';}if($('brInfo'))$('brInfo').textContent=bridge.info?(bridge.info.platform+' · Python '+bridge.info.python):'';}
 function openBridge(){const c=NC.Bridge.cfg();$('brUrl').value=c.url;$('brTok').value=c.token||'';$('bridgeOv').classList.add('show');refreshBridge();}
 
-const ROUTE_TOOLS={open_lab:{module:'architect',name:'Quantum Open Lab',slots:['cpu','qpu','storage']},notebook:{module:'architect-pro',name:'Quantum Notebook',slots:['cpu','qpu','storage']},apps:{module:'quantum-puzzle',name:'Quantum Puzzle',slots:['cpu','qpu']},app_studio:{module:'quantum-app-studio',name:'Quantum App Studio',slots:['cpu','qpu','storage']}};
+const ROUTE_TOOLS={open_lab:{module:'architect',name:'Quantum Open Lab',slots:['cpu','qpu','storage']},notebook:{module:'architect-pro',name:'Quantum Notebook',slots:['cpu','qpu','storage']},apps:{module:'quantum-puzzle',name:'Quantum Puzzle',slots:['cpu','qpu','storage']},published_app:{module:'quantum-app',name:'Published Quantum Apps',slots:['cpu','qpu','storage']},app_studio:{module:'quantum-app-studio',name:'Quantum App Studio',slots:['cpu','qpu','storage']}};
 function founderOptInKey(moduleId,kind){return 'nexus_founder_fallback_v1:'+moduleId+':'+kind;}
 function founderAllowedHere(m,k){try{return localStorage.getItem(founderOptInKey(m,k))!=='0';}catch(_){return true;}}
 async function renderRouteWarnings(){
@@ -322,7 +398,7 @@ async function renderRouteWarnings(){
     if(!founderAllowedHere(cfg.module,kind))warnings.push({tool,cfg,kind,reason:'No connector is assigned. Founder routing is disabled until you authorize it explicitly.'});
     continue;
    }
-   const status=await NC.validateAssignedRoute(cfg.module,kind,tool);
+   const status=await NC.validateAssignedRoute(cfg.module,kind,tool,{skipRefresh:true});
    if(status.source==='unavailable')warnings.push({tool,cfg,kind,reason:status.reason||'The assigned connector is unavailable.'});
   }
  }
@@ -340,17 +416,18 @@ document.addEventListener('click',async event=>{
   const approved=confirm('Authorize the Founder-configured service for this tool and slot? This is an explicit routing choice; no external connector will be changed.');
   if(!approved)return;
   NC.Assignments.set(moduleId,kind,'founder');
+  await NC.Assignments.flush();
   localStorage.setItem(founderOptInKey(moduleId,kind),'1');
   toast('Founder route explicitly authorized for this tool and slot.');
   await renderRouteWarnings();
  }
 });
 document.addEventListener('click',async e=>{
-const seg=e.target.closest('.seg button');if(seg){const id=seg.parentElement.dataset.id,record=id&&S.get(id),next=seg.dataset.v;if(!record)return;const snapshot=S.all(),assignments=NC.Assignments.all();try{if(record.kind==='ai')NC.ai.setActive(id,next==='always');if(record.kind==='ext'&&next!=='off')(record.tools||[]).filter(tool=>tool!=='apps').forEach(tool=>snapshot.filter(r=>r.kind==='ext'&&r.id!==id&&r.ext&&record.ext&&r.ext.category===record.ext.category&&(r.tools||[]).includes(tool)).forEach(other=>NC.Assignments.unbind(other.id,tool)));if(record.kind!=='ai')S.patch(id,r=>{r.usage=next;if(next!=='off')delete r.usedAt;});if(record.kind==='ai'&&next==='always'&&!NC.ai.list('chat').some(x=>x.id===id))throw Error('AI API was not registered as active for QNexusAi.');render();toast(record.kind==='ai'?(next==='always'?'AI API activated for QNexusAi.':'AI API deactivated.'):'Connector usage updated.');}catch(err){snapshot.forEach(r=>S.upsert(r));Object.entries(assignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>{try{NC.Assignments.set(mod,kind,value);}catch(_){}}));fail(err);render();}return;}
- const cardTool=e.target.closest('[data-card-tool]');if(cardTool){const card=cardTool.closest('[data-id]');if(card)setCardTool(card.dataset.id,cardTool.dataset.cardTool,!cardTool.classList.contains('on'));return;}
+const seg=e.target.closest('.seg button');if(seg){const id=seg.parentElement.dataset.id,record=id&&S.get(id),next=seg.dataset.v;if(!record)return;const snapshot=S.all(),assignments=NC.Assignments.all();try{if(record.kind==='ai')NC.ai.setActive(id,next==='always');if(record.kind==='ext'&&next!=='off')(record.tools||[]).filter(tool=>tool!=='apps').forEach(tool=>snapshot.filter(r=>r.kind==='ext'&&r.id!==id&&r.ext&&record.ext&&r.ext.category===record.ext.category&&(r.tools||[]).includes(tool)).forEach(other=>NC.Assignments.unbind(other.id,tool)));if(record.kind!=='ai')S.patch(id,r=>{r.usage=next;if(next!=='off')delete r.usedAt;});if(record.kind==='ext'||record.kind==='ai'){await NC.CloudStore.save(S.get(id));if(record.kind==='ext'&&next==='off')await NC.Assignments.refresh();await NC.Assignments.flush();}if(record.kind==='ai'&&next==='always'&&!NC.ai.list('chat').some(x=>x.id===id))throw Error('AI API was not registered as active for QNexusAi.');render();toast(record.kind==='ai'?(next==='always'?'AI API activated for QNexusAi.':'AI API deactivated.'):'Connector usage updated.');}catch(err){snapshot.forEach(r=>S.upsert(r));Object.entries(assignments||{}).forEach(([mod,slots])=>Object.entries(slots||{}).forEach(([kind,value])=>{try{NC.Assignments.set(mod,kind,value);}catch(_){}}));fail(err);render();}return;}
+ const cardTool=e.target.closest('[data-card-tool]');if(cardTool){const card=cardTool.closest('[data-id]');if(card)await setCardTool(card.dataset.id,cardTool.dataset.cardTool,!cardTool.classList.contains('on'));return;}
  const rv=e.target.closest('[data-review]');if(rv){try{await review(rv.closest('[data-pending]').dataset.pending,rv.dataset.review);}catch(err){fail(err);}return;}
  const b=e.target.closest('[data-a]');if(!b)return;const card=b.closest('[data-id]'),id=b.dataset.id||(card&&card.dataset.id)||(b.closest('[data-community]')&&b.closest('[data-community]').dataset.community);
- try{if(b.dataset.a==='test'){const r=S.get(id);const x=r.kind==='ai'?await NC.ai.test(id):await NC.ext.test(id);if(!x.ok)throw Error('Connector test failed (HTTP '+x.status+'). Check the token, permissions and service URL.');toast((x.account?'Hugging Face account verified: '+x.account+'. ':'Connection responded in ')+x.ms+' ms');}else if(b.dataset.a==='edit')edit(S.get(id));else if(b.dataset.a==='del'){if(confirm('Delete connector from this device?')){const r=S.get(id);if(r.kind==='loc'&&r.loc.installed)await NC.Installer.uninstall(id);S.remove(id);render();}}else if(b.dataset.a==='install'){if(bridge.state!=='ok'){openBridge();throw Error('Start and pair the local bridge first');}await NC.Installer.install(id);render();}else if(b.dataset.a==='uninstall'){await NC.Installer.uninstall(id);render();}else if(b.dataset.a==='share')await share(id);else if(b.dataset.a==='install-community')await installCommunity(id);else if(b.dataset.a==='open')toast('Installed connector is available to assigned tools.');}catch(err){fail(err);}
+ try{if(b.dataset.a==='test'){const r=S.get(id);const x=r.kind==='ai'?await NC.ai.test(id):await NC.ext.test(id);if(!x.ok)throw Error('Connector test failed (HTTP '+x.status+'). Check the token, permissions and service URL.');toast((x.account?'Hugging Face account verified: '+x.account+'. ':'Connection responded in ')+x.ms+' ms');}else if(b.dataset.a==='edit')edit(S.get(id));else if(b.dataset.a==='founder-route'){const kind=b.dataset.kind,current=founderRoutes.find(x=>x.resource_kind===kind),clear=!!(current&&current.connector_id===id);await NC.FounderRoutes.set(kind,clear?null:id,current&&current.revision||0,founderKey());await loadFounderRoutes();render();toast(clear?'Founder '+kind.toUpperCase()+' fallback cleared.':'Founder '+kind.toUpperCase()+' fallback saved in Supabase.');}else if(b.dataset.a==='del'){if(confirm('Delete connector from this device?')){const r=S.get(id);if(r.kind==='loc'&&r.loc.installed)await NC.Installer.uninstall(id);if(r.kind==='ext'||r.kind==='ai'){await NC.CloudStore.remove(id);if(r.kind==='ext')await NC.Assignments.refresh();}S.remove(id);await NC.Assignments.flush();render();}}else if(b.dataset.a==='install'){if(bridge.state!=='ok'){openBridge();throw Error('Start and pair the local bridge first');}await NC.Installer.install(id);render();}else if(b.dataset.a==='uninstall'){await NC.Installer.uninstall(id);render();}else if(b.dataset.a==='share')await share(id);else if(b.dataset.a==='install-community')await installCommunity(id);else if(b.dataset.a==='open')toast('Installed connector is available to assigned tools.');}catch(err){fail(err);}
 });
 function startCreate(kind){editing=null;resetForm();openDialog(kind);}
 $('bAddAI').onclick=()=>startCreate('ai');$('bAddExt').onclick=()=>startCreate('ext');$('bAddLoc').onclick=()=>startCreate('loc');$('bS').onclick=async()=>{const b=$('bS');if(b.disabled)return;const label=b.textContent;b.disabled=true;b.textContent='SAVING...';try{await save();}catch(e){fail(e);}finally{if($('ov').classList.contains('show')){b.textContent=label;updateSaveState();}}};$('ext-auth').addEventListener('change',syncExternalAuth);$('bHFCPUPreset').addEventListener('click',applyHuggingFaceCPUPreset);$('ai-provider').addEventListener('change',syncAIProvider);syncAIProvider();syncExternalAuth();$('bX').onclick=$('bC').onclick=closeDialog;
@@ -360,24 +437,37 @@ $('pyCode').addEventListener('input',analyze);$('bBridge').onclick=openBridge;$(
 $('pendingX').onclick=()=>$('pendingOv').classList.remove('show');$('pendingOv').onclick=e=>{if(e.target===$('pendingOv'))$('pendingOv').classList.remove('show');};
 $('bridgeX').onclick=$('brClose').onclick=()=>$('bridgeOv').classList.remove('show');$('bridgeOv').onclick=e=>{if(e.target===$('bridgeOv'))$('bridgeOv').classList.remove('show');};$('brGo').onclick=async()=>{NC.Bridge.setCfg({url:$('brUrl').value.trim()||'http://127.0.0.1:8765',token:$('brTok').value.trim()});await refreshBridge();toast('Bridge state: '+bridge.state,bridge.state!=='ok');};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDialog();$('pendingOv').classList.remove('show');$('bridgeOv').classList.remove('show');}});
-window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;const d=window.QuOLabNexusCore.normalizeIncoming(e.data||{});if(['NEXUS_USER','NEXUS_USER_UPDATE'].includes(d.type)){user=d.user||null;pendingCount();}});
-NC.Assignments.normalize();
-function migrateQcolMotorCPUConnector(){
- let changed=false;
- const rec=S.all().find(r=>r&&r.kind==='ext'&&r.ext&&r.ext.category==='classical'&&(()=>{try{return new URL(r.ext.baseUrl).hostname.toLowerCase()==='francilaffita1027-qcol-motor.hf.space';}catch(_){return false;}})());
- if(!rec)return;
- if(rec.ext.auth==='apikey'){S.patch(rec.id,r=>{r.ext.auth='bearer';});changed=true;}
- for(const tool of ['open_lab','notebook','apps','app_studio']){
-  const moduleId={open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',app_studio:'quantum-app-studio'}[tool];
-  const current=NC.Assignments.get(moduleId,'cpu');
-  if(current==='founder'){
-   try{NC.Assignments.bind(rec.id,tool,'cpu');changed=true;}catch(_){}
-  }
- }
- return changed;
+window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;const d=window.QuOLabNexusCore.normalizeIncoming(e.data||{});if(['NEXUS_USER','NEXUS_USER_UPDATE'].includes(d.type)){user=d.user||null;pendingCount();loadFounderRoutes().then(render);}});
+render();
+NC.Assignments.init().then(async()=>{
+ normalizeExclusiveState();
+ await loadFounderRoutes();
+ analyze();render();refreshBridge();loadCommunity();renderRouteWarnings();
+}).catch(error=>{
+ console.error('[Nexus] Supabase connector configuration could not be loaded:',error);
+ fail('Supabase connector configuration could not be loaded: '+String(error&&error.message||error));
+ render();
+});
+NC.Store.subscribe(()=>{render();if(NC.Assignments._ready)renderRouteWarnings();});
+let routeRefreshBusy=false;
+async function refreshAuthoritativeRoutes(){
+ if(routeRefreshBusy||!navigator.onLine||document.visibilityState==='hidden'||!NC.Assignments._ready)return;
+ routeRefreshBusy=true;
+ try{
+  // Finish queued writes first so a background refresh cannot replace an
+  // optimistic selection while Supabase is still acknowledging it.
+  await NC.Assignments.flush();
+  await NC.Assignments.refresh({routesOnly:true});
+  syncRouteToolTags();
+  render();
+  await renderRouteWarnings();
+ }catch(error){
+  console.warn('[Nexus] Route status refresh failed; the last confirmed routes remain visible:',error);
+ }finally{routeRefreshBusy=false;}
 }
-migrateQcolMotorCPUConnector();
-normalizeExclusiveState();analyze();render();refreshBridge();loadCommunity();renderRouteWarnings();NC.Store.subscribe(()=>renderRouteWarnings());setInterval(()=>{if(navigator.onLine)refreshBridge();},15000);
+setInterval(()=>{if(navigator.onLine){refreshBridge();refreshAuthoritativeRoutes();}},8000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAuthoritativeRoutes();});
+window.addEventListener('online',refreshAuthoritativeRoutes);
 })();
 </script>
 </body>

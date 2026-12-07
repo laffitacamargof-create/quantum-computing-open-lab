@@ -348,6 +348,9 @@ class QuOLabNexusQuantumSync {
             python_code: pythonCode,
             html_code: htmlCode,
             server_url: serverUrl,
+            nexus_module: appData.nexusModule || appData.nexus_module || '',
+            nexus_slot: appData.nexusSlot || appData.nexus_slot || '',
+            nexus_connector_id: appData.nexusConnectorId || appData.nexus_connector_id || '',
             created_by: this.currentUser?.id || 'anonymous',
             created_at: new Date().toISOString(),
             submitted_by: this.currentUser?.id || 'anonymous',
@@ -382,6 +385,48 @@ class QuOLabNexusQuantumSync {
             if (this.onAppPublished) this.onAppPublished(publishedApp);
             return publishedApp;
         } catch (error) { console.error('Error approving:', error.message); throw error; }
+    }
+
+    // One publication API shared by Quantum App Studio and Quantum Publish.
+    // Passing an app object submits it; passing an existing pending ID approves it.
+    // The stable app ID makes retries safe when the browser loses the response.
+    async publishApp(appOrId, options = {}) {
+        const isPendingId = typeof appOrId === 'string' || typeof appOrId === 'number';
+        if (isPendingId) {
+            const id = String(appOrId);
+            if (options.appData) {
+                try { await this.updatePendingApp(id, options.appData); }
+                catch (error) {
+                    await this.syncPublishedApps().catch(() => this.publishedApps);
+                    const alreadyPublic = this.publishedApps.find(app => String(app.id) === id);
+                    if (alreadyPublic) return Object.assign({}, alreadyPublic, { publicationStatus:'published' });
+                    throw error;
+                }
+            }
+            try {
+                const published = await this.approveApp(id);
+                return Object.assign({}, published, { publicationStatus:'published' });
+            } catch (error) {
+                await this.syncPublishedApps().catch(() => this.publishedApps);
+                const alreadyPublic = this.publishedApps.find(app => String(app.id) === id);
+                if (alreadyPublic) return Object.assign({}, alreadyPublic, { publicationStatus:'published' });
+                throw error;
+            }
+        }
+
+        if (!appOrId || typeof appOrId !== 'object') throw new Error('A valid Quantum App payload is required.');
+        const submitted = await this.submitApp(appOrId);
+        if (options.approve !== true) return Object.assign({}, submitted, { publicationStatus:'pending' });
+        try {
+            const published = await this.approveApp(String(submitted.id));
+            return Object.assign({}, published, { publicationStatus:'published' });
+        } catch (error) {
+            await this.syncPublishedApps().catch(() => this.publishedApps);
+            const alreadyPublic = this.publishedApps.find(app => String(app.id) === String(submitted.id));
+            if (alreadyPublic) return Object.assign({}, alreadyPublic, { publicationStatus:'published' });
+            // Submission succeeded; preserve the pending record and report the incomplete approval.
+            return Object.assign({}, submitted, { publicationStatus:'pending', publicationWarning:String(error && error.message || error) });
+        }
     }
 
     async rejectApp(appId) {

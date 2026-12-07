@@ -98,6 +98,25 @@ check('Notebook to Open Lab edit session exposes Save and Return',()=>{
   has(files.openLab,/if\(d\.type === 'QCOL_OPEN_ARCHITECT_EDIT'\)[\s\S]{0,500}btnBack\.style\.display=''/,'Open Lab does not show Save and Return when Notebook opens a visual cell');
   has(files.openLab,/type:\s*'OPENQ_CIRCUIT_RETURN'[\s\S]{0,250}circuitData:\s*circuitData/,'Open Lab return does not include the edited structured circuit');
 });
+check('Open Lab Bloch sphere applies exact axis and phase rotations',()=>{
+ const start=files.openLab.indexOf('function applyBlochGate('),end=files.openLab.indexOf('\nfunction addQubit()',start);
+ if(start<0||end<0)throw new Error('Bloch gate transform function missing');
+ const make=new Function('blochStates','currentBlochQubit','drawBloch','updateBlochSelector',files.openLab.slice(start,end)+';return applyBlochGate;');
+ const run=(gate,theta=0,phi=0,angle)=>{const states=[{theta,phi}],fn=make(states,0,()=>{},()=>{});fn(gate,angle);return states[0];};
+ const close=(a,b)=>Math.abs(a-b)<1e-8;
+ const rz=run('RZ',Math.PI/2,0,Math.PI/4);
+ if(!close(rz.theta,Math.PI/2)||!close(rz.phi,Math.PI/4))throw new Error('RZ did not preserve latitude and rotate relative phase');
+ const s=run('S',Math.PI/2,0);
+ if(!close(s.phi,Math.PI/2))throw new Error('S must rotate phase by pi/2');
+ const t=run('T',Math.PI/2,0);
+ if(!close(t.phi,Math.PI/4))throw new Error('T must rotate phase by pi/4');
+ const rx=run('RX',0,0,Math.PI/2);
+ if(!close(rx.theta,Math.PI/2)||!close(rx.phi,3*Math.PI/2))throw new Error('RX did not rotate |0> about X');
+ const ry=run('RY',0,0,Math.PI/2);
+ if(!close(ry.theta,Math.PI/2)||!close(ry.phi,0))throw new Error('RY did not rotate |0> about Y');
+ const h=run('H');
+ if(!close(h.theta,Math.PI/2)||!close(h.phi,0))throw new Error('Hadamard did not map |0> to |+>');
+});
 check('Researcher simulator executes RX/RY/RZ imported from Notebook',()=>{
  const start=files.researcher.indexOf('/*CORE-START*/'),end=files.researcher.indexOf('/*CORE-END*/')+'/*CORE-END*/'.length;
  const sim=new Function(files.researcher.slice(start,end)+';return buildSim;')();
@@ -124,6 +143,13 @@ check('Quantum Open Lab exposes Research action and circuit adapter', () => {
   has(files.openLab, /id="btn-circuit-research"/, 'Missing toolbar action');
   has(files.openLab, /function openCircuitResearcher\(\)/, 'Missing Open Lab adapter');
   has(files.openLab, /OPENQ_OPEN_CIRCUIT_RESEARCH/, 'Missing shell handoff');
+});
+check('Open Lab and Notebook resolve CPU status from the authoritative shell broker',()=>{
+ has(files.openLab,/async function useNexusExternalEngine\(\)[\s\S]{0,900}api\.getRoutes\('architect'\)/,'Open Lab still relies on its iframe-local connector cache');
+ has(files.notebook,/async function useNexusExternalEngine\(\)[\s\S]{0,900}api\.getRoutes\('architect-pro'\)/,'Notebook still relies on its iframe-local connector cache');
+});
+check('Quantum Puzzle uses the shell broker marker even before its iframe cache hydrates',()=>{
+ has(files.puzzle,/if\s*\(\s*window\.QuOLabNexusAPI\s*\|\|\s*window\.QuOLabNexusReady\s*\)[\s\S]{0,120}nexus-connectors\.invalid/,'Puzzle still requires an iframe-local connector record before routing');
 });
 check('Researcher confirms the shell build handshake and avoids forced cache reloads', () => {
   has(files.researcher, /NEXUS_MODULE_BUILD/, 'Missing shell build handshake');

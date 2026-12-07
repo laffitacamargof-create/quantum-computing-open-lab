@@ -661,7 +661,8 @@ function curVecs() {
 /* ---------------- Bloch sphere drawing ---------------- */
 function drawBloch(cv, o) {
   const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
-  if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const pixelW = Math.round(w * dpr), pixelH = Math.round(h * dpr);
+  if (cv.width !== pixelW || cv.height !== pixelH) { cv.width = pixelW; cv.height = pixelH; }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const R = Math.min(w, h) / 2 * (o.detail ? 0.68 : 0.8) * (o.zoom || 1), cx = w / 2, cy = h / 2, ya = o.yaw, pa = o.pitch;
   const P = (x, y, z) => { const x1 = x * Math.cos(ya) - y * Math.sin(ya), y1 = x * Math.sin(ya) + y * Math.cos(ya); const y2 = y1 * Math.cos(pa) - z * Math.sin(pa), z2 = y1 * Math.sin(pa) + z * Math.cos(pa); return [cx + R * x1, cy - R * z2, y2]; };
@@ -725,9 +726,16 @@ function drawAll() {
     drawBloch($('mcv'), { vec: vs[q], prev: APP.step > 0 ? vecOf(prevK, q) : null, trail, detail: true, ...APP.mview });
   }
 }
+let blochFramePending = false;
+function scheduleBlochFrame() {
+  if (blochFramePending || document.visibilityState === 'hidden') return;
+  blochFramePending = true;
+  requestAnimationFrame(() => { blochFramePending = false; tick(); });
+}
 function tick() {
   drawAll();
-  if (APP.anim && performance.now() - APP.anim.t0 < APP.anim.dur) requestAnimationFrame(tick); else if (APP.anim) { APP.anim = null; drawAll(); }
+  if (APP.anim && performance.now() - APP.anim.t0 < APP.anim.dur) scheduleBlochFrame();
+  else if (APP.anim) { APP.anim = null; drawAll(); }
 }
 
 /* ---------------- math panel ---------------- */
@@ -907,6 +915,15 @@ document.addEventListener('keydown', e => {
   cv.addEventListener('wheel', e => { e.preventDefault(); APP.mview.zoom = Math.max(.5, Math.min(3.5, APP.mview.zoom * Math.exp(-e.deltaY * 0.001))); drawAll(); }, { passive: false });
 })();
 window.addEventListener('resize', () => drawAll());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (APP.anim) scheduleBlochFrame();
+  else drawAll();
+});
+window.addEventListener('pageshow', () => {
+  if (APP.anim) scheduleBlochFrame();
+  else drawAll();
+});
 
 /* Integration surface: postMessage (same origin), URL hash, and a direct API */
 window.addEventListener('message', e => {

@@ -16,13 +16,11 @@ const edits = [
     find: `const keys = ['openq_colab_url', 'qcol_colab_url', 'nexus_colab_url'];`,
     replace: `const keys = ['nexus_colab_url', 'qcol_colab_url', 'openq_colab_url'];` },
 
-  // 1. Asignar un conector ya no desasigna los de OTRA categoria (CPU/QPU/storage) de la misma herramienta.
+  // 1. La reasignacion por herramienta/categoria se persiste en una sola operacion.
+  // bind() sustituye la ruta de slots exclusivos y conserva las rutas de otras herramientas.
   { file: HTML,
-    find: `records.filter(r=>r.id!==id&&r.kind==='ext'&&(r.tools||[]).includes(tool))`,
-    replace: `records.filter(r=>r.id!==id&&r.kind==='ext'&&r.ext&&current.ext&&r.ext.category===current.ext.category&&(r.tools||[]).includes(tool))` },
-  { file: HTML,
-    find: `snapshot.filter(r=>r.kind==='ext'&&r.id!==id&&(r.tools||[]).includes(tool))`,
-    replace: `snapshot.filter(r=>r.kind==='ext'&&r.id!==id&&r.ext&&record.ext&&r.ext.category===record.ext.category&&(r.tools||[]).includes(tool))` },
+    find: `const persistIds=new Set([String(id),...displaced.map(String)]);`,
+    replace: `const persistIds=new Set([String(id),...displaced.map(String)]);` },
 
   // 2. Clasificacion de errores (timeout, red, 401/403, 429, 5xx).
   { file: CORE,
@@ -75,7 +73,7 @@ const edits = [
         routes.push({ tool, module: moduleId, tool_name: TOOLS[tool], slot: kind, source, reason, connectors });
       });
     });
-    const ai = Store.byKind('ai').filter(r => r.usage !== 'off').slice(0, 1).map(r => ({ id: r.id, name: r.name, provider: r.ai.provider }));
+    const ai = Store.byKind('ai').filter(r => r.usage !== 'off').sort((a,b) => Number(a.ai && a.ai.priority || 100) - Number(b.ai && b.ai.priority || 100)).map(r => ({ id: r.id, name: r.name, provider: r.ai.provider, model:r.ai.model || '', priority:Number(r.ai && r.ai.priority || 100) }));
     return { routes, ai_active: ai };
   }
   // Do not publish Vault.open(), key derivation, or raw credential-header helpers.` },

@@ -1222,17 +1222,32 @@ class QuOLabNexusConfigSyncReader {
 
   // Nexus connector routing: the shell is the only broker for non-AI APIs.
   const NXC = () => window.QuOLabNexusConnectors || null;
-  const TOOL_OF = { architect:'open_lab', 'architect-pro':'notebook', 'quantum-puzzle':'apps', 'quantum-app-studio':'app_studio', 'nexus-connectors':'chat' };
+  let nexusRoutesInitPromise = null, nexusRoutesRefreshPromise = null;
+  async function ensureNexusRoutes(forceRefresh) {
+    const nx = NXC();
+    if (!nx || !nx.Assignments) throw new Error('Nexus connector core is unavailable.');
+    if (forceRefresh) {
+      if (!nexusRoutesRefreshPromise) nexusRoutesRefreshPromise = nx.Assignments.refresh().finally(() => { nexusRoutesRefreshPromise = null; });
+      return nexusRoutesRefreshPromise;
+    }
+    if (!nexusRoutesInitPromise) nexusRoutesInitPromise = nx.Assignments.init().catch(error => { nexusRoutesInitPromise = null; throw error; });
+    return nexusRoutesInitPromise;
+  }
+  const TOOL_OF = { architect:'open_lab', 'architect-pro':'notebook', 'quantum-puzzle':'apps', 'quantum-app':'published_app', 'quantum-app-studio':'app_studio', 'nexus-connectors':'chat' };
   const apiSlots = Object.create(null);
-  [['architect',['cpu','qpu','storage']],['architect-pro',['cpu','qpu','storage']],['quantum-puzzle',['cpu','qpu']],['quantum-app-studio',['cpu','qpu','storage']]].forEach(item => item[1].forEach(kind => { apiSlots[item[0]+'.'+kind] = { label:item[0]+' · '+kind.toUpperCase(), founder:kind==='cpu'?'engine':'' }; }));
+  [['architect',['cpu','qpu','storage']],['architect-pro',['cpu','qpu','storage']],['quantum-puzzle',['cpu','qpu','storage']],['quantum-app',['cpu','qpu','storage']],['quantum-app-studio',['cpu','qpu','storage']]].forEach(item => item[1].forEach(kind => { apiSlots[item[0]+'.'+kind] = { label:item[0]+' · '+kind.toUpperCase(), founder:kind==='cpu'?'engine':'' }; }));
   function aiNexusRecs(tool) { const nx=NXC(); return nx && nx.Policy ? (typeof nx.Policy.list === 'function' ? nx.Policy.list('ai', tool || 'chat') : [nx.Policy.pick('ai', tool || 'chat')].filter(Boolean)) : []; }
   function aiNexusRec(tool) { return aiNexusRecs(tool)[0] || null; }
   function moduleOf(win) {
-    // Identify the opaque-origin published app iframe before walking up to Puzzle.
+    // Resolve nested execution principals before their parent shell. App Studio
+    // lives inside Puzzle, but it owns a separate connector identity and route.
     const puzzleRoot = iframes['quantum-puzzle'];
     try {
-      const appFrame = puzzleRoot && puzzleRoot.contentDocument && puzzleRoot.contentDocument.getElementById('execIframe');
-      if (appFrame && appFrame.contentWindow === win && appFrame.dataset.appId) return 'app:' + appFrame.dataset.appId;
+      const appFrames = puzzleRoot && puzzleRoot.contentDocument ? [puzzleRoot.contentDocument.getElementById('execIframe'), puzzleRoot.contentDocument.getElementById('previewIframe')] : [];
+      const appFrame = appFrames.find(frame => frame && frame.contentWindow === win && frame.dataset.appId);
+      if (appFrame) return 'app:' + appFrame.dataset.appId;
+      const studioFrame = puzzleRoot && puzzleRoot.contentDocument && puzzleRoot.contentDocument.getElementById('studioIframe');
+      if (studioFrame && studioFrame.contentWindow === win) return 'quantum-app-studio';
     } catch (_) {}
     for (const key of Object.keys(iframes)) {
       const rootFrame = iframes[key]; if (!rootFrame || !rootFrame.contentWindow) continue;
@@ -1260,21 +1275,6 @@ class QuOLabNexusConfigSyncReader {
     }
     return null;
   }
-  function founderRouteFor(mod, kind) {
-    const slot = apiSlots[mod + '.' + kind];
-    let engineBase = window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : '';
-    if (slot && slot.founder === 'engine' || (!slot?.founder && ['cpu','qpu'].includes(kind))) {
-      return engineBase && /^https:\/\//i.test(engineBase) ? { type:'engine', base:engineBase.replace(/\/$/, ''), name:'Founder · Quantum Engine' } : null;
-    }
-    if (slot && /^https:\/\//i.test(slot.founder)) return { type:'url', base:slot.founder.replace(/\/$/, ''), name:'Founder · Configured API' };
-    if (kind === 'storage') {
-      try {
-        const github = JSON.parse(localStorage.getItem('qcol_gh') || '{}');
-        if (github.token && github.user && github.repo) return { type:'github', base:'https://api.github.com', name:'Founder · GitHub Storage', github };
-      } catch (_) {}
-    }
-    return null;
-  }
   function hasNexusRoute(mod, kind, requested) {
     const nx = NXC(), tool = TOOL_OF[mod] || 'chat', expected = connectorCategory(kind);
     if (!nx || !nx.Store || !nx.Assignments || !nx.Policy) return false;
@@ -1294,19 +1294,37 @@ class QuOLabNexusConfigSyncReader {
   function founderFallbackAllowed(mod, kind) {
     try { return localStorage.getItem('nexus_founder_fallback_v1:' + mod + ':' + kind) !== '0'; } catch (_) { return true; }
   }
+  async function founderCloudRoute(kind) {
+    const nx = NXC();
+    if (!nx || !nx.Assignments || !nx.Community) return null;
+    try {
+      await nx.Community.init();
+      const headers = await nx.Assignments._headers();
+      const response = await fetch(nx.Community._cfg.url + '/rest/v1/nexus_founder_connector_routes?resource_kind=eq.' +
+        encodeURIComponent(kind) + '&select=connector_id,revision&limit=1', { headers, cache:'no-store', signal:AbortSignal.timeout(12000) });
+      if (!response.ok) return null;
+      const rows = await response.json();
+      return Array.isArray(rows) && rows.length ? rows[0] : null;
+    } catch (_) { return null; }
+  }
   async function routesFor(mod) {
+    await ensureNexusRoutes(false);
     const out = {}, nx = NXC();
     for (const kind of ['cpu','qpu','storage']) {
       const value = nx ? nx.Assignments.get(mod, kind) : 'founder';
       if (value !== 'founder') {
         if (!nx || typeof nx.validateAssignedRoute !== 'function') { out[kind] = { source:'unavailable', name:'Connector validation unavailable', reason:'Reload Nexus Connectors and try again.', options:[] }; continue; }
-        const status = await nx.validateAssignedRoute(mod, kind, TOOL_OF[mod] || 'chat');
+        const status = await nx.validateAssignedRoute(mod, kind, TOOL_OF[mod] || 'chat', { skipRefresh:true });
         out[kind] = status.source === 'nexus' ? status : { source:'unavailable', name:'Assigned connector unavailable', reason:status.reason || 'The assigned connector is not usable in this browser.', options:[] };
         continue;
       }
       if (founderFallbackAllowed(mod, kind)) {
-        const founder = founderRouteFor(mod, kind);
-        out[kind] = founder ? { source:'founder', name:founder.name, options:[] } : { source:'unavailable', name:'Founder route unavailable', reason:'No Founder service is configured for this slot.', options:[] };
+        const cloudFounder = await founderCloudRoute(kind);
+        if (cloudFounder && cloudFounder.connector_id) {
+          out[kind] = { source:'founder', name:'Founder · Supabase ' + kind.toUpperCase(), options:[], revision:Number(cloudFounder.revision || 0) };
+          continue;
+        }
+        out[kind] = { source:'unavailable', name:'Founder route unavailable', reason:'No Founder connector is configured in Supabase for this slot. Set the Founder CPU, QPU or Storage default in Nexus Connectors.', options:[] };
       } else {
         out[kind] = { source:'unavailable', name:'Founder route requires approval', reason:'No Nexus connector is assigned. Choose “Return to Founder” explicitly in Nexus Connectors to authorize this route.', options:[] };
       }
@@ -1314,37 +1332,25 @@ class QuOLabNexusConfigSyncReader {
     return out;
   }
   async function requestFounderFallback(mod, kind, data, method) {
-    const route = founderRouteFor(mod, kind);
-    if (!route) throw new Error('No compatible API route is available for ' + kind + '. Connect an API in Nexus Connectors or configure the Founder service.');
-    if (!['GET','HEAD','POST','PUT','PATCH','DELETE'].includes(method)) throw new Error('HTTP method is not allowed for Founder fallback.');
-    const rawPath = String(data.path || (route.type === 'engine' ? '/run' : ''));
-    if (!rawPath || rawPath.length > 500 || /[\r\n]/.test(rawPath)) throw new Error('Founder API path is missing or invalid.');
-    const url = new URL(rawPath, route.base + '/');
-    if (url.origin !== new URL(route.base).origin) throw new Error('Founder fallback cannot call a different host.');
-    const headers = { 'Accept':'application/json' };
-    if (route.type === 'github') {
-      headers.Authorization = 'Bearer ' + route.github.token;
-      headers['X-GitHub-Api-Version'] = '2022-11-28';
-      headers.Accept = 'application/vnd.github+json';
-    }
-    if (data.headers && typeof data.headers === 'object') {
-      Object.entries(data.headers).forEach(([key,value]) => {
-        if (/^(accept|content-type|x-requested-with)$/i.test(key) && typeof value === 'string' && value.length < 200) headers[key] = value;
+    if (!founderFallbackAllowed(mod, kind)) throw new Error('Founder fallback is disabled for ' + mod + ' (' + kind.toUpperCase() + ').');
+    const cloudFounder = await founderCloudRoute(kind);
+    if (cloudFounder && cloudFounder.connector_id) {
+      const nx = NXC();
+      await nx.Community.init();
+      const headers = await nx.Assignments._headers();
+      const response = await fetch(nx.Community._cfg.url + '/functions/v1/quolab-nexus-connector-proxy', {
+        method:'POST',
+        headers:{ apikey:nx.Community._cfg.anon, Authorization:headers.Authorization, 'Content-Type':'application/json' },
+        body:JSON.stringify({ module_id:mod, resource_kind:kind, method, path:data.path || '', headers:data.headers || {}, body:data.body, timeout:data.timeout }),
+        signal:AbortSignal.timeout(Math.max(5000,Math.min(Number(data.timeout)||45000,60000)))
       });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload || typeof payload.status !== 'number') {
+        throw new Error(String(payload && (payload.error || payload.message) || 'Supabase Founder connector proxy failed (HTTP ' + response.status + ').'));
+      }
+      return Object.assign({}, payload, { source:'founder', connector:cloudFounder.connector_id });
     }
-    let body;
-    if (!['GET','HEAD'].includes(method)) {
-      body = typeof data.body === 'string' ? data.body : (data.body == null ? undefined : JSON.stringify(data.body));
-      if (body && !headers['Content-Type'] && !headers['content-type']) headers['Content-Type'] = 'application/json';
-    }
-    const controller = new AbortController();
-    const timeout = Math.max(1000, Math.min(Number(data.timeout) || 45000, 120000));
-    const timer = setTimeout(() => controller.abort(), timeout);
-    try {
-      const response = await fetch(url.href, { method, headers, body, signal:controller.signal, credentials:'omit', redirect:'error' });
-      const text = await response.text();
-      return { status:response.status, headers:Object.fromEntries(response.headers.entries()), text, source:'founder', connector:null };
-    } finally { clearTimeout(timer); }
+    throw new Error('No Founder connector is configured in Supabase for ' + kind.toUpperCase() + '. Set the Founder default in Nexus Connectors before using this fallback.');
   }
   // Consent is scoped to one user task. It never changes or disables the selected connector.
   let founderFallbackApprovedForCurrentTask = false;
@@ -1382,32 +1388,41 @@ class QuOLabNexusConfigSyncReader {
   }
   async function handleModuleMsg(event, data) {
     const rootMod = moduleOf(event.source); if (!rootMod) return;
-    const appId = rootMod.startsWith('app:') ? rootMod.slice(4) : null;
-    // Published apps are separate principals. They can only ask for the Puzzle
-    // CPU/QPU slots and must obtain per-app, per-connector user consent.
-    let mod = appId ? 'quantum-puzzle' : rootMod;
-    if (!appId && data.module && TOOL_OF[data.module] && data.module !== rootMod) {
-      const puzzle = iframes['quantum-puzzle'];
-      const studio = puzzle && puzzle.contentDocument && puzzle.contentDocument.getElementById('studioIframe');
-      if (data.module !== 'quantum-app-studio' || rootMod !== 'quantum-puzzle' || !studio || event.source !== studio.contentWindow) return;
-      mod = data.module;
-    }
-    // Opaque-origin sandboxed apps cannot receive a reply targeted at location.origin.
+    const frameAppId = rootMod.startsWith('app:') ? rootMod.slice(4) : null;
+    const relayedAppId = rootMod === 'quantum-puzzle' && data.__nexusPublishedAppRelay === true ? String(data.appId || '') : null;
+    const appId = frameAppId || relayedAppId || null;
+    const isPublishedAppRelay = !!relayedAppId;
+    // Published app Python/API calls are relayed by the trusted Puzzle host after
+    // it validates the exact running app iframe and active app ID.
+    const mod = appId ? 'quantum-app' : rootMod;
+    if (data.module && data.module !== mod) return;
     const reply = payload => { try { event.source.postMessage(payload, '*'); } catch (_) {} };
-    // Only the Puzzle module itself and its explicitly registered App Studio iframe
-    // may reach the shell broker. Published app iframes are never treated as Puzzle.
+    if (['OPENQ_API_REQUEST','OPENQ_GET_API_ROUTES','OPENQ_API_REGISTER'].includes(data.type)) {
+      try { await ensureNexusRoutes(true); }
+      catch (error) {
+        reply({ type:data.type === 'OPENQ_API_REQUEST' ? 'OPENQ_API_RESULT' : 'OPENQ_API_ROUTES', id:data.id, ok:false, error:String(error && error.message || error) });
+        return;
+      }
+    }
     if (appId) {
       const puzzleFrame = iframes['quantum-puzzle'];
-      const appFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('execIframe');
-      if (!appFrame || event.source !== appFrame.contentWindow || String(appFrame.dataset.appId || '') !== appId) return;
-      if (data.type === 'OPENQ_API_REGISTER') { reply({type:'OPENQ_API_ROUTES',id:data.id,ok:false,error:'Published apps cannot register or change Nexus routes.'}); return; }
+      const appFrames = puzzleFrame && puzzleFrame.contentDocument ? [puzzleFrame.contentDocument.getElementById('execIframe'), puzzleFrame.contentDocument.getElementById('previewIframe')] : [];
+      const appFrame = appFrames.find(frame => frame && String(frame.dataset.appId || '') === appId);
+      if (!appFrame) return;
+      if (isPublishedAppRelay) {
+        if (event.source !== puzzleFrame.contentWindow || String(puzzleFrame.contentWindow.__QUANTUM_ACTIVE_APP_ID || '') !== appId) return;
+      } else if (event.source !== appFrame.contentWindow) return;
     } else if (rootMod === 'quantum-puzzle') {
       const puzzleFrame = iframes['quantum-puzzle'];
-      const studioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
-      const fromPuzzle = !!puzzleFrame && event.source === puzzleFrame.contentWindow;
-      const fromStudio = mod === 'quantum-app-studio' && !!studioFrame && event.source === studioFrame.contentWindow;
-      if (!fromPuzzle && !fromStudio) return;
-    }
+      if (!puzzleFrame || event.source !== puzzleFrame.contentWindow) return;
+    } else if (rootMod === 'quantum-app-studio') {
+      const puzzleFrame = iframes['quantum-puzzle'];
+      const nestedStudioFrame = puzzleFrame && puzzleFrame.contentDocument && puzzleFrame.contentDocument.getElementById('studioIframe');
+      const directStudioFrame = iframes['quantum-app-studio'];
+      const isNestedStudio = !!(nestedStudioFrame && event.source === nestedStudioFrame.contentWindow);
+      const isDirectStudio = !!(directStudioFrame && event.source === directStudioFrame.contentWindow);
+      if (!isNestedStudio && !isDirectStudio) return;
+    } else if (!TOOL_OF[rootMod]) return;
     if (data.type === 'OPENQ_API_REGISTER') {
       const apiMod = mod;
       const slot = String(data.slot || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
@@ -1417,7 +1432,11 @@ class QuOLabNexusConfigSyncReader {
       apiSlots[apiMod + '.' + kind] = { label:String(data.label || (apiMod + ' · ' + kind.toUpperCase())).slice(0,80), founder };
       reply({ type:'OPENQ_API_ROUTES', id:data.id, routes:await routesFor(apiMod) }); return;
     }
-    if (data.type === 'OPENQ_GET_API_ROUTES') { const apiMod = mod; reply({ type:'OPENQ_API_ROUTES', id:data.id, ok:true, routes:await routesFor(apiMod) }); return; }
+    if (data.type === 'OPENQ_GET_API_ROUTES') {
+      const apiMod = mod;
+      reply({ type:'OPENQ_API_ROUTES', id:data.id, ok:true, routes:await routesFor(apiMod) });
+      return;
+    }
     if (data.type === 'OPENQ_AI_CHAT') {
       reply({ type:'OPENQ_AI_RESULT', id:data.id, ok:false, error:'AI access is restricted to QNexusAi. Module and app messages cannot invoke AI providers.' });
       return;
@@ -1425,7 +1444,6 @@ class QuOLabNexusConfigSyncReader {
     if (data.type === 'OPENQ_API_REQUEST') {
       const apiMod = mod;
       const slotInput = String(data.slot || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
-      // Normalize legacy aliases exactly as OPENQ_API_REGISTER does.
       const slot = slotInput === 'engine' ? 'cpu' : slotInput === 'quantum' ? 'qpu' : slotInput;
       const key = apiMod + '.' + slot, method = String(data.method || 'GET').toUpperCase();
       try {
@@ -1433,30 +1451,39 @@ class QuOLabNexusConfigSyncReader {
         let result;
         const nx = NXC();
         if (appId) {
-          if (!['cpu','qpu'].includes(slot)) throw new Error('Published apps may use only their assigned CPU or QPU slot.');
+          if (!['cpu','qpu','storage'].includes(slot)) throw new Error('Published apps may use only their assigned CPU, QPU or Storage slot.');
           if (!nx || !nx.Assignments) throw new Error('Nexus connector assignments are unavailable.');
-          const assigned = nx.Assignments.get('quantum-puzzle', slot);
+          const assigned = nx.Assignments.get('quantum-app', slot);
           const assignedIds = assigned === 'founder' ? [] : (Array.isArray(assigned) ? assigned : [assigned]);
-          if (!assignedIds.length) throw new Error('No CPU/QPU connector is assigned to Quantum Puzzle.');
-          if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Quantum Puzzle slot.');
-          for (const connectorId of assignedIds) {
-            const rec = nx.Store.get(connectorId);
-            if (!rec || rec.usage === 'off') throw new Error('An assigned Puzzle connector is unavailable; reassign it before allowing this app.');
-            const consentKey = 'nexus_app_connector_consent_v1:' + encodeURIComponent(appId) + ':' + encodeURIComponent(connectorId);
+          if (assignedIds.length) {
+            if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Published Quantum Apps slot.');
+            for (const connectorId of assignedIds) {
+              const rec = nx.Store.get(connectorId);
+              if (!rec || rec.usage === 'off') throw new Error('An assigned Published Quantum Apps connector is unavailable; reassign it before allowing this app.');
+              // Each published app must obtain explicit per-connector consent before its first routed request.
+              const consentKey = 'nexus_app_connector_consent_v1:' + encodeURIComponent(appId) + ':' + encodeURIComponent(connectorId);
+              if (localStorage.getItem(consentKey) !== '1') {
+                const allow = window.confirm('Allow published Quantum App ' + appId + ' to use ' + rec.name + ' (' + slot.toUpperCase() + ')?');
+                if (!allow) throw new Error('Connector access was not approved for this app.');
+                localStorage.setItem(consentKey, '1');
+              }
+            }
+          } else {
+            if (!founderFallbackAllowed(mod, slot)) throw new Error('Founder fallback is disabled for this published app slot.');
+            const founder = await founderCloudRoute(slot);
+            if (!founder || !founder.connector_id) throw new Error('No CPU/QPU connector is assigned to Published Quantum Apps and no Founder fallback exists in Supabase.');
+            if (data.connector && data.connector !== founder.connector_id) throw new Error('This app requested a connector that is not the configured Founder fallback.');
+            const consentKey = 'nexus_app_founder_consent_v1:' + encodeURIComponent(appId) + ':' + slot + ':' + String(founder.revision || 0);
             if (localStorage.getItem(consentKey) !== '1') {
-              const allow = window.confirm('Allow published Quantum App ' + appId + ' to use ' + rec.name + ' (' + slot.toUpperCase() + ')?');
-              if (!allow) throw new Error('Connector access was not approved for this app.');
+              const allow = window.confirm('Allow published Quantum App ' + appId + ' to use the Founder ' + slot.toUpperCase() + ' connector?');
+              if (!allow) throw new Error('Founder connector access was not approved for this app.');
               localStorage.setItem(consentKey, '1');
             }
           }
         }
         if (hasNexusRoute(apiMod, slot, data.connector)) {
           if (!nx || typeof nx.requestAssigned !== 'function') throw new Error('Nexus Connectors broker is unavailable');
-          result = await nx.requestAssigned({
-            moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat',
-            connector:data.connector, method,
-            path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout
-          });
+          result = await nx.requestAssigned({ moduleId:apiMod, kind:slot, tool:TOOL_OF[apiMod] || 'chat', connector:data.connector, method, path:data.path || '', headers:data.headers, body:data.body, timeout:data.timeout, skipRefresh:true });
         } else {
           if (!founderFallbackAllowed(apiMod, slot)) throw new Error('No automatic Founder fallback is permitted. Assign a Nexus connector or explicitly authorize “Return to Founder” in Nexus Connectors.');
           result = await requestFounderFallback(apiMod, slot, data, method);
@@ -1552,12 +1579,60 @@ class QuOLabNexusConfigSyncReader {
       else notify('Quantum App Studio todavía no está disponible');
       return;
     }
-    if (d.type === 'OPENQ_STUDIO_EVENT' || d.type === 'NEXUS_STUDIO_EVENT') {
+    if (d.type === 'QCOL_PUBLISH_READY') {
       const puzzle = iframes['quantum-puzzle'];
-      const studio = puzzle && puzzle.contentDocument && puzzle.contentDocument.getElementById('studioIframe');
-      // Accept Studio events only from the exact nested Studio iframe, then mark the trusted relay.
-      if (!puzzle || !studio || e.source !== studio.contentWindow || !d.message || typeof d.message !== 'object') return;
-      puzzle.contentWindow.postMessage({ ...d.message, __nexusStudioRelay: true }, location.origin);
+      if (!puzzle || e.source !== puzzle.contentWindow || e.origin !== location.origin || d.ready !== true) return;
+      puzzle.dataset.quantumPublishReady = '1';
+      const queue = window.__NEXUS_PENDING_STUDIO_EVENTS || [];
+      window.__NEXUS_PENDING_STUDIO_EVENTS = [];
+      queue.forEach(item => { try { puzzle.contentWindow.postMessage(item, location.origin); } catch (_) {} });
+      return;
+    }
+    if (d.type === 'OPENQ_STUDIO_EVENT' || d.type === 'NEXUS_STUDIO_EVENT') {
+      const puzzleAtStart = iframes['quantum-puzzle'];
+      const nestedStudio = puzzleAtStart && puzzleAtStart.contentDocument && puzzleAtStart.contentDocument.getElementById('studioIframe');
+      const directStudio = iframes['quantum-app-studio'];
+      if (!d.message || typeof d.message !== 'object') return;
+      const isNested = !!(nestedStudio && e.source === nestedStudio.contentWindow);
+      const isDirect = !!(directStudio && e.source === directStudio.contentWindow);
+      const isNestedRelay = !!(puzzleAtStart && e.source === puzzleAtStart.contentWindow && nestedStudio && d.message.__nexusNestedStudioRelay === true);
+      if (!isNested && !isDirect && !isNestedRelay) return;
+      if (d.message.type === 'QCOL_STUDIO_SYNC_CANCEL') {
+        const requestId = String(d.message.requestId || '');
+        const pendingAcks = window.__NEXUS_STUDIO_PUBLISH_ACKS;
+        if (pendingAcks) pendingAcks.delete(requestId);
+        const queue = window.__NEXUS_PENDING_STUDIO_EVENTS || [];
+        window.__NEXUS_PENDING_STUDIO_EVENTS = queue.filter(item => String(item.requestId || '') !== requestId);
+        return;
+      }
+      if (d.message.type === 'QCOL_STUDIO_SYNC_APP') {
+        const requestId = String(d.message.requestId || '');
+        if (!requestId) return;
+        const pendingAcks = window.__NEXUS_STUDIO_PUBLISH_ACKS || (window.__NEXUS_STUDIO_PUBLISH_ACKS = new Map());
+        pendingAcks.set(requestId, { source:isNestedRelay ? nestedStudio.contentWindow : e.source, origin:location.origin, createdAt:Date.now() });
+      }
+      if (!puzzleAtStart) loadModule('quantum-puzzle');
+      const puzzle = iframes['quantum-puzzle'];
+      if (!puzzle) return;
+      const relay = { ...d.message, __nexusStudioRelay:true };
+      if (puzzle.dataset.quantumPublishReady === '1') {
+        puzzle.contentWindow.postMessage(relay, location.origin);
+      } else {
+        const queue = window.__NEXUS_PENDING_STUDIO_EVENTS || (window.__NEXUS_PENDING_STUDIO_EVENTS = []);
+        queue.push(relay);
+        if (queue.length > 20) queue.shift();
+      }
+      return;
+    }
+    if (d.type === 'QCOL_STUDIO_SYNC_CONFIRMED') {
+      const puzzle = iframes['quantum-puzzle'];
+      if (!puzzle || e.source !== puzzle.contentWindow || e.origin !== location.origin) return;
+      const requestId = String(d.requestId || '');
+      const pending = window.__NEXUS_STUDIO_PUBLISH_ACKS;
+      const target = pending && pending.get(requestId);
+      if (!target || Date.now() - target.createdAt > 120000) return;
+      pending.delete(requestId);
+      try { target.source.postMessage(d, target.origin); } catch (_) {}
       return;
     }
 

@@ -28,10 +28,14 @@
   }
   let apiRequestSeq = 0;
   function brokerWindow() { return global.top && global.top !== global ? global.top : (global.parent && global.parent !== global ? global.parent : null); }
+  function brokerOrigin() {
+    if (global.location && global.location.origin !== 'null') return global.location.origin;
+    try { return String(global.__parentOrigin || global.parent.location.origin || '*'); } catch (_) { return String(global.__parentOrigin || '*'); }
+  }
   function sendToBroker(type, payload) {
     const broker = brokerWindow();
     if (!broker) return false;
-    try { broker.postMessage(envelope(type, payload), global.location.origin); return true; } catch (_) { return false; }
+    try { broker.postMessage(envelope(type, payload), brokerOrigin()); return true; } catch (_) { return false; }
   }
   function requestParent(type, responseType, payload, timeout) {
     return new Promise((resolve, reject) => {
@@ -40,7 +44,7 @@
       const id = 'nexus-' + Date.now().toString(36) + '-' + (++apiRequestSeq).toString(36);
       const limit = Math.max(1000, Math.min(Number(timeout) || 30000, 120000));
       const handler = event => {
-        if (event.source !== broker || event.origin !== global.location.origin) return;
+        if (event.source !== broker || event.origin !== brokerOrigin()) return;
         const data = normalizeIncoming(event.data || {});
         if (data.type !== responseType || data.id !== id) return;
         global.removeEventListener('message', handler);
@@ -85,7 +89,7 @@
   }
   function sendToParent(type, payload) {
     if (global.parent && global.parent !== global) {
-      global.parent.postMessage(envelope(type, payload), global.location.origin);
+      global.parent.postMessage(envelope(type, payload), brokerOrigin());
       return true;
     }
     return false;

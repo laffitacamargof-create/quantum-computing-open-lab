@@ -1,0 +1,1 @@
+drop function if exists public.nexus_set_founder_connector_route(text,uuid,bigint);

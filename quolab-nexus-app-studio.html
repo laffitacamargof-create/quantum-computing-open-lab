@@ -355,6 +355,9 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     let pendingSaveInFlight = false;
     let pendingSaveRequestId = null;
     let pendingSaveDraft = null;
+    let publishInFlight = false;
+    let publishRequestId = null;
+    let publishTimeout = null;
 
     // ═══════════════════════════════════════════════════════════
     // 🛡️ PROTECTION: Force English AI + Clean editor on project switch
@@ -421,13 +424,13 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     function nexusRouteFrom(app) {
         const r = app || {};
         return {
-            module: r.nexusModule || r.nexus_module || 'quantum-app-studio',
+            module: 'quantum-app-studio',
             slot: r.nexusSlot || r.nexus_slot || 'cpu',
             connector: r.nexusConnectorId || r.nexus_connector_id || ''
         };
     }
     function selectedNexusRoute() {
-        const route = Object.assign({ module:'quantum-app-studio', slot:'cpu', connector:'' }, currentNexusRoute || {});
+        const route = Object.assign({ module:'quantum-app-studio', slot:'cpu', connector:'' }, currentNexusRoute || {}, { module:'quantum-app-studio' });
         const select = document.getElementById('nexus-hardware-select');
         if (select && ['cpu','qpu','storage'].includes(select.value)) route.slot = select.value;
         return route;
@@ -467,6 +470,23 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
 
         // --- From here the message comes from a trusted origin ---
         
+        if (data.type === 'QCOL_STUDIO_SYNC_CONFIRMED') {
+            if (!publishInFlight || !data.requestId || data.requestId !== publishRequestId) return;
+            publishInFlight = false;
+            publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
+            document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
+            if (data.success) {
+                notify(data.status === 'published'
+                    ? 'Application published and confirmed in the public Quantum App repository.'
+                    : 'Application submitted to the shared Quantum Publish review queue.' + (data.warning ? ' ' + data.warning : ''), 6500);
+            } else {
+                notify('Publication failed: ' + (data.error || 'No confirmation from the publication service') + '. The private project remains saved.', 6500);
+            }
+            return;
+        }
+
         if (data.type === 'QCOL_STUDIO_ADMIN_SAVE_RESULT') {
             if (pendingSaveInFlight && (!data.requestId || data.requestId === pendingSaveRequestId)) {
                 pendingSaveInFlight = false;
@@ -851,104 +871,65 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     // 🔄 FUNCIÓN SEND TO PENDING CON SINCRONIZACIÓN A LA NUBE
     // ============================================================
     function sendToPending(id) {
-        const proj = projects.find(p => p.id === id);
-        if (!proj) {
-            notify("❌ Project not found");
+        const proj = projects.find(p => String(p.id) === String(id));
+        if (!proj) { notify('Project not found'); return; }
+        if (publishInFlight) { notify('A publication is already in progress. Wait for its confirmation.'); return; }
+        if (!String(proj.name || '').trim() || !String(proj.htmlCode || '').trim()) {
+            notify('Add an application name and HTML interface before publishing.');
             return;
         }
-        
-        // 1. Guardar en localStorage (comportamiento original)
-        let pendingApps = JSON.parse(localStorage.getItem('qcol_pending_apps') || '[]');
-        const existingIndex = pendingApps.findIndex(entry => entry.id === proj.id);
-        const newEntry = {
-            id: proj.id,
-            name: proj.name,
-            pythonCode: proj.pythonCode,
-            htmlCode: proj.htmlCode,
-            serverUrl: proj.serverUrl,
-            timestamp: Date.now()
+        const requestId = generateId();
+        const appData = {
+            id:String(proj.id), name:proj.name, title:proj.name,
+            description:proj.description || '', tags:proj.tags || '',
+            pythonCode:proj.pythonCode || '', htmlCode:proj.htmlCode || '',
+            // Do not inherit Studio's connector route or founder engine URL.
+            // The published runtime resolves its own quantum-app CPU/QPU assignments.
+            serverUrl:proj.serverUrl || '',
+            duration:proj.duration || 8,
+            nexusModule:'quantum-app'
         };
-        if (existingIndex !== -1) {
-            pendingApps[existingIndex] = newEntry;
-        } else {
-            pendingApps.push(newEntry);
-        }
-        localStorage.setItem('qcol_pending_apps', JSON.stringify(pendingApps));
-        
-        // 2. 🔥 SINCRONIZAR CON LA NUBE - Enviar mensaje al Puzzle (padre)
+        publishInFlight = true;
+        publishRequestId = requestId;
+        if (publishTimeout) clearTimeout(publishTimeout);
+        publishTimeout = setTimeout(() => {
+            if (!publishInFlight || publishRequestId !== requestId) return;
+            if (window.parent !== window) sendToParent({ type:'QCOL_STUDIO_SYNC_CANCEL', requestId });
+            publishInFlight = false; publishRequestId = null; publishTimeout = null;
+            document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
+            notify('No publication confirmation arrived. Check Quantum Publish before retrying; your private project remains saved.', 7000);
+        }, 60000);
+        document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = true; });
         if (window.parent !== window) {
-            // Estamos dentro del iframe, enviamos mensaje al Puzzle
-            const message = {
-                type: 'QCOL_STUDIO_SYNC_APP',
-                appId: proj.id,
-                appData: {
-                    id: proj.id,
-                    name: proj.name,
-                    title: proj.name,
-                    description: '',
-                    tags: '',
-                    pythonCode: proj.pythonCode || '',
-                    htmlCode: proj.htmlCode || '',
-                    serverUrl: proj.serverUrl || (window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : '') || '',
-                    duration: 8
-                }
-            };
-            
-            if (parentOrigin) {
-                window.parent.postMessage(message, parentOrigin);
-                notify(`☁️ Enviando "${proj.name}" a la nube...`);
-            } else {
-                // Fallback: si no hay parentOrigin, intentar con '*'
-                window.parent.postMessage(message, '*');
-                notify(`☁️ Enviando "${proj.name}" a la nube...`);
-            }
-        } else {
-            // Modo standalone: usar window.quantumSync directamente
-            if (window.quantumSync && window.quantumSync.isReady) {
-                try {
-                    window.quantumSync.submitApp({
-                        id: proj.id,
-                        name: proj.name,
-                        title: proj.name,
-                        description: '',
-                        tags: '',
-                        pythonCode: proj.pythonCode || '',
-                        htmlCode: proj.htmlCode || '',
-                        serverUrl: proj.serverUrl || (window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : '') || '',
-                        duration: 8
-                    }).then(() => {
-                        notify(`☁️ App "${proj.name}" enviada a la nube (pendiente)`);
-                    }).catch((err) => {
-                        console.warn('⚠️ No se pudo sincronizar con la nube:', err);
-                        notify(`📦 App "${proj.name}" guardada localmente (sin conexión a la nube)`);
-                    });
-                } catch (error) {
-                    console.warn('⚠️ No se pudo sincronizar con la nube:', error);
-                    notify(`📦 App "${proj.name}" guardada localmente (sin conexión a la nube)`);
-                }
-            } else {
-                notify(`📦 App "${proj.name}" guardada localmente.`, 3000);
-            }
+            sendToParent({ type:'QCOL_STUDIO_SYNC_APP', requestId, appId:String(proj.id), appData });
+            notify('Sending application to the shared Quantum Publish service…', 5000);
+            return;
         }
-        
-        // 3. También enviar el mensaje original QCOL_LAUNCH_QUANTUM_APP
-        if (window.parent !== window && parentOrigin) {
-            const launchMessage = {
-                type: 'QCOL_LAUNCH_QUANTUM_APP',
-                appId: proj.id,
-                appTitle: proj.name,
-                appMetadata: {
-                    name: proj.name,
-                    pythonCode: proj.pythonCode,
-                    htmlCode: proj.htmlCode,
-                    serverUrl: proj.serverUrl || (window.QuOLabNexusCore && window.QuOLabNexusCore.getEngineUrl ? window.QuOLabNexusCore.getEngineUrl() : '') || '',
-                    createdAt: proj.createdAt
-                }
-            };
-            sendToParent(launchMessage);
+        const sync = window.quantumSync;
+        if (!sync || !sync.isReady || typeof sync.publishApp !== 'function') {
+            publishInFlight = false; publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
+            document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
+            notify('Publication service unavailable. Your private project was not changed.', 6000);
+            return;
         }
+        sync.publishApp(appData, { approve:false }).then(result => {
+            publishInFlight = false; publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
+            document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
+            notify(result.publicationStatus === 'published'
+                ? 'Application published in the public repository.'
+                : 'Application submitted to Quantum Publish for review.', 6000);
+        }).catch(error => {
+            publishInFlight = false; publishRequestId = null;
+            if (publishTimeout) clearTimeout(publishTimeout);
+            publishTimeout = null;
+            document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
+            notify('Publication failed: ' + String(error.message || error) + '. Your private project remains saved.', 6500);
+        });
     }
-
     function editProject(id) {
         const proj = projects.find(p => p.id === id);
         if (!proj) return;
@@ -1414,7 +1395,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
         }
         const hardwareSelect = document.getElementById('nexus-hardware-select');
         if (hardwareSelect) hardwareSelect.addEventListener('change', () => {
-            currentNexusRoute = Object.assign({module:'quantum-app-studio',slot:'cpu',connector:''}, currentNexusRoute || {}, {slot:hardwareSelect.value,connector:''});
+            currentNexusRoute = Object.assign({module:'quantum-app-studio',slot:'cpu',connector:''}, currentNexusRoute || {}, {module:'quantum-app-studio',slot:hardwareSelect.value,connector:''});
         });
         document.getElementById('save-project-editor').onclick = saveCurrentEdit;
         document.getElementById('back-to-repo-editor').onclick = () => showScreen('repo');

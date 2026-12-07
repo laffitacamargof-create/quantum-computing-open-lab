@@ -22,11 +22,10 @@
   const VERSION = '1.3.0';
   const SCRIPT_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || (root.location && root.location.href) || '';
   const LS_STORE = 'nexus_connectors_v1';
-  const LS_ASSIGNMENTS = 'nexus_assignments_v1';
-  const LS_BRIDGE = 'nexus_bridge_v1';
+    const LS_BRIDGE = 'nexus_bridge_v1';
 
   /* ───────────────────────── catalogues ───────────────────────── */
-  const TOOLS = { open_lab: 'Quantum Open Lab', notebook: 'Quantum Notebook', apps: 'Quantum Puzzle', app_studio: 'Quantum App Studio', chat: 'QNexusAi' };
+  const TOOLS = { open_lab: 'Quantum Open Lab', notebook: 'Quantum Notebook', apps: 'Quantum Puzzle', published_app:'Published Quantum Apps', app_studio: 'Quantum App Studio', chat: 'QNexusAi' };
   const PERMS = {
     'ble.scan': 'Scan for Bluetooth devices',
     'ble.link': 'Connect to / disconnect from devices',
@@ -37,6 +36,9 @@
     'file.read': 'Read files in the connector folder',
     'file.write': 'Write files in the connector folder',
     'net.http': 'Make outgoing HTTPS requests',
+    cpu: 'Serve CPU execution requests',
+    qpu: 'Serve QPU execution requests',
+    storage: 'Serve Storage requests',
   };
   const PROVIDERS = {
     deepseek: { label: 'DeepSeek', url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
@@ -113,7 +115,7 @@
      Everything a user creates stays on THIS device unless they explicitly share a local connector. */
   const listeners = new Set();
   let bc = null;
-  try { bc = new BroadcastChannel('nexus'); bc.onmessage = () => emitChange(true); } catch (e) {}
+  try { bc = new BroadcastChannel('nexus'); bc.onmessage = (event) => { const data=event && event.data || {}; emitChange(true); if (data.type === 'routes-updated' && typeof Assignments !== 'undefined' && Assignments._ready) Assignments.flush().then(() => Assignments.refresh({routesOnly:true})).catch(() => {}); }; } catch (e) {}
   root.addEventListener && root.addEventListener('storage', (e) => { if (e.key === LS_STORE) emitChange(true); });
   function emitChange(remote) { listeners.forEach(f => { try { f(remote) } catch (e) {} }); }
   const Store = {
@@ -127,7 +129,7 @@
       this.save(l); return rec;
     },
     patch(id, fn) { const r = this.get(id); if (!r) return null; fn(r); return this.upsert(r); },
-    remove(id) { this.save(this.all().filter(r => r.id !== id)); try { Assignments.remove(id); } catch (_) {} },
+    remove(id) { const target=String(id||''); this.save(this.all().filter(r => String(r.id)!==target)); Assignments.remove(target); },
     byKind(k) { return this.all().filter(r => r.kind === k); },
     subscribe(f) { listeners.add(f); return () => listeners.delete(f); },
   };
@@ -206,9 +208,9 @@
       const records = Store.byKind(kind).filter(r => (id ? r.id === id : true) && this.allowed(r, tool))
         .sort((a, b) => (a.usage === 'always' ? 0 : 1) - (b.usage === 'always' ? 0 : 1) ||
           String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
-      // AI is a single active route to QNexusAi. External hardware/storage
-      // connectors retain their multi-slot behavior (notably Quantum Puzzle).
-      return kind === 'ai' ? records.slice(0, 1) : records;
+      // AI providers form an ordered failover pool; hardware/storage retain their slot rules.
+      if (kind === 'ai') records.sort((a,b) => Number(a.ai && a.ai.priority || 100) - Number(b.ai && b.ai.priority || 100));
+      return records;
     },
     pick(kind, tool, id) { return this.list(kind, tool, id)[0] || null; },
     consume(rec) { if (rec && rec.usage === 'once') Store.patch(rec.id, r => { r.usage = 'off'; r.usedAt = now(); }); },
@@ -272,40 +274,30 @@
     setActive(id, active) {
       const selected = Store.get(id);
       if (!selected || selected.kind !== 'ai') throw NexusError('missing', 'AI connector not found');
-      if (active) Store.byKind('ai').forEach(r => { if (r.id !== id && r.usage !== 'off') Store.patch(r.id, x => { x.usage = 'off'; }); });
       Store.patch(id, r => { r.usage = active ? 'always' : 'off'; if (active) delete r.usedAt; });
       emitChange(false);
+      if (root.QuOLabNexusConnectors && root.QuOLabNexusConnectors.CloudStore) {
+        root.QuOLabNexusConnectors.CloudStore.save(Store.get(id)).catch(error => console.warn('[Nexus] AI provider state could not sync:', error));
+      }
       return { id, usage: active ? 'always' : 'off' };
     },
     async chat(o) {
       const connectors = Policy.list('ai', o.tool || 'chat', o.connector);
       if (!connectors.length) throw NexusError('no-connector', 'No AI connector is enabled for ' + (TOOLS[o.tool] || o.tool));
-      const failures = [], controllers = connectors.map(() => new AbortController());
-      // AI requests are intentionally fanned out: every enabled provider gets the
-      // same prompt, and the first valid answer wins. Losing browser requests are
-      // aborted as soon as possible; providers may still bill a request already received.
-      const reservations = new Map();
-      const attempts = connectors.map((rec, index) => {
-        let reservation;
-        try { reservation = reserveOnce(rec); reservations.set(rec.id, reservation); }
-        catch (error) { failures.push({id:rec.id,name:rec.name,provider:rec.ai.provider,error:error.message}); return Promise.reject(error); }
-        return this._call(rec, Object.assign({}, o, { signal:controllers[index].signal }))
-          .then(text => { reservation.commit(); return { text, rec }; })
-          .catch(error => {
-            reservation.release();
-            failures.push({ id:rec.id, name:rec.name, provider:rec.ai.provider, error:String(error && error.message || error) });
-            throw error;
-          });
-      });
-      try {
-        const winner = await Promise.any(attempts);
-        controllers.forEach((controller, index) => { if (connectors[index].id !== winner.rec.id) { controller.abort(); const r=reservations.get(connectors[index].id); if(r) r.release(); } });
-        return { text:winner.text, connector:winner.rec.id, name:winner.rec.name, provider:winner.rec.ai.provider,
-          model:winner.rec.ai.model || '', parallel:true, providers:connectors.map(r => r.name), failed:failures };
-      } catch (_) {
-        const summary = failures.map(x => x.name + ' (' + x.provider + '): ' + x.error).join(' | ');
-        throw NexusError('all-connectors-failed', 'All enabled AI connectors failed. ' + summary, { attempted:failures });
+      const failures = [];
+      // Ordered failover: each provider is tried by its saved Supabase priority.
+      // A provider is never selected or activated silently; only this request advances.
+      for (const rec of connectors) {
+        try {
+          const text = await this._call(rec, o);
+          return { text, connector:rec.id, name:rec.name, provider:rec.ai.provider,
+            model:rec.ai.model || '', parallel:false, providers:connectors.map(x => x.name), failed:failures };
+        } catch (error) {
+          failures.push({ id:rec.id, name:rec.name, provider:rec.ai.provider, error:String(error && error.message || error) });
+        }
       }
+      const summary = failures.map(x => x.name + ' (' + x.provider + '): ' + x.error).join(' | ');
+      throw NexusError('all-connectors-failed', 'All enabled AI providers failed in priority order. ' + summary, { attempted:failures });
     },
     async test(id) { // does not consume "once"
       const rec = Store.get(id); if (!rec) throw NexusError('missing', 'Connector not found');
@@ -457,8 +449,10 @@
       if (!rec || rec.kind !== 'loc') throw NexusError('no-connector', 'Local connector not found');
       if (o.tool === 'chat' || (rec.tools || []).includes('chat')) throw NexusError('denied', 'QNexusAi can only connect to AI API connectors');
       if (!rec.loc.installed) throw NexusError('not-installed', '"' + rec.name + '" is not installed on this computer');
-      if (!(rec.loc.perms && rec.loc.perms[o.tool])) throw NexusError('denied', '"' + rec.name + '" does not serve ' + (TOOLS[o.tool] || o.tool));
-      const j = await Bridge.callRaw(rec.id, o.tool, o.action, o.args);
+      const allowed = rec.loc.perms && rec.loc.perms[o.tool];
+      if (!Array.isArray(allowed)) throw NexusError('denied', '"' + rec.name + '" does not serve ' + (TOOLS[o.tool] || o.tool));
+      if (o.resourceKind && !allowed.includes(String(o.resourceKind))) throw NexusError('denied', '"' + rec.name + '" does not provide the ' + o.resourceKind + ' resource slot for ' + o.tool);
+      const j = await Bridge.callRaw(rec.id, o.tool, o.action, o.args || {});
       if (!j.ok) throw NexusError(j.code || 'connector', j.error || 'Connector error');
       return j.result;
     },
@@ -481,7 +475,7 @@
       if (this._tried) return this.ready;
       this._tried = true;
       try {
-        const m = await import(new URL('supabase-config.js', SCRIPT_URL).href);
+        const m = await import(new URL('quolab-nexus-supabase-config.js', SCRIPT_URL).href);
         const c = m.SUPABASE_CONFIG || {};
         this._cfg = { url: c.supabaseUrl, anon: c.supabaseAnonKey };
         this.ready = !!(this._cfg.url && this._cfg.anon);
@@ -580,44 +574,246 @@
 
   const SLOT_RULES = {
     open_lab:{cpu:1,qpu:1,storage:1}, notebook:{cpu:1,qpu:1,storage:1},
-    apps:{cpu:Infinity,qpu:Infinity,storage:0}, app_studio:{cpu:1,qpu:1,storage:1}
+    apps:{cpu:Infinity,qpu:Infinity,storage:Infinity}, published_app:{cpu:1,qpu:1,storage:1}, app_studio:{cpu:1,qpu:1,storage:1}
   };
-  const TOOL_MODULE = {open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',app_studio:'quantum-app-studio'};
+  const TOOL_MODULE = {open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',published_app:'quantum-app',app_studio:'quantum-app-studio'};
   const ASSIGN_KIND = {classical:'cpu',quantum:'qpu',storage:'storage'};
+  // Private local connector assignments are device-specific and never written to Supabase.
+  const LocalAssignments = {
+    _key(moduleId, kind) { return String(moduleId) + '.' + String(kind); },
+    _read() { try { const value = JSON.parse(root.localStorage.getItem('nexus_local_resource_routes_v1') || '{}'); return value && typeof value === 'object' ? value : {}; } catch (_) { return {}; } },
+    _write(value) { try { root.localStorage.setItem('nexus_local_resource_routes_v1', JSON.stringify(value)); } catch (_) {} },
+    get(moduleId, kind) { const value = this._read()[this._key(moduleId, kind)]; return Array.isArray(value) ? value.map(String) : (value ? [String(value)] : []); },
+    set(moduleId, kind, ids) { const all = this._read(), key = this._key(moduleId, kind), next = Array.from(new Set((Array.isArray(ids) ? ids : (ids ? [ids] : [])).map(String).filter(Boolean))); if (next.length) all[key] = next; else delete all[key]; this._write(all); return next; },
+    remove(ids) { const remove = new Set((Array.isArray(ids) ? ids : [ids]).map(String)); const all = this._read(); let changed = false; Object.keys(all).forEach(key => { const current = Array.isArray(all[key]) ? all[key].map(String) : []; const next = current.filter(id => !remove.has(id)); if (next.length !== current.length) { changed = true; if (next.length) all[key] = next; else delete all[key]; } }); if (changed) this._write(all); return changed; },
+  };
+  function resolveConnectorRecord(id) {
+    const key = String(id || '');
+    return Store.get(key) || Store.all().find(record => record.kind === 'loc' && record.loc && String(record.loc.catalogId || '') === key) || null;
+  }
+  function connectorRouteId(record) {
+    return record && record.kind === 'loc' && record.loc && record.loc.origin === 'community'
+      ? String(record.loc.catalogId || record.id) : String(record && record.id || '');
+  }
+  function isPrivateLocalConnector(record) {
+    return !!(record && record.kind === 'loc' && (!record.loc || record.loc.origin !== 'community'));
+  }
   const Assignments = {
-    all() { try { return JSON.parse(localStorage.getItem(LS_ASSIGNMENTS) || '{}') || {}; } catch (_) { return {}; } },
-    // Effective route of a tool slot. An explicit assignment wins. When the slot is unassigned (or only
-    // says 'founder') but the user enabled an external connector for this tool (record.tools), that
-    // connector is used; Founder is used only when no connector is attached to the tool.
-    get(moduleId, kind) {
-      const a = this.all(); const v = a[moduleId] && a[moduleId][kind];
-      if (v != null && v !== 'founder' && !(Array.isArray(v) && !v.length)) return v;
-      const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
-      if (rule && Object.prototype.hasOwnProperty.call(rule, kind)) {
-        const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
-        const ids = Store.byKind('ext').filter(r => r.usage !== 'off' && r.ext && r.ext.category === expected && (r.tools || []).includes(tool))
-          .sort((x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || ''))).map(r => r.id).slice(0, rule[kind]);
-        if (ids.length) return rule[kind] === 1 ? ids[0] : ids;
+    _cache: Object.create(null),
+    _revision: Object.create(null),
+    _ready: false,
+    _loading: null,
+    _writeQueue: Promise.resolve(),
+    _pendingVersion: Object.create(null),
+    _lastError: null,
+    _sessionKey: 'quolab_nexus_ai_auth_v1',
+    async _accessToken() {
+      if (!(await Community.init())) throw NexusError('routes-config', 'Supabase routing is not configured.');
+      const key = this._sessionKey, nowSec = Math.floor(Date.now() / 1000);
+      let session = null;
+      try { session = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (_) {}
+      if (session && session.access_token && Number(session.expires_at || 0) > nowSec + 60) return session.access_token;
+      if (session && session.refresh_token) {
+        try {
+          const response = await fetch(Community._cfg.url + '/auth/v1/token?grant_type=refresh_token', {
+            method:'POST', headers:{ apikey:Community._cfg.anon, 'Content-Type':'application/json' },
+            body:JSON.stringify({ refresh_token:session.refresh_token }), signal:AbortSignal.timeout(12000)
+          });
+          const data = await response.json();
+          if (response.ok && data.access_token && data.refresh_token) {
+            session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
+            sessionStorage.setItem(key, JSON.stringify(session));
+            return session.access_token;
+          }
+        } catch (_) {}
+        try { sessionStorage.removeItem(key); } catch (_) {}
       }
-      return 'founder';
+      const response = await fetch(Community._cfg.url + '/auth/v1/signup', {
+        method:'POST', headers:{ apikey:Community._cfg.anon, 'Content-Type':'application/json' },
+        body:JSON.stringify({ data:{ app:'quolab-nexus-connector-routing' } }), signal:AbortSignal.timeout(12000)
+      });
+      const data = await response.json();
+      if (!response.ok || !data.access_token || !data.refresh_token) {
+        throw NexusError('routes-auth', 'Supabase authentication is required to load and save connector routes: ' + String(data.message || data.msg || data.error_description || 'authentication unavailable'));
+      }
+      session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
+      sessionStorage.setItem(key, JSON.stringify(session));
+      return session.access_token;
+    },
+    async _headers() {
+      const token = await this._accessToken();
+      return { apikey:Community._cfg.anon, Authorization:'Bearer ' + token, 'Content-Type':'application/json', Prefer:'return=representation' };
+    },
+    _key(moduleId, kind) { return String(moduleId) + '.' + String(kind); },
+    _shape(rows) {
+      const cache = Object.create(null), revisions = Object.create(null);
+      (Array.isArray(rows) ? rows : []).forEach(row => {
+        const key = this._key(row.module_id, row.resource_kind);
+        const ids = Array.isArray(row.connector_ids) ? row.connector_ids.filter(x => typeof x === 'string' && x) : [];
+        cache[key] = ids.length ? (ids.length === 1 && row.module_id !== 'quantum-puzzle' ? ids[0] : ids) : 'founder';
+        revisions[key] = Number(row.revision || 1);
+      });
+      this._cache = cache; this._revision = revisions;
+    },
+    async init(options) {
+      const force = !!(options && options.force);
+      if (this._loading) {
+        if (!force) return this._loading;
+        await this._loading.catch(() => {});
+      }
+      if (this._loading) return this._loading;
+      if (this._ready && !force) return true;
+      this._loading = (async () => {
+        try {
+          const headers = await this._headers();
+          const url = Community._cfg.url + '/rest/v1/nexus_connector_routes?select=module_id,resource_kind,connector_ids,revision';
+          const response = await fetch(url, { headers, signal:AbortSignal.timeout(15000), cache:'no-store' });
+          if (!response.ok) {
+            const detail = await response.text();
+            throw NexusError('routes-load', 'Cannot load authoritative Supabase connector routes (HTTP ' + response.status + '): ' + detail.slice(0,240));
+          }
+          this._shape(await response.json());
+          if (!(options && options.routesOnly)) await CloudStore.load();
+          this._ready = true; this._lastError = null;
+          this.startAutoRefresh();
+          emitChange(true);
+          return true;
+        } catch (error) {
+          this._ready = false; this._lastError = error;
+          throw error;
+        } finally { this._loading = null; }
+      })();
+      return this._loading;
+    },
+    async refresh(options) { return this.init(Object.assign({}, options || {}, { force:true })); },
+    _pollTimer: null,
+    _pollBusy: false,
+    startAutoRefresh() {
+      // Route rows live in Supabase, so BroadcastChannel alone cannot keep
+      // other devices/tabs synchronized. Poll the authoritative rows every 10s.
+      if (!root.document || !root.setInterval || this._pollTimer) return;
+      const refreshVisible = async () => {
+        if (this._pollBusy || !this._ready || root.document.visibilityState === 'hidden') return;
+        this._pollBusy = true;
+        try {
+          // Never let a poll race an optimistic route write or replace its cache.
+          await this.flush();
+          await this.refresh({ routesOnly:true });
+        } catch (error) {
+          this._lastError = error;
+        } finally { this._pollBusy = false; }
+      };
+      this._pollTimer = root.setInterval(refreshVisible, 10000);
+      root.document.addEventListener('visibilitychange', () => {
+        if (root.document.visibilityState === 'visible') refreshVisible();
+      });
+      root.addEventListener && root.addEventListener('focus', refreshVisible);
+    },
+    async flush() { await this._writeQueue; return true; },
+    all() {
+      if (!this._ready) return {};
+      const out = {};
+      Object.keys(TOOL_MODULE).forEach(tool => {
+        const moduleId = TOOL_MODULE[tool], slots = {};
+        Object.keys(SLOT_RULES[tool] || {}).forEach(kind => {
+          const value = this._cache[this._key(moduleId,kind)];
+          if (value !== undefined) slots[kind] = Array.isArray(value) ? value.slice() : value;
+        });
+        out[moduleId] = slots;
+      });
+      return out;
+    },
+    get(moduleId, kind) {
+      if (!this._ready) throw NexusError('routes-not-ready', 'The latest connector route has not been loaded from Supabase. The request was stopped to prevent use of an old route.');
+      const key = this._key(moduleId,kind);
+      const value = this._cache[key];
+      return value == null || value === 'founder' || (Array.isArray(value) && !value.length) ? 'founder' : (Array.isArray(value) ? value.slice() : value);
     },
     set(moduleId, kind, value) {
+      if (!this._ready) throw NexusError('routes-not-ready', 'Cannot change connector routes until the latest Supabase configuration has loaded.');
       const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
       if (!rule || !Object.prototype.hasOwnProperty.call(rule, kind)) throw NexusError('slot', 'This tool does not support the ' + kind + ' slot.');
+      const key = this._key(moduleId,kind);
+      const previousValue = this._cache[key];
+      const previousIds = previousValue == null || previousValue === 'founder' ? [] : (Array.isArray(previousValue) ? previousValue : [previousValue]).map(String);
       if (value !== 'founder') {
-        const ids = Array.isArray(value) ? Array.from(new Set(value)) : [value], max = rule[kind];
+        const ids = Array.isArray(value) ? Array.from(new Set(value.map(x => String(x || '').trim()).filter(Boolean))) : [String(value || '').trim()].filter(Boolean), max = rule[kind];
         const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
         if (ids.length > max) throw NexusError('slot-full', tool + ' only allows ' + max + ' ' + kind.toUpperCase() + ' connector(s).');
-        for (const id of ids) { const rec = Store.get(id); if (!rec || rec.kind !== 'ext' || !rec.ext || rec.ext.category !== expected || rec.usage === 'off') throw NexusError('assignment', 'The assigned connector is missing, disabled, or has the wrong category.'); }
+        for (const id of ids) {
+          const rec = Store.get(id);
+          const retainedDisabled = previousIds.includes(id);
+          if (!rec || rec.kind !== 'ext' || !rec.ext || rec.ext.category !== expected || (rec.usage === 'off' && !retainedDisabled)) throw NexusError('assignment', 'The assigned connector is missing, disabled, or has the wrong category.');
+        }
         value = max === 1 ? (ids[0] || 'founder') : ids;
       }
-      if (value === 'founder') { // returning to Founder detaches every connector of that slot from the tool
-        const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
-        Store.byKind('ext').filter(r => r.ext && r.ext.category === expected && (r.tools || []).includes(tool)).forEach(r => Store.patch(r.id, x => { x.tools = (x.tools || []).filter(t => t !== tool); }));
-      }
-      const a = this.all(); a[moduleId] = Object.assign({}, a[moduleId] || {}, { [kind]: value }); localStorage.setItem(LS_ASSIGNMENTS, JSON.stringify(a));
-      if (value !== 'founder') { try { localStorage.removeItem('nexus_founder_fallback_v1:' + moduleId + ':' + kind); } catch (_) {} }
-      emitChange(false); return value;
+      const previous = this._cache[key] == null ? 'founder' : this._cache[key];
+      const next = value === 'founder' ? 'founder' : (Array.isArray(value) ? Array.from(new Set(value.map(String))) : String(value));
+      const ids = next === 'founder' ? [] : (Array.isArray(next) ? next.slice() : [next]);
+      // Keep connector-card tool labels derived from the exact slot assignment.
+      // Replacing a route removes only this tool's tag from displaced connectors.
+      const nextSet = new Set(ids);
+      previousIds.filter(id => !nextSet.has(id)).forEach(id => Store.patch(id, rec => {
+        rec.tools = (rec.tools || []).filter(t => t !== tool);
+      }));
+      ids.forEach(id => Store.patch(id, rec => {
+        rec.tools = Array.from(new Set([...(rec.tools || []), tool]));
+      }));
+      this._cache[key] = next;
+      const version = this._pendingVersion[key] = Number(this._pendingVersion[key] || 0) + 1;
+      if (next !== 'founder') { try { localStorage.removeItem('nexus_founder_fallback_v1:' + moduleId + ':' + kind); } catch (_) {} }
+      this._writeQueue = this._writeQueue.catch(() => {}).then(async () => {
+        try {
+          const headers = await this._headers();
+          const revision = Number(this._revision[key] || 0);
+          const response = await fetch(Community._cfg.url + '/rest/v1/rpc/nexus_set_connector_route', {
+            method:'POST', headers,
+            body:JSON.stringify({ p_module_id:moduleId, p_resource_kind:kind, p_connector_ids:ids, p_expected_revision:revision }),
+            signal:AbortSignal.timeout(15000)
+          });
+          const payload = await response.json().catch(() => null);
+          if (!response.ok) {
+            if (response.status === 409 || /Route changed in another session/i.test(JSON.stringify(payload))) {
+              throw NexusError('route-conflict', 'This route was changed in another tab or device. The latest Supabase selection has been reloaded; review it before saving again.');
+            }
+            throw NexusError('routes-save', 'Supabase rejected the connector route (HTTP ' + response.status + '): ' + String(payload && (payload.message || payload.details) || 'unknown error'));
+          }
+          const row = Array.isArray(payload) ? payload[0] : payload;
+          if (!row || !Number(row.revision)) throw NexusError('routes-save', 'Supabase did not confirm the saved connector route.');
+          this._revision[key] = Number(row.revision);
+          // An older queued write must never overwrite a newer optimistic selection.
+          if (this._pendingVersion[key] === version) {
+            this._cache[key] = ids.length ? (ids.length === 1 && moduleId !== 'quantum-puzzle' ? ids[0] : ids) : 'founder';
+          }
+          this._lastError = null;
+          try { bc && bc.postMessage({ type:'routes-updated', moduleId, kind, revision:Number(row.revision) }); } catch (_) {}
+          emitChange(false);
+        } catch (error) {
+          this._lastError = error;
+          // Recover the authoritative route before the next queued write, then
+          // reconcile the card metadata so failed writes cannot leave old tool tags.
+          await this.refresh().catch(() => {});
+          if (this._ready) {
+            const authoritative = this._cache[key];
+            const authoritativeIds = authoritative == null || authoritative === 'founder'
+              ? [] : (Array.isArray(authoritative) ? authoritative : [authoritative]).map(String);
+            const keep = new Set(authoritativeIds);
+            const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
+            Store.byKind('ext').filter(rec => rec.ext && rec.ext.category === expected).forEach(rec => {
+              const hasTool = (rec.tools || []).includes(tool), shouldHaveTool = keep.has(String(rec.id));
+              if (hasTool !== shouldHaveTool) Store.patch(rec.id, current => {
+                current.tools = shouldHaveTool
+                  ? Array.from(new Set([...(current.tools || []), tool]))
+                  : (current.tools || []).filter(name => name !== tool);
+              });
+            });
+          }
+          emitChange(true);
+          throw error;
+        }
+      });
+      emitChange(false);
+      return next;
     },
     bind(connectorId, tool, kind) {
       const moduleId = TOOL_MODULE[tool], rec = Store.get(connectorId), rule = SLOT_RULES[tool];
@@ -650,35 +846,258 @@
       return true;
     },
     remove(connectorId) {
-      const a = this.all();
-      Object.keys(a).forEach(mod => Object.keys(a[mod] || {}).forEach(kind => {
-        const v = a[mod][kind], ids = Array.isArray(v) ? v.filter(id => id !== connectorId) : v === connectorId ? [] : null;
-        if (ids) a[mod][kind] = ids.length ? ids : 'founder';
-      }));
-      localStorage.setItem(LS_ASSIGNMENTS, JSON.stringify(a)); emitChange(false);
+      const target = String(connectorId || '');
+      if (!target) return false;
+      let changed = false;
+      Object.keys(this._cache).forEach(key => {
+        const value = this._cache[key];
+        const current = value === 'founder' || value == null ? [] : (Array.isArray(value) ? value : [value]).map(String);
+        if (!current.includes(target)) return;
+        const next = current.filter(id => String(id) !== target);
+        const [moduleId,kind] = key.split('.');
+        this.set(moduleId,kind,next.length ? next : 'founder');
+        changed = true;
+      });
+      return changed;
     },
     normalize() {
-      const assignments = this.all();
+      if (!this._ready) throw NexusError('routes-not-ready', 'Cannot normalize routes before Supabase synchronization.');
       Object.keys(TOOL_MODULE).forEach(tool => {
-        const moduleId = TOOL_MODULE[tool], rule = SLOT_RULES[tool], slots = assignments[moduleId] || {};
+        const moduleId = TOOL_MODULE[tool], rule = SLOT_RULES[tool];
         Object.keys(rule).forEach(kind => {
-          const value = slots[kind];
-          if (value == null || value === 'founder') return;
-          const ids = Array.isArray(value) ? value.slice() : [value];
-          const kept = ids.slice(0, rule[kind]);
-          const dropped = ids.slice(rule[kind]);
-          slots[kind] = kept.length ? (rule[kind] === 1 ? kept[0] : kept) : 'founder';
-          dropped.forEach(id => Store.patch(id, rec => { rec.tools = (rec.tools || []).filter(t => t !== tool); }));
+          const value = this.get(moduleId,kind);
+          if (value === 'founder') return;
+          const ids = Array.isArray(value) ? value.slice(0,rule[kind]) : [value];
+          const kept = ids.filter(id => Store.get(id));
+          const next = kept.length ? (rule[kind] === 1 ? kept[0] : kept) : 'founder';
+          if (JSON.stringify(value) !== JSON.stringify(next)) this.set(moduleId,kind,next);
         });
-        assignments[moduleId] = slots;
       });
-      localStorage.setItem(LS_ASSIGNMENTS, JSON.stringify(assignments));
-      emitChange(false);
-      return assignments;
+      return this.all();
     },
     resolve(moduleId, kind) { const value = this.get(moduleId, kind); if (value === 'founder') return null; return (Array.isArray(value) ? value : [value]).map(id => Store.get(id)).filter(Boolean); }
   };
-  async function validateAssignedRoute(moduleId, kind, tool) {
+  // Cloud-backed external API and AI connector metadata. Local/private connectors
+  // remain device-only; credentials are written to Supabase Vault, never to config JSON.
+  const CloudStore = {
+    _loadedAt: 0,
+    _userId(token) {
+      try { const part = String(token || '').split('.')[1]; const json = JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/'))); return String(json.sub || ''); } catch (_) { return ''; }
+    },
+    async _request(path, options) {
+      const headers = await Assignments._headers();
+      const response = await fetch(Community._cfg.url + path, Object.assign({
+        headers, signal:AbortSignal.timeout(20000), cache:'no-store'
+      }, options || {}));
+      const body = await response.text();
+      let data = null; try { data = body ? JSON.parse(body) : null; } catch (_) {}
+      if (!response.ok) throw NexusError('cloud-connectors', 'Supabase connector store rejected the request (HTTP ' + response.status + '): ' + String(data && (data.message || data.details) || body || 'unknown error'));
+      return data;
+    },
+    async load() {
+      if (this._loadedAt && Date.now() - this._loadedAt < 5000) return true;
+      if (!(await Community.init())) return false;
+      const token = await Assignments._accessToken();
+      const userId = this._userId(token);
+      if (!userId) throw NexusError('cloud-connectors-auth', 'A valid Supabase session is required to load cloud connectors.');
+      const rows = await this._request('/rest/v1/nexus_user_api_connections?select=id,user_id,service_kind,provider,endpoint_url,model,auth_type,secret_ref,display_name,enabled,config,created_at,updated_at&order=created_at.asc', { method:'GET' });
+      const seen = new Set();
+      for (const row of (Array.isArray(rows) ? rows : [])) {
+        if (String(row.user_id) !== userId) continue;
+        const old = Store.get(row.id), cfg = row.config && typeof row.config === 'object' ? row.config : {};
+        const kind = row.service_kind === 'ai' ? 'ai' : 'ext';
+        const cloudCategory = ({cpu:'classical',qpu:'quantum',storage:'storage',external:'external'})[row.service_kind] || row.service_kind;
+        const auth = ({api_key:'apikey',bearer:'bearer',basic:'basic',oauth:'bearer',none:'none'})[row.auth_type] || 'none';
+        const rec = Object.assign({}, old || {}, {
+          id:row.id, kind, name:row.display_name || row.provider || 'Cloud connector',
+          usage:row.enabled ? ((old && old.usage) || 'always') : 'off',
+          createdAt:(old && old.createdAt) || row.created_at, updatedAt:row.updated_at,
+          cloud:true, cloudSecretAvailable:false,
+          tools:Array.isArray(cfg.tools) ? cfg.tools : (old && old.tools) || []
+        });
+        if (kind === 'ext') rec.ext = Object.assign({}, cfg, { category:cloudCategory, baseUrl:row.endpoint_url, auth });
+        else rec.ai = Object.assign({}, cfg, { provider:row.provider, baseUrl:row.endpoint_url, model:row.model, auth });
+        if (row.secret_ref) {
+          try {
+            const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-connector-vault', {
+              method:'POST',
+              headers:{ apikey:Community._cfg.anon, Authorization:'Bearer ' + token, 'Content-Type':'application/json' },
+              body:JSON.stringify({ connector_id:row.id }),
+              signal:AbortSignal.timeout(15000)
+            });
+            const secretPayload = await response.json().catch(() => null);
+            if (!response.ok || !secretPayload || typeof secretPayload.secret !== 'string') {
+              throw new Error(String(secretPayload && secretPayload.error || 'Vault credential could not be restored'));
+            }
+            if (auth === 'basic') {
+              const pair = JSON.parse(secretPayload.secret);
+              rec.secrets = { user:await Vault.seal(String(pair.user || '')), pass:await Vault.seal(String(pair.pass || '')) };
+            } else if (kind === 'ai') {
+              rec.secrets = { apiKey:await Vault.seal(secretPayload.secret) };
+            } else if (auth !== 'none') {
+              rec.secrets = { secret:await Vault.seal(secretPayload.secret) };
+            }
+            rec.cloudSecretAvailable = true;
+          } catch (error) {
+            // Metadata remains visible, but execution fails closed until the owner can restore credentials.
+            rec.cloudSecretAvailable = false;
+            rec.cloudSecretError = String(error && error.message || error);
+          }
+        } else if (auth === 'none') {
+          rec.cloudSecretAvailable = true;
+        }
+        Store.upsert(rec); seen.add(String(row.id));
+      }
+      // One-time migration of existing external/AI connector metadata from this device
+      // into the authenticated user's Supabase account. Local connector packages stay local.
+      let anonymousSession = false;
+      try {
+        const part = String(token).split('.')[1] || '';
+        const jwt = JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/')));
+        anonymousSession = jwt.is_anonymous === true;
+      } catch (_) {}
+      if (!anonymousSession) {
+        const unsynced = Store.all().filter(r => ['ext','ai'].includes(r.kind) && !r.cloud)
+          .sort((a,b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+        let nextAiPriority = Math.max(90, ...Store.byKind('ai').map(r => Number(r.ai && r.ai.priority || 0))) + 10;
+        for (const rec of unsynced) {
+          if (rec.kind === 'ai' && !(Number(rec.ai && rec.ai.priority) > 0)) rec.ai.priority = nextAiPriority, nextAiPriority += 10;
+          try { await this.save(rec); seen.add(String(rec.id)); }
+          catch (error) { console.warn('[Nexus] Existing connector remains local because Supabase migration failed:', rec.name, error); }
+        }
+      }
+      const aiRoutes = await this._request('/rest/v1/nexus_ai_provider_routes?select=connector_id,priority,enabled&order=priority.asc', { method:'GET' }).catch(() => []);
+      const aiPriority = new Map((Array.isArray(aiRoutes) ? aiRoutes : []).map(route => [String(route.connector_id), route]));
+      const cloudAi = Store.byKind('ai').filter(r => r.cloud).sort((a,b) => String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+      const usedPriorities = new Set((Array.isArray(aiRoutes) ? aiRoutes : []).map(route => Number(route.priority)));
+      let nextPriority = Math.max(90, ...Array.from(usedPriorities).filter(Number.isFinite)) + 10;
+      for (const rec of cloudAi) {
+        const route = aiPriority.get(String(rec.id));
+        if (route) {
+          rec.ai = Object.assign({}, rec.ai || {}, { priority:Number(route.priority || 100) });
+          if (route.enabled === false) rec.usage = 'off';
+          Store.upsert(rec);
+        } else {
+          let priority = Number(rec.ai && rec.ai.priority || 100);
+          if (usedPriorities.has(priority)) {
+            while (usedPriorities.has(nextPriority)) nextPriority += 10;
+            priority = nextPriority;
+          }
+          usedPriorities.add(priority);
+          nextPriority = Math.max(nextPriority, priority + 10);
+          rec.ai = Object.assign({}, rec.ai || {}, { priority });
+          Store.upsert(rec);
+          try { await this.save(rec); } catch (error) { console.warn('[Nexus] AI provider priority could not sync:', rec.name, error); }
+        }
+      }
+      const existing = Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id)));
+      if (existing.length) Store.save(Store.all().filter(r => !existing.some(x => x.id === r.id)));
+      this._loadedAt = Date.now();
+      return true;
+    },
+    async save(rec) {
+      if (!rec || !['ext','ai'].includes(rec.kind)) return false;
+      if (!(await Community.init())) throw NexusError('cloud-connectors-config', 'Supabase connector storage is not configured.');
+      const token = await Assignments._accessToken(), userId = this._userId(token);
+      if (!userId) throw NexusError('cloud-connectors-auth', 'A valid Supabase account is required to save API connectors.');
+      const ext = rec.ext || {}, aiRec = rec.ai || {};
+      const serviceKind = rec.kind === 'ai' ? 'ai' : ({classical:'cpu',quantum:'qpu',storage:'storage'})[String(ext.category || '')] || '';
+      if (!['ai','cpu','qpu','storage'].includes(serviceKind)) throw NexusError('cloud-connectors-kind', 'Unsupported cloud connector category.');
+      const endpoint = rec.kind === 'ai' ? (aiRec.baseUrl || aiRec.url || (PROVIDERS[aiRec.provider] && PROVIDERS[aiRec.provider].url) || '') : (ext.baseUrl || '');
+      if (!/^https:\/\//i.test(endpoint)) throw NexusError('cloud-connectors-url', 'Cloud API connectors must use HTTPS.');
+      const auth = String(rec.kind === 'ai' ? (aiRec.auth || 'apikey') : (ext.auth || 'none')).toLowerCase();
+      const authType = ({apikey:'api_key',api_key:'api_key',bearer:'bearer',basic:'basic',oauth:'oauth',none:'none'})[auth] || 'none';
+      if (rec.kind === 'ai') aiRec.priority = Number(aiRec.priority || (Math.max(90, ...Store.byKind('ai').filter(x => x.id !== rec.id).map(x => Number(x.ai && x.ai.priority || 0))) + 10));
+      const config = rec.kind === 'ai'
+        ? { tools:rec.tools || [], priority:Number(aiRec.priority || 100), model:aiRec.model || '', provider:aiRec.provider || '' }
+        : { category:serviceKind, via:ext.via || 'https', method:ext.method || 'POST', timeout:Number(ext.timeout || 30000), headerName:ext.headerName || '', tools:rec.tools || [], permissions:rec.permissions || [] };
+      const payload = {
+        id:rec.id, user_id:userId, service_kind:serviceKind,
+        provider:rec.kind === 'ai' ? String(aiRec.provider || rec.name || 'custom') : String(ext.provider || rec.name || 'custom'),
+        endpoint_url:endpoint, model:rec.kind === 'ai' ? String(aiRec.model || '') : '',
+        auth_type:authType, display_name:String(rec.name || 'Connector').slice(0,120),
+        enabled:rec.usage !== 'off', config, updated_at:new Date().toISOString()
+      };
+      await this._request('/rest/v1/nexus_user_api_connections?on_conflict=id', {
+        method:'POST', headers:Object.assign(await Assignments._headers(), { Prefer:'resolution=merge-duplicates,return=minimal' }),
+        body:JSON.stringify(payload)
+      });
+      let secret = '';
+      try {
+        if (authType === 'basic') {
+          const user = await Vault.open(rec.secrets && rec.secrets.user);
+          const pass = await Vault.open(rec.secrets && rec.secrets.pass);
+          secret = JSON.stringify({ user, pass });
+        } else if (['api_key','bearer','oauth'].includes(authType)) {
+          secret = await Vault.open(rec.secrets && (rec.secrets.secret || rec.secrets.token || rec.secrets.apiKey));
+        }
+      } catch (error) { throw NexusError('cloud-connectors-secret', 'The connector metadata was saved, but its credential could not be opened for secure Vault synchronization. Re-enter the credential and save again.'); }
+      if (secret) {
+        await this._request('/rest/v1/rpc/nexus_store_connector_secret', {
+          method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
+          body:JSON.stringify({ p_connector_id:rec.id, p_secret:secret })
+        });
+      } else if (authType !== 'none' && !rec.cloudSecretAvailable) {
+        throw NexusError('cloud-connectors-secret', 'The connector metadata was saved without a credential. Enter its API key or token and save again.');
+      } else if (authType === 'none') {
+        await this._request('/rest/v1/rpc/nexus_delete_connector_secret', {
+          method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
+          body:JSON.stringify({ p_connector_id:rec.id })
+        });
+        rec.cloudSecretAvailable = false;
+      }
+      if (rec.kind === 'ai') {
+        const priority = Number(aiRec.priority || (Math.max(90, ...Store.byKind('ai').filter(x => x.id !== rec.id).map(x => Number(x.ai && x.ai.priority || 0))) + 10));
+        await this._request('/rest/v1/nexus_ai_provider_routes?on_conflict=owner_id,connector_id', {
+          method:'POST', headers:Object.assign(await Assignments._headers(), { Prefer:'resolution=merge-duplicates,return=minimal' }),
+          body:JSON.stringify({ owner_id:userId, connector_id:rec.id, priority, enabled:rec.usage !== 'off', updated_at:new Date().toISOString() })
+        });
+        aiRec.priority = priority;
+      }
+      rec.cloud = true; rec.cloudSecretAvailable = !!secret || !!rec.cloudSecretAvailable;
+      this._loadedAt = 0;
+      return true;
+    },
+    async remove(id) {
+      if (!(await Community.init())) return false;
+      await this._request('/rest/v1/rpc/nexus_delete_connector_secret', {
+        method:'POST', headers:Object.assign(await Assignments._headers(), {'Content-Type':'application/json'}),
+        body:JSON.stringify({ p_connector_id:id })
+      }).catch(() => {});
+      await this._request('/rest/v1/nexus_user_api_connections?id=eq.' + encodeURIComponent(id), { method:'DELETE' });
+      this._loadedAt = 0;
+      return true;
+    }
+  };
+
+  const FounderRoutes = {
+    async list() {
+      if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
+      const rows = await CloudStore._request('/rest/v1/nexus_founder_connector_routes?select=resource_kind,connector_id,revision,updated_by,updated_at&order=resource_kind',{method:'GET'});
+      return Array.isArray(rows) ? rows : [];
+    },
+    async set(kind, connectorId, expectedRevision, founderKey) {
+      if (!['cpu','qpu','storage'].includes(kind)) throw NexusError('founder-route-kind','Unsupported Founder slot.');
+      if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
+      const token = await Assignments._accessToken();
+      const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-founder-routes',{
+        method:'POST',
+        headers:{apikey:Community._cfg.anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({action:'set',resource_kind:kind,connector_id:connectorId || null,expected_revision:Number(expectedRevision || 0),founder_key:String(founderKey || '')}),
+        signal:AbortSignal.timeout(20000)
+      });
+      const payload = await response.json().catch(()=>null);
+      if (!response.ok || !payload || !payload.route) throw NexusError('founder-route-save',String(payload && (payload.error || payload.message) || 'Founder route could not be saved.'));
+      return payload.route;
+    },
+    async clear(kind, expectedRevision, founderKey) { return this.set(kind,null,expectedRevision,founderKey); }
+  };
+
+  async function validateAssignedRoute(moduleId, kind, tool, refreshOptions) {
+    // Route validation is called both after an explicit refresh and from UI status
+    // rendering. Never read an undeclared request object here: that exception
+    // prevented the module from advertising an otherwise valid assigned CPU.
+    if (!(refreshOptions && refreshOptions.skipRefresh)) await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
     if (assigned === 'founder') return { source:'founder', name:'Founder' };
     const ids = Array.isArray(assigned) ? assigned : (assigned ? [assigned] : []);
@@ -720,6 +1139,7 @@
     o = o || {};
     const moduleId = String(o.moduleId || ''), kind = String(o.kind || '').toLowerCase(), tool = String(o.tool || '');
     if (!moduleId || !['cpu','qpu','storage'].includes(kind) || !tool || TOOL_MODULE[tool] !== moduleId) throw NexusError('route', 'Invalid Nexus route identity: module and tool do not match.');
+    await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
     const ids = Array.isArray(assigned) ? assigned : (assigned && assigned !== 'founder' ? [assigned] : []);
     const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
@@ -777,14 +1197,14 @@
         routes.push({ tool, module: moduleId, tool_name: TOOLS[tool], slot: kind, source, reason, connectors });
       });
     });
-    const ai = Store.byKind('ai').filter(r => r.usage !== 'off').slice(0, 1).map(r => ({ id: r.id, name: r.name, provider: r.ai.provider }));
+    const ai = Store.byKind('ai').filter(r => r.usage !== 'off').sort((a,b) => Number(a.ai && a.ai.priority || 100) - Number(b.ai && b.ai.priority || 100)).map(r => ({ id: r.id, name: r.name, provider: r.ai.provider, model:r.ai.model || '', priority:Number(r.ai && r.ai.priority || 100) }));
     return { routes, ai_active: ai };
   }
   // Do not publish Vault.open(), key derivation, or raw credential-header helpers.
   // Secret decryption remains inside this closure and is used only by connector requests.
   const publicVault = Object.freeze({ seal: Vault.seal.bind(Vault) });
   const publicExt = Object.freeze({ pick: ext.pick.bind(ext), request: ext.request.bind(ext), test: ext.test.bind(ext) });
-  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, Store, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
+  const api = { VERSION, TOOLS, PERMS, PROVIDERS, COMMUNITY_REQUIRES, MAX_CODE, Vault:publicVault, Store, CloudStore, FounderRoutes, Policy, Analyze, Bridge, ai, ext:publicExt, loc, Catalog, Community, Installer, Make, Assignments, SLOT_RULES, requestAssigned, validateAssignedRoute, describeRoutes, util: { uid, slug, sha256, now, NexusError } };
   root.QuOLabNexusConnectors = api;
   if (root.QuOLabNexusCore && !Object.isFrozen(root.QuOLabNexusCore)) root.QuOLabNexusCore.connectors = api;
 })(typeof window !== 'undefined' ? window : globalThis);
