@@ -1454,10 +1454,10 @@ class QuOLabNexusConfigSyncReader {
           const assigned = nx.Assignments.get('quantum-app', slot);
           const assignedIds = assigned === 'founder' ? [] : (Array.isArray(assigned) ? assigned : [assigned]);
           if (assignedIds.length) {
-            if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Published Quantum Apps slot.');
+            if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Quantum Public slot.');
             for (const connectorId of assignedIds) {
               const rec = nx.Store.get(connectorId);
-              if (!rec || rec.usage === 'off') throw new Error('An assigned Published Quantum Apps connector is unavailable; reassign it before allowing this app.');
+              if (!rec || rec.usage === 'off') throw new Error('An assigned Quantum Public connector is unavailable; reassign it before allowing this app.');
               // Each published app must obtain explicit per-connector consent before its first routed request.
               const consentKey = 'nexus_app_connector_consent_v1:' + encodeURIComponent(appId) + ':' + encodeURIComponent(connectorId);
               if (localStorage.getItem(consentKey) !== '1') {
