@@ -711,7 +711,7 @@
         this._pollBusy = true;
         try {
           // Never let a poll race an optimistic route write or replace its cache.
-          await this.flush();
+          await this._writeQueue.catch(() => {});
           await this.refresh({ routesOnly:true });
         } catch (error) {
           this._lastError = error;
