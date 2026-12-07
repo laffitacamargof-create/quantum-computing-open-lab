@@ -34,33 +34,55 @@ Deno.serve(async(req:Request)=>{
  const userRes=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+token}});
  if(!userRes.ok)return reply(401,{error:"invalid_user_session"});
  const user=await userRes.json();
- // Supabase anonymous Auth sessions are first-class guest principals; ownership and RLS remain enforced.
  if(!user?.id)return reply(401,{error:"invalid_user_session"});
  if(!withinRateLimit(String(user.id)))return reply(429,{error:"rate_limit_exceeded",retry_after_seconds:60});
 
+ // An explicit per-tool assignment always wins; this proxy is only for empty slots.
  const ownRouteRes=await fetch(url+"/rest/v1/nexus_connector_routes?owner_id=eq."+encodeURIComponent(user.id)+"&module_id=eq."+encodeURIComponent(moduleId)+"&resource_kind=eq."+slot+"&select=connector_ids&limit=1",{headers:{apikey:anon,Authorization:"Bearer "+token}});
  if(!ownRouteRes.ok)return reply(403,{error:"tool_route_access_denied"});
  const ownRoutes=await ownRouteRes.json();
  if(Array.isArray(ownRoutes)&&ownRoutes[0]&&Array.isArray(ownRoutes[0].connector_ids)&&ownRoutes[0].connector_ids.length>0)return reply(409,{error:"tool_connector_already_assigned"});
- const routeRes=await fetch(url+"/rest/v1/nexus_founder_connector_routes?resource_kind=eq."+slot+"&select=connector_id,revision,updated_by&limit=1",{headers:{apikey:anon,Authorization:"Bearer "+token}});
- if(!routeRes.ok)return reply(403,{error:"founder_route_access_denied"});
- const routeRows=await routeRes.json();
- const connectorId=routeRows?.[0]?.connector_id;
- const founderOwnerId=routeRows?.[0]?.updated_by;
- if(!connectorId||!founderOwnerId)return reply(404,{error:"founder_route_not_configured"});
 
+ // Guest JWTs cannot read the Founder table directly under RLS. Resolve it
+ // inside this Edge Function with the server credential, never in the browser.
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const {data:connector,error:connectorError}=await db.from("nexus_user_api_connections")
+ const {data:route,error:routeError}=await db.from("nexus_founder_connector_routes")
+  .select("resource_kind,connector_id,revision,updated_by,endpoint_url,auth_type,display_name,config")
+  .eq("resource_kind",slot).maybeSingle();
+ if(routeError)return reply(503,{error:"founder_route_read_failed"});
+ if(!route)return reply(404,{error:"founder_route_not_configured"});
+
+ let connector:any=null;
+ let isSystemDefault=false;
+ let connectorId="";
+ if(route.connector_id){
+  const {data,error:connectorError}=await db.from("nexus_user_api_connections")
    .select("id,user_id,service_kind,provider,endpoint_url,auth_type,config,enabled,secret_ref")
-   .eq("id",connectorId).maybeSingle();
- if(connectorError||!connector||connector.enabled!==true||connector.service_kind!==slot)return reply(503,{error:"founder_connector_unavailable"});
- if(connector.user_id!==founderOwnerId)return reply(403,{error:"founder_connector_owner_invalid"});
+   .eq("id",route.connector_id).maybeSingle();
+  if(connectorError||!data||data.enabled!==true||data.service_kind!==slot)return reply(503,{error:"founder_connector_unavailable"});
+  if(!route.updated_by||data.user_id!==route.updated_by)return reply(403,{error:"founder_connector_owner_invalid"});
+  connector=data;connectorId=String(data.id);
+ }else if(slot==="cpu"&&route.endpoint_url){
+  let parsed:URL;
+  try{parsed=new URL(route.endpoint_url);}catch(_){return reply(400,{error:"invalid_founder_endpoint"});}
+  if(parsed.protocol!=="https:"||parsed.hostname.toLowerCase()!=="francilaffita1027-qcol-motor.hf.space"||(route.auth_type||"none")!=="none")
+   return reply(403,{error:"founder_default_endpoint_not_allowed"});
+  connector={
+   id:"system-default-cpu",user_id:null,service_kind:"cpu",provider:"huggingface_space",
+   endpoint_url:parsed.href.replace(/\/$/,""),auth_type:"none",config:route.config||{},
+   enabled:true,secret_ref:null
+  };
+  connectorId="system-default-cpu";isSystemDefault=true;
+ }else{
+  return reply(404,{error:"founder_route_not_configured"});
+ }
+ if(!connector||connector.enabled!==true||connector.service_kind!==slot)return reply(503,{error:"founder_connector_unavailable"});
  const authType=String(connector.auth_type||"none");
  if(!["none","bearer","oauth","api_key","basic"].includes(authType))return reply(503,{error:"founder_auth_type_unsupported"});
  let secret="";
  if(authType!=="none"){
   if(!connector.secret_ref)return reply(503,{error:"founder_credential_unavailable"});
-  const {data:secretValue,error:secretError}=await db.rpc("nexus_get_connector_secret",{p_connector_id:connectorId,p_owner_id:connector.user_id});
+  const {data:secretValue,error:secretError}=await db.rpc("nexus_get_connector_secret",{p_connector_id:connector.id,p_owner_id:connector.user_id});
   if(secretError||typeof secretValue!=="string"||!secretValue.length)return reply(503,{error:"founder_credential_unavailable"});
   secret=secretValue;
  }
@@ -68,7 +90,8 @@ Deno.serve(async(req:Request)=>{
  let base:URL;
  try{base=new URL(connector.endpoint_url);}catch(_){return reply(400,{error:"invalid_founder_endpoint"});}
  if(base.protocol!=="https:"||privateHost(base.hostname.toLowerCase()))return reply(403,{error:"founder_endpoint_not_allowed"});
- const rawPath=String(payload.path|| (slot==="cpu"?"/run":"/"));
+ if(isSystemDefault&&base.hostname.toLowerCase()!=="francilaffita1027-qcol-motor.hf.space")return reply(403,{error:"founder_default_endpoint_not_allowed"});
+ const rawPath=String(payload.path||(slot==="cpu"?"/run":""));
  if(rawPath.length>1000||/[\r\n]/.test(rawPath)||/^([a-z]+:)?\/\//i.test(rawPath)||rawPath.split(/[?#]/)[0].split("/").includes(".."))return reply(400,{error:"invalid_path"});
  const basePath=base.pathname.replace(/\/+$/,"")||"/";
  const relativePath=rawPath.replace(/^\/+/, "");
@@ -88,6 +111,6 @@ Deno.serve(async(req:Request)=>{
   const response=await fetch(target.href,{method,headers,body,redirect:"error",signal:AbortSignal.timeout(Math.max(1000,Math.min(Number(payload.timeout)||30000,45000)))});
   const text=await response.text();
   if(text.length>1000000)return reply(502,{error:"upstream_response_too_large"});
-  return reply(200,{status:response.status,headers:Object.fromEntries(response.headers.entries()),text,source:"founder",connector:connectorId});
+  return reply(200,{status:response.status,headers:Object.fromEntries(response.headers.entries()),text,source:"founder",connector:connectorId,system_default:isSystemDefault});
  }catch(error){return reply(502,{error:String(error&&error.message||error)});}
 });
