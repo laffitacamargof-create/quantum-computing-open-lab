@@ -610,9 +610,21 @@
     async _accessToken() {
       if (!(await Community.init())) throw NexusError('routes-config', 'Supabase routing is not configured.');
       const key = this._sessionKey, nowSec = Math.floor(Date.now() / 1000);
+      const registeredToken = token => {
+        try {
+          const part = String(token || '').split('.')[1] || '';
+          const payload = JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/')));
+          if (payload.is_anonymous === true || (Array.isArray(payload.amr) && payload.amr.some(x => x && x.method === 'anonymous'))) {
+            throw NexusError('routes-auth-registered', 'Connector routing requires a registered Supabase account. This browser currently has an anonymous guest session; sign in with a registered account before saving connectors or routes. QNexusAi guest access remains separate.');
+          }
+        } catch (error) {
+          if (error && error.code === 'routes-auth-registered') throw error;
+        }
+        return token;
+      };
       let session = null;
       try { session = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (_) {}
-      if (session && session.access_token && Number(session.expires_at || 0) > nowSec + 60) return session.access_token;
+      if (session && session.access_token && Number(session.expires_at || 0) > nowSec + 60) return registeredToken(session.access_token);
       if (session && session.refresh_token) {
         try {
           const response = await fetch(Community._cfg.url + '/auth/v1/token?grant_type=refresh_token', {
@@ -623,22 +635,17 @@
           if (response.ok && data.access_token && data.refresh_token) {
             session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
             sessionStorage.setItem(key, JSON.stringify(session));
-            return session.access_token;
+            return registeredToken(session.access_token);
           }
-        } catch (_) {}
+        } catch (error) {
+          if (error && error.code === 'routes-auth-registered') throw error;
+        }
         try { sessionStorage.removeItem(key); } catch (_) {}
       }
-      const response = await fetch(Community._cfg.url + '/auth/v1/signup', {
-        method:'POST', headers:{ apikey:Community._cfg.anon, 'Content-Type':'application/json' },
-        body:JSON.stringify({ data:{ app:'quolab-nexus-connector-routing' } }), signal:AbortSignal.timeout(12000)
-      });
-      const data = await response.json();
-      if (!response.ok || !data.access_token || !data.refresh_token) {
-        throw NexusError('routes-auth', 'Supabase authentication is required to load and save connector routes: ' + String(data.message || data.msg || data.error_description || 'authentication unavailable'));
-      }
-      session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
-      sessionStorage.setItem(key, JSON.stringify(session));
-      return session.access_token;
+      // Do not silently create an anonymous identity for private connector storage.
+      // The AI gateway may use a guest session, but private routes and Vault data
+      // require a durable, registered Supabase identity.
+      throw NexusError('routes-auth-registered', 'Sign in with a registered Supabase account to load or save private connector routes. Anonymous QNexusAi guest sessions cannot own cloud connectors or Founder defaults.');
     },
     async _headers() {
       const token = await this._accessToken();
