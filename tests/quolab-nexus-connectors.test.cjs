@@ -289,6 +289,8 @@ assert.match(ui, /data-card-tool=.*?disabled title="Connect and synchronize Supa
 assert.match(ui, /if\(!canEditRoutes\(\)\).*?last confirmed assignment remains active/s);
 assert.match(index, /function founderFallbackAllowed\(mod, kind\) \{ return true; \}/);
 assert.match(index, /\bQUANTUM PUBLES\b/);
+assert.match(index, /screen:'quantum-puzzle'[\s\S]*?title:'🧩 QUANTUM PUBLES'/,
+  'The Quantum Publes menu card must remain present with its correct display name.');
 assert.match(puzzle, /<title>QuOLab Nexus — Quantum Publes<\/title>/);
 assert.match(puzzle, /window\.NEXUS_MODULE_BUILD/);
 assert.doesNotMatch(puzzle, /window\.window\.window/);
