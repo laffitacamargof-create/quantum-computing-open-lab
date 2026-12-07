@@ -140,7 +140,10 @@ assert.match(proxy, /from\("nexus_founder_connector_routes"\)/);
 assert.doesNotMatch(core, /nexus_founder_connector_routes/,
   'Global Founder route records must be resolved through the protected Edge Function, not direct browser table access.');
 assert.match(core, /quolab-nexus-connector-vault/);
-assert.match(index, /quolab-nexus-connector-proxy/);
+assert.match(core, /\/functions\/v1\/quolab-nexus-connector-proxy/);
+assert.match(index, /FounderRoutes\.request\(mod,kind/);
+assert.doesNotMatch(index, /nexus_founder_connector_routes/,
+  'The browser must not query global Founder route records directly; the Edge Function resolves them.');
 assert.match(core, /quolab-nexus-founder-routes/);
 assert.match(core, /published_app:\{cpu:1,qpu:1,storage:1\}/);
 assert.match(core, /published_app:'quantum-app'/);
