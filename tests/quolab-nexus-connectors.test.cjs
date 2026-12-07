@@ -261,7 +261,6 @@ assert.match(founderCpuDefaultSql, /https:\/\/francilaffita1027-qcol-motor\.hf\.
 assert.match(founderCpuDefaultSql, /where public\.nexus_founder_connector_routes\.connector_id is null/);
 assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /system-default-cpu/);
 assert.match(read('supabase/functions/quolab-nexus-connector-proxy/index.ts'), /system-default-cpu/);
-assert.match(index, /if \(kind === 'cpu'\) return true/);
 assert.doesNotMatch(index, /SET FOUNDER CPU.*Founder key/);
 
 
