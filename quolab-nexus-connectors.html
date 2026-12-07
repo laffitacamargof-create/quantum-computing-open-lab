@@ -326,8 +326,9 @@ async function setCardTool(id,tool,enabled){
   const displaced=previous==='founder'?[]:(Array.isArray(previous)?previous:[previous]).filter(oldId=>String(oldId)!==String(id));
   if(enabled){
    if(current.usage==='off')S.patch(id,r=>{r.usage='always';});
-   // bind() replaces the old route atomically for single-connector slots;
-   // Quantum Puzzle keeps its intentionally multi-connector route.
+   // The connector row must exist in Supabase before the route RPC validates
+   // ownership, category and enabled state. Never publish a route to a local-only ID.
+   await NC.CloudStore.save(S.get(id));
    NC.Assignments.bind(id,tool,kind);
   }else NC.Assignments.unbind(id,tool);
   await NC.Assignments.flush();
