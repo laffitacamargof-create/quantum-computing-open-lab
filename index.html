@@ -2,7 +2,7 @@
 <html lang="en" id="root">
 <head>
 <script>
-const NEXUS_BUILD = '20261207-guest-session-connector-migration';
+const NEXUS_BUILD = '20261207-founder-route-diagnostics';
 window.NEXUS_BUILD = NEXUS_BUILD;
 document.write('<script src="quolab-nexus-core.js?v=' + NEXUS_BUILD + '"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v=' + NEXUS_BUILD + '"><\/script>');
@@ -1350,7 +1350,11 @@ class QuOLabNexusConfigSyncReader {
       }
       return Object.assign({}, payload, { source:'founder', connector:cloudFounder.connector_id });
     }
-    throw new Error('No Founder connector is configured in Supabase for ' + kind.toUpperCase() + '. Set the Founder default in Nexus Connectors before using this fallback.');
+    const missing = new Error('No Founder connector is configured in Supabase for ' + kind.toUpperCase() + '. Set the Founder default in Nexus Connectors before using this fallback.');
+    missing.code = 'founder-route-missing';
+    missing.category = 'configuration';
+    missing.retryable = false;
+    throw missing;
   }
   // Consent is scoped to one user task. It never changes or disables the selected connector.
   let founderFallbackApprovedForCurrentTask = false;
@@ -1489,7 +1493,15 @@ class QuOLabNexusConfigSyncReader {
           result = await requestFounderFallback(apiMod, slot, data, method);
         }
         reply({ type:'OPENQ_API_RESULT', id:data.id, ok:true, status:result.status, headers:result.headers, text:result.text, source:result.source, connector:result.connector });
-      } catch (error) { reply({ type:'OPENQ_API_RESULT', id:data.id, ok:false, error:String(error.message || error) }); }
+      } catch (error) {
+        const message = String(error && error.message || error || 'Nexus API request failed');
+        let code = String(error && error.code || '');
+        if (!code && /No Founder connector is configured in Supabase for (?:CPU|QPU|STORAGE)/i.test(message)) code = 'founder-route-missing';
+        if (!code && /no Founder fallback exists in Supabase/i.test(message)) code = 'founder-route-missing';
+        const category = code === 'founder-route-missing' ? 'configuration' : String(error && error.category || 'request');
+        const retryable = code === 'founder-route-missing' ? false : (typeof (error && error.retryable) === 'boolean' ? error.retryable : category === 'network');
+        reply({ type:'OPENQ_API_RESULT', id:data.id, ok:false, error:message, code, category, retryable });
+      }
     }
   }
   window.addEventListener('message', e => {
@@ -3680,20 +3692,30 @@ CONTEXT (staged and size-limited): ${c}`;
       if (/^(network_error|console_error)$/i.test(kind) && /Failed to fetch/i.test(message) && /colab_url|config-sync/i.test(String(detail.source||detail.url||''))) return;
       // The optional local bridge (127.0.0.1:8765) is probed continuously; being offline is a normal state, not an ecosystem error.
       if (/^(network_error|console_error|http_error)$/i.test(kind) && /^https?:\/\/(127\.0\.0\.1|localhost):8765(\/|$)/i.test(String(detail.url||detail.source||''))) return;
-      const signature = tool + '|' + kind + '|' + message;
+      const missingFounder = message.match(/No Founder connector is configured in Supabase for (CPU|QPU|STORAGE)/i) ||
+        (/founder-route-missing/i.test(String(detail.code || '')) ? [null, 'CPU'] : null);
+      const missingSlot = missingFounder ? String(missingFounder[1] || 'CPU').toUpperCase() : '';
+      const isFounderRouteMissing = !!missingFounder;
+      const signature = isFounderRouteMissing ? 'founder-route-missing|' + missingSlot : tool + '|' + kind + '|' + message;
       const now = Date.now();
-      if (now - (proactiveAlertTimes.get(signature) || 0) < 15000) return;
+      const dedupeWindow = isFounderRouteMissing ? 120000 : 15000;
+      if (now - (proactiveAlertTimes.get(signature) || 0) < dedupeWindow) return;
       proactiveAlertTimes.set(signature, now);
       if (proactiveAlertTimes.size > 30) proactiveAlertTimes.delete(proactiveAlertTimes.keys().next().value);
       const spanish = /^es(?:-|$)/i.test(navigator.language || '');
       const configured = !!(aiCfg && (aiCfg.provider === 'gateway' || aiCfg.provider === 'deepseek' || (aiCfg.key && aiCfg.provider !== 'none')));
-      const text = spanish
-        ? 'He detectado un problema en **' + tool + '** (' + kind + '): `' + safeMessage + '`. ' + (configured ? 'Estoy analizando el error automáticamente.' : 'Configura un proveedor de IA para que pueda diagnosticarlo automáticamente.')
-        : 'I detected a problem in **' + tool + '** (' + kind + '): `' + safeMessage + '`. ' + (configured ? 'I am analyzing the error automatically.' : 'Configure an AI provider so I can diagnose it automatically.');
+      const text = isFounderRouteMissing
+        ? (spanish
+          ? 'La ruta predeterminada Founder para **' + missingSlot + '** no existe en Supabase. La petición se detiene antes de llegar al motor; no es un fallo de conexión del simulador. No crees un conector de IA ni una asignación adicional para Architect. En Nexus Connectors, el CPU debe guardarse como **External API → Remote classical hardware (CPU)** y después marcarse con **SET FOUNDER CPU** usando la Founder key. El preset de QCOL Motor está disponible en el formulario de CPU. La sesión de invitado no necesita cuenta ni tabla de perfiles, pero el valor predeterminado global sí requiere la autorización Founder.'
+          : 'The Founder default route for **' + missingSlot + '** is absent from Supabase. The request stops before reaching the engine; this is not a simulator network failure. Do not create an AI connector or an extra Architect assignment. In Nexus Connectors, save the CPU as **External API → Remote classical hardware (CPU)**, then select **SET FOUNDER CPU** with the Founder key. The QCOL Motor preset is available in the CPU form. Guest sessions need no application account or profile table, but the global Founder default still requires Founder authorization.')
+        : (spanish
+          ? 'He detectado un problema en **' + tool + '** (' + kind + '): `' + safeMessage + '`. ' + (configured ? 'Estoy analizando el error automáticamente.' : 'Configura un proveedor de IA para que pueda diagnosticarlo automáticamente.')
+          : 'I detected a problem in **' + tool + '** (' + kind + '): `' + safeMessage + '`. ' + (configured ? 'I am analyzing the error automatically.' : 'Configure an AI provider so I can diagnose it automatically.'));
       const panel = document.getElementById('ai-panel-wrapper');
       if (panel) panel.classList.add('open');
       addAIMsg(text, 'bot');
-      notify(spanish ? 'QNexusAi detectó un error en ' + tool : 'QNexusAi detected an error in ' + tool);
+      notify(spanish ? (isFounderRouteMissing ? 'Falta el valor predeterminado Founder · ' + missingSlot : 'QNexusAi detectó un error en ' + tool) : (isFounderRouteMissing ? 'Founder default is missing · ' + missingSlot : 'QNexusAi detected an error in ' + tool));
+      if (isFounderRouteMissing) return;
       if (!configured || aiTaskInProgress || proactiveDiagnosticBusy || now - lastProactiveDiagnosticAt < 30000) return;
       proactiveDiagnosticBusy = true;
       lastProactiveDiagnosticAt = now;
