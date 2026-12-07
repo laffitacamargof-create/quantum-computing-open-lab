@@ -207,6 +207,9 @@ const guestRoutingSql = read('supabase/migrations/20261207080318_allow_anonymous
 assert.match(core, /return value == null \|\| value === 'founder'[\s\S]*?\? 'founder'/,
   'An empty tool slot must resolve to the Founder default');
 assert.match(core, /Guest sessions are first-class owners too: sync their local cloud connectors/);
+assert.match(core, /cloudOwnerId:String\(row\.user_id \|\| ''\)/);
+assert.match(core, /Previous guest connector could not be migrated to the shared browser session/);
+
 assert.match(core, /localStorage\.getItem\(key\) \|\| sessionStorage\.getItem\(key\)/,
   'Every QuOLab tool tab must share one persistent anonymous session');
 assert.doesNotMatch(core.slice(core.indexOf('async _accessToken()'), core.indexOf('async _headers()')), /sessionStorage\.setItem\(key/,
