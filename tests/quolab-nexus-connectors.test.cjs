@@ -202,7 +202,7 @@ assert.doesNotMatch(read('quolab-nexus-quantum-notebook.html'), /brokerfix=/,
   'Quantum Notebook must use the same tool connector asset version as other modules');
 
 
-const guestRoutingSql = read('supabase/migrations/20261207080400_allow_anonymous_session_connector_routing.sql');
+const guestRoutingSql = read('supabase/migrations/20261207080318_allow_anonymous_session_connector_routing.sql');
 assert.match(core, /return value == null \|\| value === 'founder'[\s\S]*?\? 'founder'/,
   'An empty tool slot must resolve to the Founder default');
 assert.match(core, /Guest sessions are first-class owners too: sync their local cloud connectors/);
