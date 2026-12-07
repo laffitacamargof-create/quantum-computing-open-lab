@@ -140,7 +140,7 @@ assert.match(index, /quolab-nexus-connector-proxy/);
 assert.match(core, /quolab-nexus-founder-routes/);
 assert.match(core, /published_app:\{cpu:1,qpu:1,storage:1\}/);
 assert.match(core, /published_app:'quantum-app'/);
-assert.match(ui, /published_app:'Published Quantum Apps'/);
+assert.match(ui, /published_app:'Quantum Public'/);
 assert.match(ui, /SET FOUNDER/);
 assert.match(index, /const mod = appId \? 'quantum-app' : rootMod/);
 assert.match(index, /Assignments\.get\('quantum-app', slot\)/);
@@ -224,7 +224,7 @@ assert.doesNotMatch(core.slice(core.indexOf('async _accessToken()'), core.indexO
   'The guest token must persist in browser-wide localStorage, not per-tab sessionStorage');
 
 assert.match(core, /async resolve\(kind\)[\s\S]*?action:'resolve'/);
-assert.match(core, /if \(assigned === 'founder'\)[\s\S]*?FounderRoutes\.resolve\(kind\)/,
+assert.match(core, /if \(assigned === 'founder'\)[\s\S]*?FounderRoutes\.request\(moduleId,kind/,
   'Founder must be executed as the fallback when the tool has no direct assignment');
 assert.match(core, /A direct tool assignment always wins/);
 assert.match(ui, /await NC\.CloudStore\.save\(S\.get\(id\)\);\s*NC\.Assignments\.bind\(id,tool,kind\)/,
@@ -249,6 +249,15 @@ assert.ok(guestOwnerGuard.includes("if v_is_anonymous then") && guestOwnerGuard.
   'Anonymous Supabase sessions must be allowed without an application profile');
 assert.ok(guestOwnerGuard.includes("active_user_profile_required"),
   'Registered sessions must still require an active QuOLab profile');
+const founderCpuDefaultSql = read('supabase/migrations/20261207130000_nexus_founder_cpu_system_default.sql');
+assert.match(founderCpuDefaultSql, /https:\/\/francilaffita1027-qcol-motor\.hf\.space/);
+assert.match(founderCpuDefaultSql, /where public\.nexus_founder_connector_routes\.connector_id is null/);
+assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /system-default-cpu/);
+assert.match(read('supabase/functions/quolab-nexus-connector-proxy/index.ts'), /system-default-cpu/);
+assert.match(index, /if \(kind === 'cpu'\) return true/);
+assert.doesNotMatch(index, /SET FOUNDER CPU.*Founder key/);
+assert.match(index, /\bQUANTUM PUBLIC\b/);
+
 
 
 
@@ -257,7 +266,8 @@ assert.match(index, /missing\.code = 'founder-route-missing'/);
 assert.match(index, /code === 'founder-route-missing' \? 'configuration'/);
 assert.match(protocol, /if \(data\.code\) error\.code = String\(data\.code\)/);
 assert.match(tool, /configurationFailure \? 'route_config_error' : 'network_error'/);
-assert.match(index, /Founder default route for \*\*' \+ missingSlot/);
+assert.match(index, /No existe un valor predeterminado Founder para \*\*' \+ missingSlot/);
+assert.match(index, /No Founder default exists in Supabase for \*\*' \+ missingSlot/);
 assert.match(index, /dedupeWindow = isFounderRouteMissing \? 120000/);
 
 console.log('QuOLab Nexus connectors checks passed.');
