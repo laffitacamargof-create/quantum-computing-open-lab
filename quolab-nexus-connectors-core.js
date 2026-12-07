@@ -611,7 +611,15 @@
       if (!(await Community.init())) throw NexusError('routes-config', 'Supabase routing is not configured.');
       const key = this._sessionKey, nowSec = Math.floor(Date.now() / 1000);
       let session = null;
-      try { session = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (_) {}
+      try {
+        // One anonymous identity per browser, shared by every QuOLab tool tab.
+        // Migrate the previous tab-scoped token once so routes resolve consistently.
+        session = JSON.parse(localStorage.getItem(key) || sessionStorage.getItem(key) || 'null');
+        if (session && session.access_token) {
+          localStorage.setItem(key, JSON.stringify(session));
+          try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch (_) {}
+        }
+      } catch (_) {}
       if (session && session.access_token && Number(session.expires_at || 0) > nowSec + 60) return session.access_token;
       if (session && session.refresh_token) {
         try {
@@ -622,7 +630,8 @@
           const data = await response.json();
           if (response.ok && data.access_token && data.refresh_token) {
             session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
-            sessionStorage.setItem(key, JSON.stringify(session));
+            localStorage.setItem(key, JSON.stringify(session));
+            try { sessionStorage.removeItem(key); } catch (_) {}
             return session.access_token;
           }
         } catch (_) {}
