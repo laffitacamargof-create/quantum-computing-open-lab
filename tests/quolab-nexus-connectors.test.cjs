@@ -269,7 +269,8 @@ assert.match(index, /\bQUANTUM PUBLIC\b/);
 
 
 // A missing Founder default is configuration state, never a browser network failure.
-assert.match(index, /missing\.code = 'founder-route-missing'/);
+assert.match(core, /NexusError\(missing\?'founder-route-missing'/,
+  'The shared Founder broker must classify a missing Supabase default as configuration, not network failure.');
 assert.match(index, /code === 'founder-route-missing' \? 'configuration'/);
 assert.match(protocol, /if \(data\.code\) error\.code = String\(data\.code\)/);
 assert.match(tool, /configurationFailure \? 'route_config_error' : 'network_error'/);
