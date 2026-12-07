@@ -922,7 +922,7 @@
           id:row.id, kind, name:row.display_name || row.provider || 'Cloud connector',
           usage:row.enabled ? ((old && old.usage) || 'always') : 'off',
           createdAt:(old && old.createdAt) || row.created_at, updatedAt:row.updated_at,
-          cloud:true, cloudSecretAvailable:false,
+          cloud:true, cloudOwnerId:String(row.user_id || ''), cloudSecretAvailable:false,
           tools:Array.isArray(cfg.tools) ? cfg.tools : (old && old.tools) || []
         });
         if (kind === 'ext') rec.ext = Object.assign({}, cfg, { category:cloudCategory, baseUrl:row.endpoint_url, auth });
@@ -994,7 +994,19 @@
         }
       }
       const existing = Store.all().filter(r => r.cloud && ['ext','ai'].includes(r.kind) && !seen.has(String(r.id)));
-      if (existing.length) Store.save(Store.all().filter(r => !existing.some(x => x.id === r.id)));
+      const removeIds = new Set(existing.filter(r => r.cloudOwnerId && String(r.cloudOwnerId) === userId).map(r => String(r.id)));
+      if (removeIds.size) Store.save(Store.all().filter(r => !removeIds.has(String(r.id))));
+      // Records created under earlier tab-scoped guest identities are copied
+      // into the browser-wide guest owner instead of being silently discarded.
+      for (const rec of existing.filter(r => !removeIds.has(String(r.id)))) {
+        rec.cloud = false;
+        delete rec.cloudOwnerId;
+        try { await this.save(rec); seen.add(String(rec.id)); }
+        catch (error) {
+          rec.cloud = true;
+          console.warn('[Nexus] Previous guest connector could not be migrated to the shared browser session:', rec.name, error);
+        }
+      }
       this._loadedAt = Date.now();
       return true;
     },
@@ -1057,7 +1069,7 @@
         });
         aiRec.priority = priority;
       }
-      rec.cloud = true; rec.cloudSecretAvailable = !!secret || !!rec.cloudSecretAvailable;
+      rec.cloud = true; rec.cloudOwnerId = userId; rec.cloudSecretAvailable = !!secret || !!rec.cloudSecretAvailable;
       this._loadedAt = 0;
       return true;
     },
