@@ -19,10 +19,8 @@ Deno.serve(async(req:Request)=>{
  const userResponse=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+token}});
  if(!userResponse.ok)return reply(401,{error:"invalid_user_session"});
  const user=await userResponse.json();
- if(!user?.id||user.is_anonymous===true)return reply(403,{error:"registered_user_required"});
+ if(!user?.id)return reply(403,{error:"guest_session_required"});
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const {data:profile,error:profileError}=await db.from("nexus_user_profiles").select("account_status").eq("user_id",user.id).maybeSingle();
- if(profileError||!profile||profile.account_status!=="active")return reply(403,{error:"active_account_required"});
  const action=String(body.action||"list");
  if(action==="list"){
    const {data,error}=await db.from("nexus_founder_connector_routes").select("resource_kind,connector_id,revision,updated_at").order("resource_kind");
