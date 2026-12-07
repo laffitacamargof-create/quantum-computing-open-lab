@@ -143,7 +143,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
   <div class="mem" id="memBadge">● 0 CONNECTIONS REMEMBERED</div>
 </header>
 <main>
-  <p class="intro">Manage AI, hardware, storage APIs and local connectors. Multiple AI providers can be enabled and tried in saved priority order. Each tool has independent CPU, QPU and Storage assignments; Quantum Puzzle supports multiple connectors per slot. Secrets are stored in Supabase Vault and encrypted in the local device cache.</p>
+  <p class="intro">Manage AI, hardware, storage APIs and local connectors. Multiple AI providers can be enabled and tried in saved priority order. Each tool has independent CPU, QPU and Storage assignments. When no tool has an explicit CPU assignment, QCOL Motor is the automatic Founder default stored in Supabase; explicit tool assignments always take priority.</p>
   <section id="routeWarnings" aria-live="polite" style="display:none;margin:1rem 0;padding:.9rem 1rem;border:1px solid rgba(255,68,102,.45);background:rgba(255,68,102,.06);border-radius:9px">
     <strong style="display:block;color:var(--rd);font-family:var(--orb);font-size:.62rem;letter-spacing:.1em;margin-bottom:.55rem">NEXUS ROUTING NEEDS ATTENTION</strong>
     <div id="routeWarningsList" style="display:grid;gap:.65rem"></div>
@@ -212,7 +212,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
  </div>
 </div>
 
-<div class="ov" id="bridgeOv"><div class="win" style="max-width:520px"><div class="wh"><h3>LOCAL BRIDGE PAIRING</h3><div style="flex:1"></div><button class="x" id="bridgeX">×</button></div><div class="pane show"><p class="note">The bridge listens only on 127.0.0.1. Start it on the computer that owns the local connector, then enter its pairing code.</p><label>BRIDGE URL</label><input id="brUrl" value="http://127.0.0.1:8765"><label>PAIRING CODE</label><input id="brTok" type="password" autocomplete="off"><div class="wf"><button class="btn" id="brGo">PAIR BRIDGE</button><button class="btn" id="brClose">CLOSE</button></div></div></div></div><div class="ov" id="pendingOv"><div class="win"><div class="wh"><h3>CONNECTOR APPROVAL QUEUE</h3><div style="flex:1"></div><button class="x" id="pendingX">×</button></div><div class="pane show"><div id="pendList"></div></div></div></div><div class="ov" id="founderKeyOv"><div class="win" style="width:min(440px,94vw)"><div class="wh"><h3>FOUNDER AUTHORIZATION</h3><div style="flex:1"></div><button class="x" id="founderKeyClose">×</button></div><div class="pane show"><p class="note">Enter the Founder key to set or clear the global CPU, QPU or Storage default. The key is stored only in this browser.</p><label for="founderKeyInput">FOUNDER KEY</label><input id="founderKeyInput" type="password" autocomplete="off" style="width:100%;margin:.5rem 0 1rem"><div style="display:flex;gap:.5rem;justify-content:flex-end"><button class="btn" id="founderKeyCancel">CANCEL</button><button class="btn p" id="founderKeySave">AUTHORIZE</button></div></div></div></div>
+<div class="ov" id="bridgeOv"><div class="win" style="max-width:520px"><div class="wh"><h3>LOCAL BRIDGE PAIRING</h3><div style="flex:1"></div><button class="x" id="bridgeX">×</button></div><div class="pane show"><p class="note">The bridge listens only on 127.0.0.1. Start it on the computer that owns the local connector, then enter its pairing code.</p><label>BRIDGE URL</label><input id="brUrl" value="http://127.0.0.1:8765"><label>PAIRING CODE</label><input id="brTok" type="password" autocomplete="off"><div class="wf"><button class="btn" id="brGo">PAIR BRIDGE</button><button class="btn" id="brClose">CLOSE</button></div></div></div></div><div class="ov" id="pendingOv"><div class="win"><div class="wh"><h3>CONNECTOR APPROVAL QUEUE</h3><div style="flex:1"></div><button class="x" id="pendingX">×</button></div><div class="pane show"><div id="pendList"></div></div></div></div><div class="ov" id="founderKeyOv"><div class="win" style="width:min(440px,94vw)"><div class="wh"><h3>FOUNDER AUTHORIZATION</h3><div style="flex:1"></div><button class="x" id="founderKeyClose">×</button></div><div class="pane show"><p class="note">This dialog is only for replacing or clearing a Founder default. QCOL Motor is already the automatic CPU default; no button or Founder-key authorization is needed to use it.</p><label for="founderKeyInput">FOUNDER KEY</label><input id="founderKeyInput" type="password" autocomplete="off" style="width:100%;margin:.5rem 0 1rem"><div style="display:flex;gap:.5rem;justify-content:flex-end"><button class="btn" id="founderKeyCancel">CANCEL</button><button class="btn p" id="founderKeySave">AUTHORIZE</button></div></div></div></div>
 <div id="toast" style="position:fixed;right:1rem;bottom:1rem;z-index:100;color:var(--tx);background:var(--s2);border:1px solid var(--b2);padding:.7rem 1rem;border-radius:8px;display:none;max-width:min(420px,90vw);font-family:var(--mono);font-size:.68rem">
 </div>
 <script>
@@ -225,7 +225,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
 'use strict';
 const NC=window.QuOLabNexusConnectors,$=id=>document.getElementById(id),S=NC.Store,P=NC.PROVIDERS;
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={open_lab:'Quantum Open Lab',notebook:'Quantum Notebook',apps:'Quantum Puzzle',published_app:'Published Quantum Apps',app_studio:'Quantum App Studio',chat:'QNexusAi'};
+const names={open_lab:'Quantum Open Lab',notebook:'Quantum Notebook',apps:'Quantum Public',published_app:'Quantum Public',app_studio:'Quantum App Studio',chat:'QNexusAi'};
 let user=null,bridge={state:'offline'},published=[],pending=[],founderRoutes=[],dbState='checking',editing=null,timer=null;
 function toast(msg,bad){const t=$('toast');t.textContent=msg;t.style.display='block';t.style.borderColor=bad?'var(--rd)':'var(--cy)';clearTimeout(timer);timer=setTimeout(()=>t.style.display='none',bad?6000:3200);}
 function fail(e){toast(e.message||String(e),true);}
@@ -252,6 +252,8 @@ function founderRouteButtons(r){
  const kind=({classical:'cpu',quantum:'qpu',storage:'storage'})[r.ext&&r.ext.category];
  if(!kind)return '';
  const active=founderRoutes.find(x=>x.resource_kind===kind);
+ if(kind==='cpu'&&active&&!active.connector_id&&active.endpoint_url==='https://francilaffita1027-qcol-motor.hf.space')
+  return '<span class="state" style="color:var(--gr)">DEFAULT CPU · QCOL MOTOR</span>';
  const selected=!!(active&&active.connector_id===r.id);
  const action=selected?'CLEAR FOUNDER '+kind.toUpperCase():(founderKey()?'SET FOUNDER '+kind.toUpperCase():'AUTHORIZE & SET FOUNDER '+kind.toUpperCase());
  return '<button class="btn '+(selected?'p':'g')+'" data-a="founder-route" data-kind="'+kind+'">'+action+'</button>';
@@ -400,9 +402,9 @@ async function installCommunity(id){const x=published.find(y=>y.id===id);if(!x)t
 async function refreshBridge(){bridge=await NC.Bridge.status();$('bBridge').textContent=bridge.state==='ok'?'BRIDGE · CONNECTED':bridge.state==='unpaired'?'BRIDGE · PAIR IT':'BRIDGE · OFFLINE';if($('brState')){$('brState').className='vmsg '+(bridge.state==='ok'?'ok':'bad');$('brState').textContent=bridge.state==='ok'?'✓ Connected and paired':bridge.state==='unpaired'?'Bridge found; enter pairing code':'Bridge is not responding on this device';}if($('brInfo'))$('brInfo').textContent=bridge.info?(bridge.info.platform+' · Python '+bridge.info.python):'';}
 function openBridge(){const c=NC.Bridge.cfg();$('brUrl').value=c.url;$('brTok').value=c.token||'';$('bridgeOv').classList.add('show');refreshBridge();}
 
-const ROUTE_TOOLS={open_lab:{module:'architect',name:'Quantum Open Lab',slots:['cpu','qpu','storage']},notebook:{module:'architect-pro',name:'Quantum Notebook',slots:['cpu','qpu','storage']},apps:{module:'quantum-puzzle',name:'Quantum Puzzle',slots:['cpu','qpu','storage']},published_app:{module:'quantum-app',name:'Published Quantum Apps',slots:['cpu','qpu','storage']},app_studio:{module:'quantum-app-studio',name:'Quantum App Studio',slots:['cpu','qpu','storage']}};
+const ROUTE_TOOLS={open_lab:{module:'architect',name:'Quantum Open Lab',slots:['cpu','qpu','storage']},notebook:{module:'architect-pro',name:'Quantum Notebook',slots:['cpu','qpu','storage']},apps:{module:'quantum-puzzle',name:'Quantum Public',slots:['cpu','qpu','storage']},published_app:{module:'quantum-app',name:'Quantum Public',slots:['cpu','qpu','storage']},app_studio:{module:'quantum-app-studio',name:'Quantum App Studio',slots:['cpu','qpu','storage']}};
 function founderOptInKey(moduleId,kind){return 'nexus_founder_fallback_v1:'+moduleId+':'+kind;}
-function founderAllowedHere(m,k){try{return localStorage.getItem(founderOptInKey(m,k))!=='0';}catch(_){return true;}}
+function founderAllowedHere(m,k){if(k==='cpu')return true;try{return localStorage.getItem(founderOptInKey(m,k))!=='0';}catch(_){return true;}}
 async function renderRouteWarnings(){
  const host=$('routeWarnings'),list=$('routeWarningsList');if(!host||!list)return;
  const warnings=[];
@@ -417,7 +419,7 @@ async function renderRouteWarnings(){
    if(status.source==='unavailable')warnings.push({tool,cfg,kind,reason:status.reason||'The assigned connector is unavailable.'});
   }
  }
- list.innerHTML=warnings.map(w=>'<div style="display:flex;gap:.65rem;align-items:flex-start;flex-wrap:wrap;border-top:1px solid var(--b);padding-top:.6rem"><div style="flex:1;min-width:220px"><div style="font-family:var(--mono);font-size:.67rem;color:var(--tx)">'+esc(w.cfg.name)+' · '+esc(w.kind.toUpperCase())+'</div><div style="font-size:.72rem;color:var(--mu);margin-top:.2rem">'+esc(w.reason)+'</div></div><button class="btn" data-route-action="reassign" data-module="'+esc(w.cfg.module)+'" data-kind="'+esc(w.kind)+'">REASSIGN</button><button class="btn" data-route-action="founder" data-module="'+esc(w.cfg.module)+'" data-kind="'+esc(w.kind)+'">RETURN TO FOUNDER</button></div>').join('');
+ list.innerHTML=warnings.map(w=>'<div style="display:flex;gap:.65rem;align-items:flex-start;flex-wrap:wrap;border-top:1px solid var(--b);padding-top:.6rem"><div style="flex:1;min-width:220px"><div style="font-family:var(--mono);font-size:.67rem;color:var(--tx)">'+esc(w.cfg.name)+' · '+esc(w.kind.toUpperCase())+'</div><div style="font-size:.72rem;color:var(--mu);margin-top:.2rem">'+esc(w.reason)+'</div></div><button class="btn" data-route-action="reassign" data-module="'+esc(w.cfg.module)+'" data-kind="'+esc(w.kind)+'">REASSIGN</button></div>').join('');
  host.style.display=warnings.length?'block':'none';
 }
 document.addEventListener('click',async event=>{
@@ -427,14 +429,6 @@ document.addEventListener('click',async event=>{
   localStorage.setItem(founderOptInKey(moduleId,kind),'0');
   $('g-ext')?.scrollIntoView({behavior:'smooth',block:'start'});
   toast('Choose an enabled connector card and assign it to the requested tool. No Founder fallback was enabled.');
- }else if(action==='founder'){
-  const approved=confirm('Authorize the Founder-configured service for this tool and slot? This is an explicit routing choice; no external connector will be changed.');
-  if(!approved)return;
-  NC.Assignments.set(moduleId,kind,'founder');
-  await NC.Assignments.flush();
-  localStorage.setItem(founderOptInKey(moduleId,kind),'1');
-  toast('Founder route explicitly authorized for this tool and slot.');
-  await renderRouteWarnings();
  }
 });
 document.addEventListener('click',async e=>{
