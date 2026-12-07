@@ -202,6 +202,7 @@ assert.doesNotMatch(read('quolab-nexus-quantum-notebook.html'), /brokerfix=/,
   'Quantum Notebook must use the same tool connector asset version as other modules');
 
 
+// Guest routing uses the existing anonymous Supabase session, not an application account.
 const guestRoutingSql = read('supabase/migrations/20261207080318_allow_anonymous_session_connector_routing.sql');
 assert.match(core, /return value == null \|\| value === 'founder'[\s\S]*?\? 'founder'/,
   'An empty tool slot must resolve to the Founder default');
