@@ -249,7 +249,7 @@ assert.ok(guestOwnerGuard.includes("if v_is_anonymous then") && guestOwnerGuard.
   'Anonymous Supabase sessions must be allowed without an application profile');
 assert.ok(guestOwnerGuard.includes("active_user_profile_required"),
   'Registered sessions must still require an active QuOLab profile');
-const founderCpuDefaultSql = read('supabase/migrations/20261207130000_nexus_founder_cpu_system_default.sql');
+const founderCpuDefaultSql = read('supabase/migrations/20261207092742_nexus_founder_cpu_system_default.sql');
 assert.match(founderCpuDefaultSql, /https:\/\/francilaffita1027-qcol-motor\.hf\.space/);
 assert.match(founderCpuDefaultSql, /where public\.nexus_founder_connector_routes\.connector_id is null/);
 assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /system-default-cpu/);
