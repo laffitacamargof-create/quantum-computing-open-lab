@@ -49,7 +49,13 @@
         if (data.type !== responseType || data.id !== id) return;
         global.removeEventListener('message', handler);
         global.clearTimeout(timer);
-        if (data.ok === false) reject(new Error(data.error || 'Nexus API request failed'));
+        if (data.ok === false) {
+          const error = new Error(data.error || 'Nexus API request failed');
+          if (data.code) error.code = String(data.code);
+          if (data.category) error.category = String(data.category);
+          if (typeof data.retryable === 'boolean') error.retryable = data.retryable;
+          reject(error);
+        }
         else resolve(data);
       };
       const timer = global.setTimeout(() => {
