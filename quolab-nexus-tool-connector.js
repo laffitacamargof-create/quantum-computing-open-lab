@@ -206,7 +206,17 @@
           const response = new Response(result.text || '', { status: result.status || 200, headers: result.headers || {} });
           send('response', { method, url: safeUrl(url), status: response.status, ok: response.ok, body: responseBodyAllowed(url) ? sanitize(result.text || '', '', 0) : '[NOT_ALLOWLISTED]' });
           return response;
-        }).catch(error => { send('network_error', { method, url: safeUrl(url), message: error.message || 'Nexus route failed' }); throw error; });
+        }).catch(error => {
+          const message = String(error && error.message || 'Nexus route failed');
+          const code = String(error && error.code || '');
+          const configurationFailure = code === 'founder-route-missing' || /No Founder connector is configured in Supabase for/i.test(message);
+          send(configurationFailure ? 'route_config_error' : 'network_error', {
+            method, url:safeUrl(url), message, code,
+            category:configurationFailure ? 'configuration' : String(error && error.category || 'network'),
+            retryable:configurationFailure ? false : (typeof (error && error.retryable) === 'boolean' ? error.retryable : true)
+          });
+          throw error;
+        });
       }
       return originalFetch(input, init).then(response => {
         if (telemetryEnabled && !response.ok) send('http_error',{method,url:safeUrl(url),status:response.status,statusText:String(response.statusText||'').slice(0,120)});
