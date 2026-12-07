@@ -29,6 +29,19 @@ Deno.serve(async(req:Request)=>{
    if(error)return reply(503,{error:"founder_routes_read_failed"});
    return reply(200,{routes:data||[]});
  }
+ if(action==="resolve"){
+   const slot=String(body.resource_kind||"");
+   if(!["cpu","qpu","storage"].includes(slot))return reply(400,{error:"invalid_founder_slot"});
+   const {data:route,error:routeError}=await db.from("nexus_founder_connector_routes").select("resource_kind,connector_id,revision").eq("resource_kind",slot).maybeSingle();
+   if(routeError)return reply(503,{error:"founder_route_read_failed"});
+   if(!route?.connector_id)return reply(404,{error:"founder_route_not_configured"});
+   const {data:connector,error:connectorError}=await db.from("nexus_user_api_connections")
+     .select("id,service_kind,provider,endpoint_url,model,auth_type,display_name,enabled,config")
+     .eq("id",route.connector_id).eq("service_kind",slot).maybeSingle();
+   if(connectorError)return reply(503,{error:"founder_connector_read_failed"});
+   if(!connector||connector.enabled!==true)return reply(404,{error:"founder_connector_missing_or_disabled"});
+   return reply(200,{connector});
+ }
  if(action!=="set")return reply(400,{error:"invalid_action"});
  const key=String(body.founder_key||"");
  const slot=String(body.resource_kind||"");
