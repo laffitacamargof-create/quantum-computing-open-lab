@@ -689,7 +689,11 @@
           emitChange(true);
           return true;
         } catch (error) {
-          this._ready = false; this._lastError = error;
+          // A failed refresh must not erase the last route confirmed by Supabase.
+          // Keep it readable for execution, but lock assignment changes until sync recovers.
+          this._ready = !!this._ready;
+          this._lastError = error;
+          emitChange(true);
           throw error;
         } finally { this._loading = null; }
       })();
@@ -714,6 +718,15 @@
         } finally { this._pollBusy = false; }
       };
       this._pollTimer = root.setInterval(refreshVisible, 10000);
+      // Keep the last Supabase-confirmed route active during an outage. The
+      // assignment UI becomes read-only until an online refresh succeeds.
+      root.addEventListener && root.addEventListener('offline', () => {
+        if (this._ready) {
+          this._lastError = NexusError('routes-offline', 'Supabase is offline. The last confirmed connector assignment remains active; changes are locked until synchronization succeeds.');
+          emitChange(true);
+        }
+      });
+      root.addEventListener && root.addEventListener('online', refreshVisible);
       root.document.addEventListener('visibilitychange', () => {
         if (root.document.visibilityState === 'visible') refreshVisible();
       });
@@ -739,8 +752,12 @@
       const value = this._cache[key];
       return value == null || value === 'founder' || (Array.isArray(value) && !value.length) ? 'founder' : (Array.isArray(value) ? value.slice() : value);
     },
+    canEdit() {
+      return !!this._ready && !this._lastError && !(root.navigator && root.navigator.onLine === false);
+    },
     set(moduleId, kind, value) {
       if (!this._ready) throw NexusError('routes-not-ready', 'Cannot change connector routes until the latest Supabase configuration has loaded.');
+      if (!this.canEdit()) throw NexusError('routes-sync-required', 'Supabase must be connected and synchronized before changing a tool connector assignment. The last confirmed connector remains active.');
       const tool = Object.keys(TOOL_MODULE).find(t => TOOL_MODULE[t] === moduleId), rule = tool && SLOT_RULES[tool];
       if (!rule || !Object.prototype.hasOwnProperty.call(rule, kind)) throw NexusError('slot', 'This tool does not support the ' + kind + ' slot.');
       const key = this._key(moduleId,kind);
@@ -800,8 +817,12 @@
           emitChange(false);
         } catch (error) {
           this._lastError = error;
-          // Recover the authoritative route before the next queued write, then
-          // reconcile the card metadata so failed writes cannot leave old tool tags.
+          // Roll back the optimistic UI immediately. Never replace the last
+          // Supabase-confirmed route with an unconfirmed local selection.
+          if (previousValue === undefined) delete this._cache[key];
+          else this._cache[key] = Array.isArray(previousValue) ? previousValue.slice() : previousValue;
+          // Try to learn about a concurrent change. If Supabase is unreachable,
+          // init() preserves the last confirmed cache and keeps editing locked.
           await this.refresh().catch(() => {});
           if (this._ready) {
             const authoritative = this._cache[key];
