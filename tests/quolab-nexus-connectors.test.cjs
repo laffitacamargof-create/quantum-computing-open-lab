@@ -228,4 +228,12 @@ assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /i
 assert.doesNotMatch(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /registered_user_required|active_account_required/);
 assert.doesNotMatch(read('supabase/functions/quolab-nexus-connector-vault/index.ts'), /registered_user_required/);
 
+// A missing Founder default is configuration state, never a browser network failure.
+assert.match(index, /missing\.code = 'founder-route-missing'/);
+assert.match(index, /code === 'founder-route-missing' \? 'configuration'/);
+assert.match(protocol, /if \(data\.code\) error\.code = String\(data\.code\)/);
+assert.match(tool, /configurationFailure \? 'route_config_error' : 'network_error'/);
+assert.match(index, /Founder default route for \*\*' \+ missingSlot/);
+assert.match(index, /dedupeWindow = isFounderRouteMissing \? 120000/);
+
 console.log('QuOLab Nexus connectors checks passed.');
