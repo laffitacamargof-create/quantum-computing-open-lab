@@ -50,7 +50,7 @@ Deno.serve(async (req: Request) => {
   });
   if (!userResponse.ok) return reply(401, { error: "invalid_user_session" });
   const user = await userResponse.json();
-  if (!user?.id || user.is_anonymous === true) return reply(403, { error: "registered_user_required" });
+  if (!user?.id) return reply(403, { error: "guest_session_required" });
 
   const ownResponse = await fetch(url + "/rest/v1/nexus_user_api_connections?id=eq." +
     encodeURIComponent(connectorId) + "&select=id,user_id,secret_ref&limit=1", {
