@@ -27,7 +27,7 @@ window.addEventListener('message', function nexusStudioBuildRelay(event) {
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-<title>QuOLab Nexus — Quantum Puzzle</title>
+<title>QuOLab Nexus — Quantum Public</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;800&family=JetBrains+Mono:wght@400;500&family=Exo+2:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -807,7 +807,7 @@ function resolvePuzzleServerUrl(appUrl) {
     }
     // An assigned Nexus CPU connector is itself a usable route. The virtual
     // URL is only a transport marker; the parent shell resolves the connector.
-    // This keeps Quantum Puzzle independent of a separately configured Founder URL.
+    // This keeps Quantum Public independent of a separately configured Founder URL.
     // The shell broker owns the authoritative assignment. The child iframe's
     // local connector cache may not be hydrated yet; the virtual endpoint is a
     // transport marker and the broker will reject an unconfigured slot safely.
@@ -826,7 +826,7 @@ function acceptPuzzleCompilerUrl(value) {
         localStorage.setItem('openq_colab_url', compilerUrl);
         localStorage.setItem('qcol_colab_url', compilerUrl);
         localStorage.setItem('nexus_colab_url', compilerUrl);
-    } catch (e) { console.warn('[Quantum Puzzle] Could not persist CPU server URL:', e); }
+    } catch (e) { console.warn('[Quantum Public] Could not persist CPU server URL:', e); }
     return true;
 }
 
@@ -838,7 +838,7 @@ let pendingCompileRequest = null;
 // ============================================================
 
 async function getPublishedApps() {
-    // Quantum Puzzle is the PUBLIC repository: show only apps loaded from
+    // Quantum Public is the PUBLIC repository: show only apps loaded from
     // Supabase (or its cache of that same public repository).
     // Private Quantum App Studio projects must never be read or merged here.
     if (window.quantumSync && Array.isArray(window.quantumSync.publishedApps)) {
@@ -851,7 +851,7 @@ async function getPublishedApps() {
         const cached = JSON.parse(localStorage.getItem('quolab_nexus_published_apps_cache') || '[]');
         return Array.isArray(cached) ? cached : [];
     } catch (e) {
-        console.warn('[Quantum Puzzle] Public repository cache is invalid:', e);
+        console.warn('[Quantum Public] Public repository cache is invalid:', e);
         return [];
     }
 }
@@ -1210,14 +1210,14 @@ function executeQuantumApp(appId) {
         const modal = document.getElementById('execAppModal');
         const titleSpan = document.getElementById('execAppTitle');
         if (!modal || !titleSpan) {
-            showNotification('Quantum Puzzle runner interface is incomplete.');
+            showNotification('Quantum Public runner interface is incomplete.');
             return;
         }
         titleSpan.textContent = `⚛️ ${app.title || app.name || 'Quantum App'}`;
         modal.classList.add('open');
         executeWithStudio({ ...app, python_code: pythonCode, html_code: htmlCode, server_url: app.server_url || app.serverUrl || '' });
     }).catch(error => {
-        console.error('[Quantum Puzzle] Could not load app for execution:', error);
+        console.error('[Quantum Public] Could not load app for execution:', error);
         showNotification('No se pudo cargar la Quantum App: ' + String(error?.message || error).slice(0, 260), 6000);
     });
 }
@@ -1253,7 +1253,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(func) &&
         Array.isArray(args) && args.length <= 100;
     if (!validCall) {
-        try { src.postMessage({ type: 'pyResult', id, error: 'Quantum Puzzle rechazó una llamada Python no válida. Comprueba el nombre de la función y sus argumentos.' }, '*'); } catch(e) {}
+        try { src.postMessage({ type: 'pyResult', id, error: 'Quantum Public rechazó una llamada Python no válida. Comprueba el nombre de la función y sus argumentos.' }, '*'); } catch(e) {}
         return;
     }
 
@@ -1266,7 +1266,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         try {
             pending.src.postMessage({ type: 'pyResult', id, error: 'La ejecución agotó el tiempo máximo (195 s). El servidor puede estar dormido o no disponible; revisa /health y vuelve a intentar.' }, '*');
         } catch (postError) {
-            console.error('[Quantum Puzzle] Could not return pyResult timeout:', postError);
+            console.error('[Quantum Public] Could not return pyResult timeout:', postError);
         }
     }, 195000);
     _execPyCalls.set(id, { src, tid });
@@ -1291,7 +1291,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         try {
             src.postMessage({ type: 'pyResult', id, result: result }, '*');
         } catch (postError) {
-            console.error('[Quantum Puzzle] Could not return pyResult success:', postError);
+            console.error('[Quantum Public] Could not return pyResult success:', postError);
         }
     } catch(err) {
         const pending = _execPyCalls.get(id);
@@ -1302,7 +1302,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         try {
             src.postMessage({ type: 'pyResult', id, error: message }, '*');
         } catch (postError) {
-            console.error('[Quantum Puzzle] Could not return pyResult error:', postError);
+            console.error('[Quantum Public] Could not return pyResult error:', postError);
         }
     }
 });
@@ -1445,7 +1445,7 @@ window.__parentOrigin = ${JSON.stringify(location.origin)};
             }, '*');
         });
     };
-    // Report application startup failures to Quantum Puzzle without blocking HTML rendering.
+    // Report application startup failures to Quantum Public without blocking HTML rendering.
     function reportRuntimeError(message) {
         try { window.parent.postMessage({ type: 'QNEXUS_APP_RUNTIME_ERROR', message: String(message || 'Unknown application error').slice(0, 1200) }, '*'); } catch (e) {}
     }
@@ -1470,7 +1470,7 @@ function executeWithStudio(app) {
     const loadingDiv = document.getElementById('execLoading');
     const iframe     = document.getElementById('execIframe');
     if (!loadingDiv || !iframe) {
-        showNotification('Quantum Puzzle runner is missing required elements.');
+        showNotification('Quantum Public runner is missing required elements.');
         return;
     }
 
@@ -1526,7 +1526,7 @@ function closeExecModal() {
     const iframe = document.getElementById('execIframe');
     if (iframe) { iframe.removeAttribute('srcdoc'); iframe.src = 'about:blank'; delete iframe.dataset.appId; }
     currentExecutingApp = null;
-    try { parent.postMessage({ type: 'OPENQ_SET_ROUTE', hash: 'quantum-puzzle', title: 'Quantum Puzzle' }, '*'); } catch (e) {}
+    try { parent.postMessage({ type: 'OPENQ_SET_ROUTE', hash: 'quantum-puzzle', title: 'Quantum Public' }, '*'); } catch (e) {}
 }
 
 const _execPyCalls = new Map();
@@ -1541,7 +1541,7 @@ if (studioIframe) {
 
 function openQuantumAppStudio() {
     if (!studioModal) {
-        console.error('Quantum Puzzle: studio modal element is missing.');
+        console.error('Quantum Public: studio modal element is missing.');
         showNotification('Quantum App Studio cannot open: its panel is missing.');
         return;
     }
@@ -1695,7 +1695,7 @@ window.addEventListener('message', (e) => {
         const url = resolvePuzzleServerUrl('');
         if (url) {
             try { studioIframe.contentWindow.postMessage({ type: 'QCOL_COMPILER_URL', url }, location.origin); } catch (error) {
-                console.warn('[Quantum Puzzle] Could not send CPU URL to Studio:', error);
+                console.warn('[Quantum Public] Could not send CPU URL to Studio:', error);
             }
         } else {
             showNotification('No está configurada la URL del servidor CPU.', 3500);
@@ -1706,7 +1706,7 @@ window.addEventListener('message', (e) => {
         if (acceptPuzzleCompilerUrl(data.url)) {
             showNotification('Quantum server configured', 1500);
         } else {
-            console.warn('[Quantum Puzzle] Ignored invalid compiler URL:', data.url);
+            console.warn('[Quantum Public] Ignored invalid compiler URL:', data.url);
             showNotification('La URL del servidor CPU recibida no es válida.', 3500);
         }
         return;
