@@ -3966,6 +3966,7 @@ document.addEventListener('DOMContentLoaded', QuOLabNexus.init);
 <script>
 /* QuOLab Ecosystem IDE — UI-only graph layer; existing tool screens and QNexusAi remain untouched. */
 (function(){
+ const $=id=>document.getElementById(id);
  const stage=document.getElementById('qn-ide-stage'); if(!stage)return;
  const svg=document.getElementById('qn-ide-wires'),lib=document.getElementById('qn-ide-library'),libItems=document.getElementById('qn-library-items');
  const core=document.getElementById('qn-ide-core'); let selected='core',branchMode=false,branchFrom=null,serial=0;
