@@ -106,6 +106,7 @@ require('../../quolab-nexus-connectors-core.js');
   // Route-status validation must work after refresh without throwing a stale
   // ReferenceError from an undeclared options object.
   NC.Assignments.set('architect','cpu','founder');
+  NC.FounderRoutes.resolve = async kind => ({ id:'founder-'+kind, service_kind:kind, endpoint_url:'https://founder.example.test', auth_type:'none', enabled:true, display_name:'Founder '+kind.toUpperCase(), config:{} });
   await assert.doesNotReject(async () => {
     const status = await NC.validateAssignedRoute('architect','cpu','open_lab');
     assert.equal(status.source, 'founder');
