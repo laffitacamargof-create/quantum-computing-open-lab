@@ -201,4 +201,22 @@ for (const page of [
 assert.doesNotMatch(read('quolab-nexus-quantum-notebook.html'), /brokerfix=/,
   'Quantum Notebook must use the same tool connector asset version as other modules');
 
+
+const guestRoutingSql = read('supabase/migrations/20261207030000_allow_anonymous_session_connector_routing.sql');
+assert.match(core, /return value == null \|\| value === 'founder'[\s\S]*?\? 'founder'/,
+  'An empty tool slot must resolve to the Founder default');
+assert.match(core, /Guest sessions are first-class owners too: sync their local cloud connectors/);
+assert.match(core, /async resolve\(kind\)[\s\S]*?action:'resolve'/);
+assert.match(core, /if \(assigned === 'founder'\)[\s\S]*?FounderRoutes\.resolve\(kind\)/,
+  'Founder must be executed as the fallback when the tool has no direct assignment');
+assert.match(core, /A direct tool assignment always wins/);
+assert.match(ui, /await NC\.CloudStore\.save\(S\.get\(id\)\);\s*NC\.Assignments\.bind\(id,tool,kind\)/,
+  'Connector metadata must be saved before the route RPC validates its ID');
+assert.match(guestRoutingSql, /create policy "Session owners create own API connections"[\s\S]*?user_id=\(select auth\.uid\(\)\)/);
+assert.match(guestRoutingSql, /create policy "Session owners read own connector routes"/);
+assert.doesNotMatch(guestRoutingSql, /is_anonymous|registered authentication required|nexus_oauth_client_has_permission/);
+assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /if\(action==="resolve"\)/);
+assert.doesNotMatch(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /registered_user_required|active_account_required/);
+assert.doesNotMatch(read('supabase/functions/quolab-nexus-connector-vault/index.ts'), /registered_user_required/);
+
 console.log('QuOLab Nexus connectors checks passed.');
