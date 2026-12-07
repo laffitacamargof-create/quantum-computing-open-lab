@@ -11,6 +11,7 @@ const puzzle = read('quolab-nexus-quantum-puzzle.html');
 const studio = read('quolab-nexus-app-studio.html');
 const workflow = read('.github/workflows/validate-nexus-agent.yml');
 const proxy = read('supabase/functions/quolab-nexus-connector-proxy/index.ts');
+const guestOwnerGuard = read('supabase/migrations/20261207090435_allow_guest_connector_metadata_owner_guard.sql');
 
 assert.match(ui, /Nexus Connectors/);
 assert.match(ui, /id="bAddAI"/);
@@ -242,6 +243,13 @@ assert.ok(ui.includes('option value="none">No authentication</option>'));
 assert.ok(ui.includes("auth!=='none'"), 'The QCOL Motor preset must save without an API token');
 assert.ok(ui.includes('function askFounderKey'));
 assert.ok(ui.includes('AUTHORIZE & SET FOUNDER'));
+assert.ok(guestOwnerGuard.includes("auth.uid() <> new.user_id"),
+  'Connector metadata writes must remain strictly owned by the current auth.uid()');
+assert.ok(guestOwnerGuard.includes("if v_is_anonymous then") && guestOwnerGuard.includes("return new;"),
+  'Anonymous Supabase sessions must be allowed without an application profile');
+assert.ok(guestOwnerGuard.includes("active_user_profile_required"),
+  'Registered sessions must still require an active QuOLab profile');
+
 
 
 // A missing Founder default is configuration state, never a browser network failure.
