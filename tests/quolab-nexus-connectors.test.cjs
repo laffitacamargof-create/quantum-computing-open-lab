@@ -147,7 +147,7 @@ assert.doesNotMatch(index, /nexus_founder_connector_routes/,
 assert.match(core, /quolab-nexus-founder-routes/);
 assert.match(core, /published_app:\{cpu:1,qpu:1,storage:1\}/);
 assert.match(core, /published_app:'quantum-app'/);
-assert.match(ui, /published_app:'Quantum Public'/);
+assert.match(ui, /published_app:'Quantum Publes'/);
 assert.match(ui, /SET FOUNDER/);
 assert.match(index, /const mod = appId \? 'quantum-app' : rootMod/);
 assert.match(index, /Assignments\.get\('quantum-app', slot\)/);
@@ -263,7 +263,7 @@ assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /s
 assert.match(read('supabase/functions/quolab-nexus-connector-proxy/index.ts'), /system-default-cpu/);
 assert.match(index, /if \(kind === 'cpu'\) return true/);
 assert.doesNotMatch(index, /SET FOUNDER CPU.*Founder key/);
-assert.match(index, /\bQUANTUM PUBLIC\b/);
+assert.match(index, /\bQUANTUM PUBLES\b/);
 
 
 
@@ -278,4 +278,13 @@ assert.match(index, /No existe un valor predeterminado Founder para \*\*' \+ mis
 assert.match(index, /No Founder default exists in Supabase for \*\*' \+ missingSlot/);
 assert.match(index, /dedupeWindow = isFounderRouteMissing \? 120000/);
 
+assert.match(index, /function hasNexusRoute\\(mod, kind, requested\\)[\\s\\S]*?return value !== 'founder' && ordered.length > 0/);
+assert.match(index, /if \\(value !== 'founder'\\)[\\s\\S]*?validateAssignedRoute\\(mod, kind/);
+assert.match(index, /if \\(founderFallbackAllowed\\(apiMod, slot\\)\\)[\\s\\S]*?requestFounderFallback\\(apiMod, slot/);
+assert.match(index, /An explicit slot assignment is authoritative[\\s\\S]*?Never silently route to another connector or Founder/);
+assert.match(index, /QUANTUM PUBLES/);
+assert.match(puzzle, /<title>QuOLab Nexus — Quantum Publes<\\/title>/);
+assert.match(puzzle, /window\\.NEXUS_MODULE_BUILD/);
+assert.doesNotMatch(puzzle, /window\\.window\\.window/);
+assert.match(core, /apps: 'Quantum Publes'/);
 console.log('QuOLab Nexus connectors checks passed.');
