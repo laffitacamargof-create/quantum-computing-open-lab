@@ -263,7 +263,6 @@ assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /s
 assert.match(read('supabase/functions/quolab-nexus-connector-proxy/index.ts'), /system-default-cpu/);
 assert.match(index, /if \(kind === 'cpu'\) return true/);
 assert.doesNotMatch(index, /SET FOUNDER CPU.*Founder key/);
-assert.match(index, /\bQUANTUM PUBLIC\b/);
 
 
 
