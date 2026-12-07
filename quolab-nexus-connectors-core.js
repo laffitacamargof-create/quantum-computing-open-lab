@@ -25,7 +25,7 @@
     const LS_BRIDGE = 'nexus_bridge_v1';
 
   /* ───────────────────────── catalogues ───────────────────────── */
-  const TOOLS = { open_lab: 'Quantum Open Lab', notebook: 'Quantum Notebook', apps: 'Quantum Puzzle', published_app:'Published Quantum Apps', app_studio: 'Quantum App Studio', chat: 'QNexusAi' };
+  const TOOLS = { open_lab: 'Quantum Open Lab', notebook: 'Quantum Notebook', apps: 'Quantum Publes', published_app:'Published Quantum Apps', app_studio: 'Quantum App Studio', chat: 'QNexusAi' };
   const PERMS = {
     'ble.scan': 'Scan for Bluetooth devices',
     'ble.link': 'Connect to / disconnect from devices',
