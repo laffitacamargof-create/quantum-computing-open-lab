@@ -646,7 +646,8 @@
         throw NexusError('routes-auth', 'Supabase authentication is required to load and save connector routes: ' + String(data.message || data.msg || data.error_description || 'authentication unavailable'));
       }
       session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
-      sessionStorage.setItem(key, JSON.stringify(session));
+      localStorage.setItem(key, JSON.stringify(session));
+      try { sessionStorage.removeItem(key); } catch (_) {}
       return session.access_token;
     },
     async _headers() {
