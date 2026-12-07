@@ -122,7 +122,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
         circuitSource: source,
         sourceLength: source.length,
         gateArray: Array.isArray(circuitCell?.circuitData?.gates),
-        sourceMatches: /from\\s+qiskit/i.test(source),
+        sourceMatches: /from\s+qiskit/i.test(source),
         normalModeCircuitRendered,
         cellTypes: notebookCells.map(c => c.type)
       };
