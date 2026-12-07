@@ -3,7 +3,7 @@
   'use strict';
   if (global.QuOLabNexusToolConnector) return;
 
-  const VERSION = '1.9.0';
+  const VERSION = '1.9.1';
   const TOOL_BY_FILE = {
     'quolab-nexus-projects.html': 'projects',
     'quolab-nexus-architect.html': 'architect',
@@ -131,6 +131,8 @@
     try {
       const url = new URL(typeof rawUrl === 'string' ? rawUrl : (rawUrl && rawUrl.url) || '', global.location.href);
       if (!/\/(?:run|health)(?:\/|$)/i.test(url.pathname)) return null;
+      // Connector management performs a direct, read-only health probe; it is not a runtime CPU call.
+      if (tool === 'nexus-connectors' && /^\/health(?:\/|$)/i.test(url.pathname)) return null;
       const engineUrl = global.QuOLabNexusCore && global.QuOLabNexusCore.getEngineUrl ? global.QuOLabNexusCore.getEngineUrl() : '';
       const saved = engineUrl ? [engineUrl] : [];
       const known = saved.some(value => { try { return new URL(value).origin === url.origin; } catch (_) { return false; } });
