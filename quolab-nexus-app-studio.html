@@ -395,7 +395,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
     function generateId() { return Date.now() + '-' + Math.random().toString(36).substring(2, 10); }
     function escapeHtml(str) { return String(str).replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
     function sendToParent(msg) {
-        // Send to the immediate parent: when Studio is opened inside Quantum Puzzle,
+        // Send to the immediate parent: when Studio is opened inside Quantum Public,
         // the Puzzle module must receive and validate the event before any top-level relay.
         if (window.parent && window.parent !== window) {
             try { window.parent.postMessage({ type: 'NEXUS_STUDIO_EVENT', message: msg }, window.location.origin); } catch(e) {}
@@ -479,7 +479,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
             document.querySelectorAll('.launch-proj').forEach(button => { button.disabled = false; });
             if (data.success) {
                 notify(data.status === 'published'
-                    ? 'Application published and confirmed in the public Quantum App repository.'
+                    ? 'Application published and confirmed in the Quantum Public repository.'
                     : 'Application submitted to the shared Quantum Publish review queue.' + (data.warning ? ' ' + data.warning : ''), 6500);
             } else {
                 notify('Publication failed: ' + (data.error || 'No confirmation from the publication service') + '. The private project remains saved.', 6500);
@@ -532,7 +532,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
         if (data.type === 'QCOL_REQUEST_STUDIO_CONNECTION') {
             isEmbedded = true;
             if (!parentOrigin) parentOrigin = event.origin;
-            // The ready handshake must go to the immediate parent (Quantum Puzzle), not window.top (index.html).
+            // The ready handshake must go to the immediate parent (Quantum Public), not window.top (index.html).
             // Puzzle waits for this exact iframe before sending the selected pending app.
             try { window.parent.postMessage({ type: 'QCOL_STUDIO_OPENED', version: '2.1', status: 'ready' }, event.origin); } catch (error) { console.warn('[Quantum App Studio] Parent handshake failed:', error); }
             notify('Connected to Founder Panel (origin validated)', 1500);
@@ -695,7 +695,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
 
     function renderPendingReviewSection() {
         // Database-backed pending apps are edited only through the founder's EDIT
-        // action in Quantum Puzzle; they are not part of the normal Studio repository.
+        // action in Quantum Public; they are not part of the normal Studio repository.
         const section = document.getElementById('pending-review-section');
         const container = document.getElementById('pending-review-grid');
         if (section) section.classList.add('hidden');
@@ -1328,7 +1328,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
                     serverUrl: project.serverUrl
                 }
             });
-            notify('Saved locally. Sending founder update to Quantum Puzzle…');
+            notify('Saved locally. Sending founder update to Quantum Public…');
         } else {
             notify('Project saved privately in Quantum App Studio');
         }
