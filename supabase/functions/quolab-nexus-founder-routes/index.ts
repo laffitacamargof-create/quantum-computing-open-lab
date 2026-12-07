@@ -23,22 +23,43 @@ Deno.serve(async(req:Request)=>{
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const action=String(body.action||"list");
  if(action==="list"){
-   const {data,error}=await db.from("nexus_founder_connector_routes").select("resource_kind,connector_id,revision,updated_at").order("resource_kind");
-   if(error)return reply(503,{error:"founder_routes_read_failed"});
-   return reply(200,{routes:data||[]});
+  const {data,error}=await db.from("nexus_founder_connector_routes")
+   .select("resource_kind,connector_id,revision,updated_at,endpoint_url,auth_type,display_name,config")
+   .order("resource_kind");
+  if(error)return reply(503,{error:"founder_routes_read_failed"});
+  const routes=(data||[]).map((route:any)=>({...route,system_default:!route.connector_id&&!!route.endpoint_url}));
+  return reply(200,{routes});
  }
  if(action==="resolve"){
-   const slot=String(body.resource_kind||"");
-   if(!["cpu","qpu","storage"].includes(slot))return reply(400,{error:"invalid_founder_slot"});
-   const {data:route,error:routeError}=await db.from("nexus_founder_connector_routes").select("resource_kind,connector_id,revision").eq("resource_kind",slot).maybeSingle();
-   if(routeError)return reply(503,{error:"founder_route_read_failed"});
-   if(!route?.connector_id)return reply(404,{error:"founder_route_not_configured"});
+  const slot=String(body.resource_kind||"");
+  if(!["cpu","qpu","storage"].includes(slot))return reply(400,{error:"invalid_founder_slot"});
+  const {data:route,error:routeError}=await db.from("nexus_founder_connector_routes")
+   .select("resource_kind,connector_id,revision,endpoint_url,auth_type,display_name,config")
+   .eq("resource_kind",slot).maybeSingle();
+  if(routeError)return reply(503,{error:"founder_route_read_failed"});
+  if(!route)return reply(404,{error:"founder_route_not_configured"});
+  if(route.connector_id){
    const {data:connector,error:connectorError}=await db.from("nexus_user_api_connections")
-     .select("id,service_kind,provider,endpoint_url,model,auth_type,display_name,enabled,config")
-     .eq("id",route.connector_id).eq("service_kind",slot).maybeSingle();
+    .select("id,user_id,service_kind,provider,endpoint_url,model,auth_type,display_name,enabled,config")
+    .eq("id",route.connector_id).eq("service_kind",slot).maybeSingle();
    if(connectorError)return reply(503,{error:"founder_connector_read_failed"});
    if(!connector||connector.enabled!==true)return reply(404,{error:"founder_connector_missing_or_disabled"});
-   return reply(200,{connector});
+   return reply(200,{connector:{...connector,system_default:false,route_revision:Number(route.revision||0)},route:{...route,system_default:false}});
+  }
+  if(slot==="cpu"&&route.endpoint_url){
+   let endpoint:URL;
+   try{endpoint=new URL(route.endpoint_url);}catch(_){return reply(503,{error:"founder_default_endpoint_invalid"});}
+   if(endpoint.protocol!=="https:"||endpoint.hostname.toLowerCase()!=="francilaffita1027-qcol-motor.hf.space"||route.auth_type!=="none")
+    return reply(403,{error:"founder_default_endpoint_not_allowed"});
+   const connector={
+    id:"system-default-cpu",user_id:null,service_kind:"cpu",provider:"huggingface_space",
+    endpoint_url:endpoint.href.replace(/\/$/,""),model:null,auth_type:"none",
+    display_name:route.display_name||"QCOL Motor · Founder CPU",enabled:true,
+    config:route.config||{},system_default:true,route_revision:Number(route.revision||0)
+   };
+   return reply(200,{connector,route:{...route,system_default:true}});
+  }
+  return reply(404,{error:"founder_route_not_configured"});
  }
  if(action!=="set")return reply(400,{error:"invalid_action"});
  const key=String(body.founder_key||"");
@@ -50,7 +71,7 @@ Deno.serve(async(req:Request)=>{
  const {data:founder,error:founderError}=await db.rpc("repo_is_founder",{p_key:key});
  if(founderError||founder!==true)return reply(403,{error:"founder_authorization_required"});
  const {data,error}=await db.rpc("nexus_set_founder_connector_route",{
-   p_resource_kind:slot,p_connector_id:id,p_expected_revision:revision,p_owner_id:user.id,p_founder_key:key
+  p_resource_kind:slot,p_connector_id:id,p_expected_revision:revision,p_owner_id:user.id,p_founder_key:key
  });
  if(error)return reply(error.code==="40001"?409:400,{error:error.message||"founder_route_save_failed",details:error.details||null});
  return reply(200,{route:data});
