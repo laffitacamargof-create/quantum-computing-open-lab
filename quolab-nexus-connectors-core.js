@@ -617,7 +617,7 @@
         session = JSON.parse(localStorage.getItem(key) || sessionStorage.getItem(key) || 'null');
         if (session && session.access_token) {
           localStorage.setItem(key, JSON.stringify(session));
-          try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch (_) {}
+          try { sessionStorage.removeItem(key); } catch (_) {}
         }
       } catch (_) {}
       if (session && session.access_token && Number(session.expires_at || 0) > nowSec + 60) return session.access_token;
@@ -635,7 +635,7 @@
             return session.access_token;
           }
         } catch (_) {}
-        try { sessionStorage.removeItem(key); } catch (_) {}
+        try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch (_) {}
       }
       const response = await fetch(Community._cfg.url + '/auth/v1/signup', {
         method:'POST', headers:{ apikey:Community._cfg.anon, 'Content-Type':'application/json' },
@@ -643,7 +643,7 @@
       });
       const data = await response.json();
       if (!response.ok || !data.access_token || !data.refresh_token) {
-        throw NexusError('routes-auth', 'Supabase authentication is required to load and save connector routes: ' + String(data.message || data.msg || data.error_description || 'authentication unavailable'));
+        throw NexusError('routes-auth', 'Supabase guest authentication is required to load and save connector routes: ' + String(data.message || data.msg || data.error_description || 'authentication unavailable'));
       }
       session = Object.assign({}, data, { expires_at:nowSec + Number(data.expires_in || 3600) });
       localStorage.setItem(key, JSON.stringify(session));
