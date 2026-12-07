@@ -169,7 +169,7 @@ assert.match(tool, /engineRequestInfo/);
 assert.ok(tool.includes("if (tool === 'nexus-connectors' && /^\\/health(?:\\/|$)/i.test(url.pathname)) return null;"),
   'Nexus Connectors health probes must reach the target directly, not the runtime API broker');
 const guestWriteSql = read('supabase/migrations/20261207083857_restore_guest_connector_write_privileges.sql');
-assert.match(guestWriteSql, /grant insert, update on table public\\.nexus_user_api_connections to authenticated/i);
+assert.ok(guestWriteSql.toLowerCase().includes('grant insert, update on table public.nexus_user_api_connections to authenticated;'));
 assert.doesNotMatch(guestWriteSql, /grant .* to (?:anon|public)/i,
   'Guest connector writes must remain authenticated-session and RLS protected');
 assert.match(tool, /nexusConnector/);
