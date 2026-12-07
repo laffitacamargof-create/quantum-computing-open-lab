@@ -134,7 +134,11 @@ assert.match(index, /Use the selected external AI connector directly/);
 assert.match(core, /const CloudStore/);
 assert.match(core, /const FounderRoutes/);
 assert.match(core, /nexus_ai_provider_routes/);
-assert.match(core, /nexus_founder_connector_routes/);
+assert.match(core, /\/functions\/v1\/quolab-nexus-founder-routes/);
+assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /from\("nexus_founder_connector_routes"\)/);
+assert.match(proxy, /from\("nexus_founder_connector_routes"\)/);
+assert.doesNotMatch(core, /nexus_founder_connector_routes/,
+  'Global Founder route records must be resolved through the protected Edge Function, not direct browser table access.');
 assert.match(core, /quolab-nexus-connector-vault/);
 assert.match(index, /quolab-nexus-connector-proxy/);
 assert.match(core, /quolab-nexus-founder-routes/);
