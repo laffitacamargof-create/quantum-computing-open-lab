@@ -603,31 +603,46 @@ body::before{content:'';position:fixed;inset:0;
 <div id="module-container">
 
   <div class="screen active" id="screen-home">
-    <div class="menu-hero">
-      <h1>⚛ QUANTUM COMPUTING OPEN LAB</h1>
-      <p>It's not just an open ecosystem — it's a board where every piece fits, contributes a unique function, and combines with the others to create larger architectures and pieces. The board is an infinite puzzle where everyone can contribute, integrating frameworks, libraries, algorithms, and quantum hardware into a single universal layer accessible to all.</p>
-    </div>
-    <div id="logout-bar" style="display:none;position:absolute;top:.6rem;right:.7rem;z-index:20;">
-      <button onclick="QuOLabNexus.doLogout()" style="
-        background:rgba(255,68,102,.08);
-        border:1px solid rgba(255,68,102,.3);
-        border-radius:6px;
-        color:#ff8899;
-        font-family:var(--orb);
-        font-size:.48rem;
-        padding:.28rem .65rem;
-        cursor:pointer;
-        letter-spacing:.05em;
-        transition:all .2s;
-      " onmouseover="this.style.background='rgba(255,68,102,.18)'"
-         onmouseout="this.style.background='rgba(255,68,102,.08)'">
-        ✕ LOGOUT
-      </button>
-    </div>
-    <div class="menu-grid" id="menu-grid"></div>
-    <div class="openq-footer">
-      Founded by <span>Franci Laffita Camargo</span> · Open core quantum ecosystem — built so anyone can access, build and benefit from quantum computing.
-    </div>
+    <section id="qn-ecosystem-ide" aria-label="QuOLab Nexus ecosystem IDE">
+      <div class="qn-ide-top">
+        <div><div class="qn-ide-title">⚛ QUOLAB NEXUS / ECOSYSTEM IDE</div><div class="qn-ide-sub">El tablero es el menú principal. Arrastra herramientas, Quantum Apps y conectores; visualiza y crea relaciones.</div></div>
+        <div class="qn-ide-actions">
+          <button class="qn-ide-btn" type="button" data-qn-open-library="tools">▦ HERRAMIENTAS</button>
+          <button class="qn-ide-btn" type="button" data-qn-open-library="apps">◉ QUANTUM APPS</button>
+          <button class="qn-ide-btn" type="button" data-qn-open-library="connectors">⏣ CONECTORES</button>
+          <button class="qn-ide-btn primary" type="button" id="qn-branch-mode">⑂ RAMA / ENLAZAR</button>
+        </div>
+      </div>
+      <div class="qn-ide-layout">
+        <div class="qn-ide-stage" id="qn-ide-stage">
+          <svg id="qn-ide-wires" aria-hidden="true"></svg>
+          <button class="qn-ide-core" id="qn-ide-core" type="button" title="Núcleo de infraestructura QuOLab">
+            <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+              <path d="M5 11H43M5 24H43M5 37H43" stroke="#1687bd" stroke-width="1.4" stroke-dasharray="3 3"/>
+              <rect x="8" y="7" width="9" height="8" rx="2" stroke="#45bfff" fill="#103a62"/><path d="M10 11h5M12.5 9v4" stroke="#75e9ff"/>
+              <circle cx="13" cy="24" r="3" fill="#00ffdd"/><path d="M13 27v7" stroke="#00ffdd" stroke-width="1.5"/><circle cx="13" cy="37" r="3" stroke="#00ffdd"/>
+              <rect x="23" y="19" width="9" height="10" rx="2" stroke="#00ff88" fill="#103d3d"/><path d="M25 22h5M25 25h5" stroke="#00ff88"/>
+              <circle cx="38" cy="24" r="5" stroke="#39dfff" stroke-width="1.6"/><circle cx="38" cy="24" r="1.5" fill="#39dfff"/>
+            </svg>
+            <b>QuOLab</b><small>NÚCLEO</small>
+          </button>
+          <div class="qn-ide-library" id="qn-ide-library"><h3 id="qn-library-title">BIBLIOTECA</h3><div id="qn-library-items"></div><div style="font-size:.5rem;color:#7898bc;margin-top:8px">Arrastra un elemento al tablero. El núcleo no es un conector: representa la infraestructura interna.</div></div>
+          <div class="qn-ide-empty" id="qn-ide-mode-label">MAPA DEL ECOSISTEMA</div>
+          <div class="qn-ide-hint">Arrastra para mover · Selecciona para abrir · Conecta nodo ↔ núcleo o usa RAMA</div>
+        </div>
+        <aside class="qn-ide-inspector">
+          <h3>ELEMENTO SELECCIONADO</h3>
+          <div style="display:flex;gap:8px;align-items:center"><span id="qn-inspector-icon" style="font-size:20px">⚛</span><strong id="qn-inspector-name" style="font:600 .65rem var(--orb)">Núcleo QuOLab</strong></div>
+          <label>Nombre</label><input id="qn-inspector-edit-name" value="Núcleo QuOLab" disabled>
+          <label>Tipo</label><select id="qn-inspector-type" disabled><option>Núcleo del sistema</option></select>
+          <div class="qn-ide-inspector qn-inspector-status" id="qn-inspector-connections" style="padding:0;border:0;background:none">Infraestructura interna predeterminada. Las cuentas de servicios gratuitos y la infraestructura base no se muestran como nodos.</div>
+          <button class="qn-ide-btn" type="button" id="qn-open-selected" style="margin-top:10px;width:100%">ABRIR HERRAMIENTA</button>
+          <button class="qn-ide-btn" type="button" id="qn-remove-selected" style="margin-top:6px;width:100%">QUITAR DEL TABLERO</button>
+        </aside>
+      </div>
+    </section>
+    <div id="logout-bar" style="display:none;position:absolute;top:.6rem;right:.7rem;z-index:20;"><button onclick="QuOLabNexus.doLogout()" style="background:rgba(255,68,102,.08);border:1px solid rgba(255,68,102,.3);border-radius:6px;color:#ff8899;font-family:var(--orb);font-size:.48rem;padding:.28rem .65rem;cursor:pointer;">✕ LOGOUT</button></div>
+    <div class="menu-grid" id="menu-grid" style="display:none"></div>
   </div>
 
   <div class="screen" id="screen-projects">
@@ -2409,7 +2424,51 @@ class QuOLabNexusConfigSyncReader {
       <div style="width:36px;height:36px;border:3px solid rgba(0,136,255,.2);border-top-color:var(--bl);border-radius:50%;animation:sp .8s linear infinite;margin-bottom:.8rem;"></div>
       <div style="font-family:var(--orb);font-size:.65rem;color:var(--mu);letter-spacing:.1em;">LOADING...</div>
     </div>
-    <style>@keyframes sp{to{transform:rotate(360deg);}}</style>`;
+    <style>@keyframes sp{to{transform:rotate(360deg);}}
+/* QUOLAB ECOSYSTEM IDE — experimental home-only redesign */
+#screen-home .menu-hero,#screen-home .menu-grid,#screen-home .openq-footer{display:none!important}
+#screen-home{min-height:calc(100vh - 58px);height:calc(100vh - 58px);overflow:hidden}
+#qn-ecosystem-ide{display:flex;flex-direction:column;gap:12px;padding:14px clamp(10px,2vw,24px) 18px;min-height:0;flex:1;color:var(--tx)}
+.qn-ide-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.qn-ide-title{font:700 clamp(.8rem,1.5vw,1.05rem) var(--orb);color:var(--bl2);letter-spacing:.07em}
+.qn-ide-sub{font-size:.68rem;color:var(--mu);margin-top:5px}
+.qn-ide-actions{display:flex;gap:7px;flex-wrap:wrap}
+.qn-ide-btn{border:1px solid var(--b);border-radius:8px;background:var(--s2);color:var(--tx);padding:.55rem .8rem;font:600 .62rem var(--orb);cursor:pointer}
+.qn-ide-btn.primary{border-color:rgba(0,200,255,.55);background:linear-gradient(120deg,rgba(0,100,210,.45),rgba(100,50,220,.35))}
+.qn-ide-layout{display:grid;grid-template-columns:minmax(0,1fr) 235px;gap:10px;flex:1;min-height:430px}
+.qn-ide-stage{position:relative;min-height:430px;overflow:hidden;border:1px solid var(--b);border-radius:14px;background:radial-gradient(ellipse at 50% 48%,rgba(0,90,180,.16),transparent 58%),linear-gradient(rgba(0,136,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(0,136,255,.045) 1px,transparent 1px),rgba(3,12,25,.86);background-size:auto,28px 28px,28px 28px,auto}
+.qn-ide-stage:before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(0,200,255,.3) .8px,transparent .8px);background-size:28px 28px;pointer-events:none;opacity:.35}
+#qn-ide-wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
+.qn-wire{fill:none;stroke:#00c8ff;stroke-width:2.2;filter:drop-shadow(0 0 5px rgba(0,200,255,.8));opacity:.9}
+.qn-wire.branch{stroke:#bd93f9;stroke-dasharray:5 4}
+.qn-ide-core{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:112px;height:112px;border-radius:50%;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:radial-gradient(circle at 35% 25%,#155c91,#071a39 70%);border:1px solid #00d9ff;box-shadow:0 0 0 8px rgba(0,200,255,.045),0 0 32px rgba(0,180,255,.5),inset 0 0 22px rgba(0,200,255,.2);cursor:pointer}
+.qn-ide-core svg{width:42px;height:42px;filter:drop-shadow(0 0 8px #00d9ff)}
+.qn-ide-core b{font:700 .58rem var(--orb);letter-spacing:.08em;color:#dffaff}
+.qn-ide-core small{font-size:.48rem;color:#7fdfff}
+.qn-ide-node{position:absolute;z-index:3;min-width:128px;max-width:155px;padding:9px 10px;border-radius:10px;border:1px solid var(--node-color,#168bd5);background:linear-gradient(145deg,rgba(14,38,69,.98),rgba(5,17,36,.98));box-shadow:0 0 16px color-mix(in srgb,var(--node-color,#168bd5) 25%,transparent);cursor:grab;user-select:none;touch-action:none}
+.qn-ide-node:active{cursor:grabbing}.qn-ide-node.selected{outline:2px solid #e8fbff;outline-offset:2px}
+.qn-ide-node .qn-node-head{display:flex;align-items:center;gap:7px}.qn-ide-node .qn-node-icon{width:27px;height:27px;flex:0 0 27px;border-radius:7px;background:rgba(0,136,255,.15);display:grid;place-items:center;font-size:15px;color:var(--node-color,#00c8ff)}
+.qn-ide-node b{font:600 .56rem var(--orb);line-height:1.35;color:#e7f4ff}.qn-ide-node small{display:block;margin:5px 0 0 34px;font-size:.52rem;color:#91afd0}
+.qn-ide-node.tool{--node-color:#319bff}.qn-ide-node.app{--node-color:#bd93f9}.qn-ide-node.connector{--node-color:#00d49a}
+.qn-ide-node.connector .qn-node-icon{font-size:18px}
+.qn-ide-port{position:absolute;width:9px;height:9px;border-radius:50%;background:#08182d;border:2px solid var(--node-color);right:-5px;top:50%;transform:translateY(-50%)}
+.qn-ide-inspector{border:1px solid var(--b);border-radius:12px;background:var(--s);padding:12px;overflow:auto}
+.qn-ide-inspector h3{font:700 .58rem var(--orb);letter-spacing:.08em;color:var(--bl2);margin:0 0 12px}
+.qn-ide-inspector label{display:block;font-size:.58rem;color:var(--mu);margin:9px 0 4px}
+.qn-ide-inspector input,.qn-ide-inspector select{width:100%;background:rgba(0,0,0,.25);border:1px solid var(--b);border-radius:6px;padding:7px;color:var(--tx);font-size:.65rem}
+.qn-ide-inspector .qn-inspector-status{font-size:.58rem;color:var(--mu);line-height:1.6;border-top:1px solid var(--b);margin-top:12px;padding-top:9px}
+.qn-ide-library{position:absolute;z-index:8;top:10px;left:10px;width:min(235px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;border:1px solid rgba(0,200,255,.35);border-radius:11px;background:rgba(5,16,34,.97);box-shadow:0 12px 35px #0009;padding:10px;display:none}
+.qn-ide-library.open{display:block}
+.qn-ide-library h3{font:700 .62rem var(--orb);color:var(--bl2);margin:2px 0 8px}
+.qn-library-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid rgba(0,136,255,.16);border-radius:8px;padding:8px;margin:5px 0;background:rgba(0,136,255,.07);color:var(--tx);cursor:grab}
+.qn-library-item:hover{border-color:rgba(0,200,255,.65);background:rgba(0,136,255,.16)}
+.qn-library-item span{font-size:16px}.qn-library-item b{font-size:.58rem}.qn-library-item small{display:block;color:var(--mu);font-size:.5rem;margin-top:2px}
+.qn-ide-hint{position:absolute;bottom:10px;left:12px;z-index:2;color:#6f91b8;font-size:.53rem;pointer-events:none}
+.qn-ide-empty{position:absolute;right:12px;top:12px;color:#6687ad;font-size:.5rem;z-index:2}
+@media(max-width:850px){.qn-ide-layout{grid-template-columns:1fr}.qn-ide-inspector{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.qn-ide-inspector h3,.qn-ide-inspector .qn-inspector-status{grid-column:1/-1}.qn-ide-stage{min-height:510px}}
+@media(max-width:560px){#screen-home{height:auto;min-height:calc(100vh - 58px);overflow:visible}.qn-ide-layout{display:flex;flex-direction:column}.qn-ide-stage{height:590px;min-height:590px}.qn-ide-inspector{display:block}.qn-ide-node{min-width:112px;max-width:130px;padding:7px}.qn-ide-core{width:88px;height:88px}.qn-ide-core svg{width:34px;height:34px}.qn-ide-title{font-size:.75rem}}
+
+</style>`;
     setTimeout(() => { wrap.innerHTML = ''; wrap.appendChild(iframe); }, 100);
   }
 
@@ -3903,5 +3962,50 @@ window.QuOLabNexus = QuOLabNexus;
 window.OpenQ = QuOLabNexus; // Alias temporal para módulos externos aún no migrados
 document.addEventListener('DOMContentLoaded', QuOLabNexus.init);
 </script>
+
+<script>
+/* QuOLab Ecosystem IDE — UI-only graph layer; existing tool screens and QNexusAi remain untouched. */
+(function(){
+ const stage=document.getElementById('qn-ide-stage'); if(!stage)return;
+ const svg=document.getElementById('qn-ide-wires'),lib=document.getElementById('qn-ide-library'),libItems=document.getElementById('qn-library-items');
+ const core=document.getElementById('qn-ide-core'); let selected='core',branchMode=false,branchFrom=null,serial=0;
+ const catalog={
+  tools:[
+   {id:'architect',name:'Quantum Open Lab',icon:'⚛',desc:'Laboratorio cuántico',screen:'architect'},
+   {id:'architect-pro',name:'Quantum Notebook',icon:'▤',desc:'Cuadernos y código',screen:'architect-pro'},
+   {id:'projects',name:'Proyectos',icon:'▣',desc:'Proyectos y recursos',screen:'projects'},
+   {id:'circuit-researcher',name:'Investigador',icon:'⌕',desc:'Quantum Circuit Researcher',screen:'circuit-researcher'}
+  ],
+  apps:[{id:'quantum-app-studio',name:'Quantum App Studio',icon:'◇',desc:'Crear y administrar Quantum Apps',screen:'quantum-app-studio'},{id:'quantum-puzzle',name:'Quantum Puzzles',icon:'✣',desc:'Capacidades de puzzles integradas en el IDE',screen:'quantum-puzzle'}],
+  connectors:[{id:'nexus-connectors',name:'Nexus Connectors',icon:'⏣',desc:'Administrar conectores externos',screen:'nexus-connectors',connector:true}]
+ };
+ const nodes=new Map(),edges=[];
+ const coreSvg=core.innerHTML;
+ function nodeLabel(id){return nodes.get(id)?.name||'Núcleo QuOLab'}
+ function position(el){const a=el.getBoundingClientRect(),b=stage.getBoundingClientRect();return{x:a.left-b.left+a.width/2,y:a.top-b.top+a.height/2}}
+ function draw(){svg.innerHTML='';edges.forEach(e=>{const a=e.from==='core'?core:document.getElementById(e.from),b=e.to==='core'?core:document.getElementById(e.to);if(!a||!b)return;const p=position(a),q=position(b),dx=q.x-p.x,path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',`M ${p.x} ${p.y} C ${p.x+dx*.45} ${p.y}, ${q.x-dx*.45} ${q.y}, ${q.x} ${q.y}`);path.setAttribute('class','qn-wire'+(e.branch?' branch':''));svg.appendChild(path)})}
+ function select(id){selected=id;document.querySelectorAll('.qn-ide-node').forEach(n=>n.classList.toggle('selected',n.dataset.nodeId===id));if(id==='core'){$('qn-inspector-icon').textContent='⚛';$('qn-inspector-name').textContent='Núcleo QuOLab';$('qn-inspector-edit-name').value='Núcleo QuOLab';$('qn-inspector-type').innerHTML='<option>Núcleo del sistema</option>';$('qn-inspector-edit-name').disabled=true;$('qn-inspector-type').disabled=true;$('qn-inspector-connections').textContent='Infraestructura interna predeterminada. No muestra cuentas gratuitas, Supabase, GitHub ni servicios base como nodos.';$('qn-open-selected').textContent='NÚCLEO DEL SISTEMA';$('qn-open-selected').disabled=true;$('qn-remove-selected').disabled=true;return}
+ const n=nodes.get(id);if(!n)return;$('qn-inspector-icon').textContent=n.icon;$('qn-inspector-name').textContent=n.name;$('qn-inspector-edit-name').value=n.name;$('qn-inspector-type').innerHTML='<option>'+ (n.connector?'Conector':'Herramienta / Quantum App')+'</option>';$('qn-inspector-edit-name').disabled=false;$('qn-inspector-type').disabled=true;$('qn-inspector-connections').textContent='Conectado con: '+(edges.filter(e=>e.from===id||e.to===id).map(e=>nodeLabel(e.from===id?e.to:e.from)).join(', ')||'ningún elemento');$('qn-open-selected').textContent=n.connector?'ABRIR CONECTORES':'ABRIR '+n.name.toUpperCase();$('qn-open-selected').disabled=false;$('qn-remove-selected').disabled=false}
+ function addNode(item,x,y){const id='qn-node-'+(++serial),el=document.createElement('div');el.className='qn-ide-node '+(item.connector?'connector':item.app?'app':'tool');el.dataset.nodeId=id;el.style.left=(x??(stage.clientWidth*.5-65))+'px';el.style.top=(y??(stage.clientHeight*.5-40))+'px';el.innerHTML='<div class="qn-node-head"><span class="qn-node-icon">'+item.icon+'</span><b></b></div><small></small><span class="qn-ide-port"></span>';el.querySelector('b').textContent=item.name;el.querySelector('small').textContent=item.desc;stage.appendChild(el);nodes.set(id,{...item,id});wireNode(el);select(id);draw();return id}
+ function wireNode(el){el.addEventListener('click',e=>{e.stopPropagation();const id=el.dataset.nodeId;if(branchMode){if(!branchFrom){branchFrom=id;toast('Origen seleccionado. Pulsa otro nodo o el núcleo para terminar la rama.')}else if(branchFrom!==id){edges.push({from:branchFrom,to:id,branch:true});branchMode=false;branchFrom=null;stage.classList.remove('branching');draw();select(id);toast('Rama visual creada.')}return}select(id)});el.addEventListener('pointerdown',e=>{if(branchMode)return;const r=el.getBoundingClientRect(),s=stage.getBoundingClientRect(),sx=e.clientX,sy=e.clientY,ox=r.left-s.left,oy=r.top-s.top;el.setPointerCapture(e.pointerId);function move(ev){el.style.left=Math.max(0,Math.min(stage.clientWidth-el.offsetWidth,ox+ev.clientX-sx))+'px';el.style.top=Math.max(0,Math.min(stage.clientHeight-el.offsetHeight,oy+ev.clientY-sy))+'px';draw()}function up(){el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up)}el.addEventListener('pointermove',move);el.addEventListener('pointerup',up)})}
+ function toast(msg){const t=document.getElementById('notif');if(t){t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',2400)}else console.info(msg)}
+ function openLibrary(type){lib.classList.add('open');$('qn-library-title').textContent=type==='tools'?'HERRAMIENTAS DISPONIBLES':type==='apps'?'QUANTUM APPS':'CONECTORES DISPONIBLES';libItems.innerHTML='';catalog[type].forEach(item=>{const b=document.createElement('button');b.className='qn-library-item';b.draggable=true;b.innerHTML='<span>'+item.icon+'</span><div><b></b><small></small></div>';b.querySelector('b').textContent=item.name;b.querySelector('small').textContent=item.desc;b.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-quolab-node',JSON.stringify(item));e.dataTransfer.effectAllowed='copy'});b.addEventListener('click',()=>{const id=addNode(item,stage.clientWidth/2-70,stage.clientHeight/2+85);lib.classList.remove('open');toast(item.name+' añadido al tablero')});libItems.appendChild(b)})}
+ document.querySelectorAll('[data-qn-open-library]').forEach(b=>b.addEventListener('click',()=>openLibrary(b.dataset.qnOpenLibrary)));
+ stage.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('application/x-quolab-node'))e.preventDefault()});stage.addEventListener('drop',e=>{e.preventDefault();let item;try{item=JSON.parse(e.dataTransfer.getData('application/x-quolab-node'))}catch(_){return}const r=stage.getBoundingClientRect();addNode(item,e.clientX-r.left-65,e.clientY-r.top-35);lib.classList.remove('open')});
+ $('qn-ide-core').addEventListener('click',()=>{if(branchMode&&branchFrom){edges.push({from:branchFrom,to:'core',branch:true});branchMode=false;branchFrom=null;stage.classList.remove('branching');draw();select('core');toast('Herramienta enlazada al núcleo')}else select('core')});
+ $('qn-branch-mode').addEventListener('click',()=>{branchMode=!branchMode;branchFrom=null;stage.classList.toggle('branching',branchMode);$('qn-ide-mode-label').textContent=branchMode?'MODO RAMA: ELIGE ORIGEN Y DESTINO':'MAPA DEL ECOSISTEMA';toast(branchMode?'Modo rama: selecciona origen y destino':'Modo rama desactivado')});
+ $('qn-open-selected').addEventListener('click',()=>{const n=nodes.get(selected);if(n&&n.screen){lib.classList.remove('open');if(n.screen==='quantum-puzzle'){toast('Quantum Puzzles se integrará en el IDE; su pantalla original se conserva en esta rama.')}else if(window.QuOLabNexus&&QuOLabNexus.nav)QuOLabNexus.nav(n.screen)}});
+ $('qn-remove-selected').addEventListener('click',()=>{if(selected==='core')return;const el=document.querySelector('[data-node-id="'+selected+'"]');if(el)el.remove();edges.splice(0,edges.length,...edges.filter(e=>e.from!==selected&&e.to!==selected));nodes.delete(selected);select('core');draw()});
+ $('qn-inspector-edit-name').addEventListener('change',()=>{const n=nodes.get(selected);if(!n)return;n.name=$('qn-inspector-edit-name').value;const el=document.querySelector('[data-node-id="'+selected+'"]');if(el)el.querySelector('b').textContent=n.name;select(selected)});
+ core.addEventListener('pointerdown',()=>{if(branchMode&&branchFrom){edges.push({from:branchFrom,to:'core',branch:true});branchMode=false;branchFrom=null;stage.classList.remove('branching');draw();select('core')}});
+ window.addEventListener('resize',draw);select('core');
+ // Start with the four tools currently present in the home menu, arranged around the infrastructure core.
+ const initial=[['architect',.14,.22],['architect-pro',.69,.19],['projects',.14,.70],['circuit-researcher',.70,.69]];
+ initial.forEach(([key,px,py])=>{const item=catalog.tools.find(x=>x.id===key);const id=addNode(item,stage.clientWidth*px,stage.clientHeight*py);edges.push({from:id,to:'core',branch:false})});
+ // Add a sample app node as a visual slot only when the user chooses Quantum Apps from the top bar.
+ draw();select('core');
+})();
+</script>
+
 </body>
 </html>
