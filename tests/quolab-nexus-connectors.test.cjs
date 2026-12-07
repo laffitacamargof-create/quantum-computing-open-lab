@@ -147,7 +147,7 @@ assert.doesNotMatch(index, /nexus_founder_connector_routes/,
 assert.match(core, /quolab-nexus-founder-routes/);
 assert.match(core, /published_app:\{cpu:1,qpu:1,storage:1\}/);
 assert.match(core, /published_app:'quantum-app'/);
-assert.match(ui, /published_app:'Quantum Public'/);
+assert.match(ui, /published_app:'Quantum Publes'/);
 assert.match(ui, /SET FOUNDER/);
 assert.match(index, /const mod = appId \? 'quantum-app' : rootMod/);
 assert.match(index, /Assignments\.get\('quantum-app', slot\)/);
@@ -277,5 +277,21 @@ assert.match(tool, /configurationFailure \? 'route_config_error' : 'network_erro
 assert.match(index, /No existe un valor predeterminado Founder para \*\*' \+ missingSlot/);
 assert.match(index, /No Founder default exists in Supabase for \*\*' \+ missingSlot/);
 assert.match(index, /dedupeWindow = isFounderRouteMissing \? 120000/);
+
+
+// Supabase is the source of truth for each tool/category box. During an outage,
+// retain the last confirmed assignment for execution and lock assignment UI.
+assert.match(core, /canEdit\(\)[\s\S]*?this\._lastError/);
+assert.match(core, /routes-offline[\s\S]*?emitChange\(true\)/);
+assert.match(core, /The last confirmed connector remains active/);
+assert.match(core, /if \(previousValue === undefined\) delete this\._cache\[key\]/);
+assert.match(ui, /function canEditRoutes\(\)/);
+assert.match(ui, /data-card-tool=.*?disabled title="Connect and synchronize Supabase/s);
+assert.match(ui, /if\(!canEditRoutes\(\)\).*?last confirmed assignment remains active/s);
+assert.match(index, /function founderFallbackAllowed\(mod, kind\) \{ return true; \}/);
+assert.match(index, /\bQUANTUM PUBLES\b/);
+assert.match(puzzle, /<title>QuOLab Nexus — Quantum Publes<\/title>/);
+assert.match(puzzle, /window\.NEXUS_MODULE_BUILD/);
+assert.doesNotMatch(puzzle, /window\.window\.window/);
 
 console.log('QuOLab Nexus connectors checks passed.');
