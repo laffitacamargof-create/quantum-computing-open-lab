@@ -1086,38 +1086,54 @@
   };
 
   const FounderRoutes = {
-    async list() {
+    async invoke(body, timeout) {
       if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
-      const rows = await CloudStore._request('/rest/v1/nexus_founder_connector_routes?select=resource_kind,connector_id,revision,updated_at&order=resource_kind',{method:'GET'});
-      return Array.isArray(rows) ? rows : [];
+      const token = await Assignments._accessToken();
+      const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-founder-routes', {
+        method:'POST',
+        headers:{apikey:Community._cfg.anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify(body || {}),
+        signal:AbortSignal.timeout(timeout || 15000)
+      });
+      const payload = await response.json().catch(()=>null);
+      if (!response.ok) throw NexusError('founder-route-load',String(payload&&(payload.error||payload.message)||('Founder route request failed (HTTP '+response.status+').')));
+      return payload || {};
+    },
+    async list() {
+      const payload = await this.invoke({action:'list'});
+      return Array.isArray(payload.routes) ? payload.routes : [];
     },
     async resolve(kind) {
       if (!['cpu','qpu','storage'].includes(kind)) throw NexusError('founder-route-kind','Unsupported Founder slot.');
+      const payload = await this.invoke({action:'resolve',resource_kind:kind});
+      if (!payload.connector) throw NexusError('founder-route-missing','No automatic Founder default is configured in Supabase for '+kind.toUpperCase()+'.');
+      return payload.connector;
+    },
+    async request(moduleId, kind, options) {
+      if (!['cpu','qpu','storage'].includes(kind)) throw NexusError('founder-route-kind','Unsupported Founder slot.');
       if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
-      const token = await Assignments._accessToken();
-      const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-founder-routes',{
+      const token = await Assignments._accessToken(), o = options || {};
+      const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-connector-proxy', {
         method:'POST',
         headers:{apikey:Community._cfg.anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({action:'resolve',resource_kind:kind}),
-        signal:AbortSignal.timeout(15000)
+        body:JSON.stringify({module_id:moduleId,resource_kind:kind,method:o.method||'GET',path:o.path||'',headers:o.headers||{},body:o.body,timeout:o.timeout}),
+        signal:AbortSignal.timeout(Math.max(5000,Math.min(Number(o.timeout)||45000,60000)))
       });
       const payload = await response.json().catch(()=>null);
-      if (response.status===404) throw NexusError('founder-route-missing','No Founder connector is configured in Supabase for '+kind.toUpperCase()+'. Set the Founder default in Nexus Connectors.');
-      if (!response.ok || !payload || !payload.connector) throw NexusError('founder-route-load',String(payload&&(payload.error||payload.message)||'Founder connector could not be resolved.'));
-      return payload.connector;
+      if (!response.ok || !payload || typeof payload.status !== 'number') {
+        const missing = payload && ['founder_route_not_configured','founder_route_read_failed'].includes(String(payload.error||''));
+        throw NexusError(missing?'founder-route-missing':'founder-proxy',
+          String(payload&&(payload.error||payload.message)||('Founder CPU proxy failed (HTTP '+response.status+').')));
+      }
+      return payload;
     },
     async set(kind, connectorId, expectedRevision, founderKey) {
       if (!['cpu','qpu','storage'].includes(kind)) throw NexusError('founder-route-kind','Unsupported Founder slot.');
-      if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
-      const token = await Assignments._accessToken();
-      const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-founder-routes',{
-        method:'POST',
-        headers:{apikey:Community._cfg.anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({action:'set',resource_kind:kind,connector_id:connectorId || null,expected_revision:Number(expectedRevision || 0),founder_key:String(founderKey || '')}),
-        signal:AbortSignal.timeout(20000)
-      });
-      const payload = await response.json().catch(()=>null);
-      if (!response.ok || !payload || !payload.route) throw NexusError('founder-route-save',String(payload && (payload.error || payload.message) || 'Founder route could not be saved.'));
+      const payload = await this.invoke({
+        action:'set',resource_kind:kind,connector_id:connectorId||null,
+        expected_revision:Number(expectedRevision||0),founder_key:String(founderKey||'')
+      },20000);
+      if (!payload.route) throw NexusError('founder-route-save',String(payload.error||'Founder route could not be saved.'));
       return payload.route;
     },
     async clear(kind, expectedRevision, founderKey) { return this.set(kind,null,expectedRevision,founderKey); }
@@ -1185,22 +1201,8 @@
     // this exact tool/category slot has no connector of its own.
     if (assigned === 'founder') {
       if (o.connector) throw NexusError('not-assigned', 'The requested connector is not assigned to this tool slot.');
-      const connector = await FounderRoutes.resolve(kind);
-      if (!connector.enabled || connector.service_kind !== kind || !connector.endpoint_url) throw NexusError('founder-route-invalid','The Founder default for '+kind.toUpperCase()+' is disabled or incompatible.');
-      const authType = String(connector.auth_type || 'none').toLowerCase();
-      if (authType !== 'none') throw NexusError('founder-secret-required','The Founder connector requires a protected credential. Configure the Founder server-side execution proxy; the guest browser will not receive its secret.');
-      const rec = {
-        id:String(connector.id), kind:'ext', name:connector.display_name || 'Founder '+kind.toUpperCase(),
-        usage:'always', secrets:{},
-        ext:{
-          category:expected, baseUrl:String(connector.endpoint_url), auth:'none',
-          via:(connector.config && connector.config.via) || 'https',
-          timeout:Number(connector.config && connector.config.timeout || 30000),
-          method:(connector.config && connector.config.method) || 'POST'
-        }
-      };
-      const result = await ext._do(rec,{tool,kind,method:String(o.method||'GET').toUpperCase(),path:o.path,headers:o.headers,body:o.body,timeout:Math.min(Number(o.timeout)||30000,60000)});
-      return Object.assign({},result,{source:'founder',connector:rec.id,attempted:[]});
+      const result = await FounderRoutes.request(moduleId,kind,Object.assign({},o,{method:String(o.method||'GET').toUpperCase()}));
+      return Object.assign({},result,{source:'founder',connector:result.connector||'system-default-'+kind,attempted:[]});
     }
     const invalid = ids.find(id => !compatible(Store.get(id)));
     if (invalid) throw NexusError('assigned-unavailable', 'The connector assigned to this slot is disabled, deleted, or incompatible. Reassign it in Nexus Connectors.');
