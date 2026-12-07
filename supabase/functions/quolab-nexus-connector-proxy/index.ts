@@ -2,6 +2,13 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const allowedOrigin=(origin:string)=>origin==="https://laffitacamargof-create.github.io"||/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
 const cors=(origin:string)=>({"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"});
+const rateBuckets=new Map<string,{startedAt:number;count:number}>();
+function withinRateLimit(userId:string){
+ const now=Date.now(),current=rateBuckets.get(userId);
+ if(!current||now-current.startedAt>=60_000){rateBuckets.set(userId,{startedAt:now,count:1});return true;}
+ if(current.count>=60)return false;
+ current.count++;return true;
+}
 const privateHost=(host:string)=>host==="localhost"||host.endsWith(".local")||host==="metadata.google.internal"||host.startsWith("[")||host.includes(":")||/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)||/^172\.(1[6-9]|2\d|3[01])\./.test(host)||/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)||/^198\.(18|19)\./.test(host)||/^203\.0\.113\./.test(host);
 
 Deno.serve(async(req:Request)=>{
@@ -27,7 +34,9 @@ Deno.serve(async(req:Request)=>{
  const userRes=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:"Bearer "+token}});
  if(!userRes.ok)return reply(401,{error:"invalid_user_session"});
  const user=await userRes.json();
- if(!user?.id||user.is_anonymous===true)return reply(403,{error:"registered_user_required"});
+ // Supabase anonymous Auth sessions are first-class guest principals; ownership and RLS remain enforced.
+ if(!user?.id)return reply(401,{error:"invalid_user_session"});
+ if(!withinRateLimit(String(user.id)))return reply(429,{error:"rate_limit_exceeded",retry_after_seconds:60});
 
  const ownRouteRes=await fetch(url+"/rest/v1/nexus_connector_routes?owner_id=eq."+encodeURIComponent(user.id)+"&module_id=eq."+encodeURIComponent(moduleId)+"&resource_kind=eq."+slot+"&select=connector_ids&limit=1",{headers:{apikey:anon,Authorization:"Bearer "+token}});
  if(!ownRouteRes.ok)return reply(403,{error:"tool_route_access_denied"});
@@ -44,10 +53,17 @@ Deno.serve(async(req:Request)=>{
  const {data:connector,error:connectorError}=await db.from("nexus_user_api_connections")
    .select("id,user_id,service_kind,provider,endpoint_url,auth_type,config,enabled,secret_ref")
    .eq("id",connectorId).maybeSingle();
- if(connectorError||!connector||connector.enabled!==true||connector.service_kind!==slot||!connector.secret_ref)return reply(503,{error:"founder_connector_unavailable"});
+ if(connectorError||!connector||connector.enabled!==true||connector.service_kind!==slot)return reply(503,{error:"founder_connector_unavailable"});
  if(connector.user_id!==founderOwnerId)return reply(403,{error:"founder_connector_owner_invalid"});
- const {data:secret,error:secretError}=await db.rpc("nexus_get_connector_secret",{p_connector_id:connectorId,p_owner_id:connector.user_id});
- if(secretError||typeof secret!=="string"||!secret.length)return reply(503,{error:"founder_credential_unavailable"});
+ const authType=String(connector.auth_type||"none");
+ if(!["none","bearer","oauth","api_key","basic"].includes(authType))return reply(503,{error:"founder_auth_type_unsupported"});
+ let secret="";
+ if(authType!=="none"){
+  if(!connector.secret_ref)return reply(503,{error:"founder_credential_unavailable"});
+  const {data:secretValue,error:secretError}=await db.rpc("nexus_get_connector_secret",{p_connector_id:connectorId,p_owner_id:connector.user_id});
+  if(secretError||typeof secretValue!=="string"||!secretValue.length)return reply(503,{error:"founder_credential_unavailable"});
+  secret=secretValue;
+ }
 
  let base:URL;
  try{base=new URL(connector.endpoint_url);}catch(_){return reply(400,{error:"invalid_founder_endpoint"});}
@@ -63,9 +79,9 @@ Deno.serve(async(req:Request)=>{
  const supplied=payload.headers&&typeof payload.headers==="object"?payload.headers as Record<string,unknown>:{};
  for(const [key,value] of Object.entries(supplied)){if(/^(accept|content-type|x-requested-with)$/i.test(key)&&typeof value==="string"&&value.length<200)headers[key]=value;}
  const config=connector.config&&typeof connector.config==="object"?connector.config as Record<string,unknown>:{};
- if(connector.auth_type==="bearer"||connector.auth_type==="oauth")headers.Authorization="Bearer "+secret;
- else if(connector.auth_type==="api_key"){const keyHeader=String(config.headerName||"X-API-Key");if(!/^[A-Za-z0-9-]{1,64}$/.test(keyHeader))return reply(400,{error:"invalid_api_key_header"});headers[keyHeader]=secret;}
- else if(connector.auth_type==="basic"){try{const pair=JSON.parse(secret);headers.Authorization="Basic "+btoa(String(pair.user||"")+":"+String(pair.pass||""));}catch(_){return reply(503,{error:"founder_basic_credential_invalid"});}}
+ if(authType==="bearer"||authType==="oauth")headers.Authorization="Bearer "+secret;
+ else if(authType==="api_key"){const keyHeader=String(config.headerName||"X-API-Key");if(!/^[A-Za-z0-9-]{1,64}$/.test(keyHeader))return reply(400,{error:"invalid_api_key_header"});headers[keyHeader]=secret;}
+ else if(authType==="basic"){try{const pair=JSON.parse(secret);headers.Authorization="Basic "+btoa(String(pair.user||"")+":"+String(pair.pass||""));}catch(_){return reply(503,{error:"founder_basic_credential_invalid"});}}
  let body:BodyInit|undefined;
  if(!["GET","HEAD"].includes(method)&&payload.body!==undefined&&payload.body!==null){body=typeof payload.body==="string"?payload.body:JSON.stringify(payload.body);if(String(body).length>500000)return reply(413,{error:"request_body_too_large"});if(!headers["Content-Type"])headers["Content-Type"]="application/json";}
  try{

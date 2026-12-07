@@ -10,6 +10,7 @@ const sql = read('quolab-nexus-connectors.sql');
 const puzzle = read('quolab-nexus-quantum-puzzle.html');
 const studio = read('quolab-nexus-app-studio.html');
 const workflow = read('.github/workflows/validate-nexus-agent.yml');
+const proxy = read('supabase/functions/quolab-nexus-connector-proxy/index.ts');
 
 assert.match(ui, /Nexus Connectors/);
 assert.match(ui, /id="bAddAI"/);
@@ -233,6 +234,15 @@ assert.doesNotMatch(guestRoutingSql, /is_anonymous|registered authentication req
 assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /if\(action==="resolve"\)/);
 assert.doesNotMatch(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /registered_user_required|active_account_required/);
 assert.doesNotMatch(read('supabase/functions/quolab-nexus-connector-vault/index.ts'), /registered_user_required/);
+assert.ok(!proxy.includes('user.is_anonymous===true') && !proxy.includes('registered_user_required'),
+  'The Founder CPU proxy must support anonymous Supabase guest sessions');
+assert.ok(proxy.includes('function withinRateLimit'), 'Anonymous CPU proxy calls must be rate-limited per session');
+assert.ok(proxy.includes('if(authType!=="none")'), 'No-auth Founder connectors must not require Vault credentials');
+assert.ok(ui.includes('option value="none">No authentication</option>'));
+assert.ok(ui.includes("auth!=='none'"), 'The QCOL Motor preset must save without an API token');
+assert.ok(ui.includes('function askFounderKey'));
+assert.ok(ui.includes('AUTHORIZE & SET FOUNDER'));
+
 
 // A missing Founder default is configuration state, never a browser network failure.
 assert.match(index, /missing\.code = 'founder-route-missing'/);
