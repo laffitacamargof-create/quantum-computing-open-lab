@@ -583,7 +583,7 @@
     _key(moduleId, kind) { return String(moduleId) + '.' + String(kind); },
     _read() { try { const value = JSON.parse(root.localStorage.getItem('nexus_local_resource_routes_v1') || '{}'); return value && typeof value === 'object' ? value : {}; } catch (_) { return {}; } },
     _write(value) { try { root.localStorage.setItem('nexus_local_resource_routes_v1', JSON.stringify(value)); } catch (_) {} },
-    get(moduleId, kind) { const value = this._read()[this._key(moduleId, kind)]; return Array.isArray(value) ? value.map(String) : (value ? [String(value)] : []); },
+    get(moduleId, kind) { const value = this._read()[this._key(moduleId, kind)]; return Array.isArray(value) ? value.map(String) : (value ? [String(value)] : 'founder'); },
     set(moduleId, kind, ids) { const all = this._read(), key = this._key(moduleId, kind), next = Array.from(new Set((Array.isArray(ids) ? ids : (ids ? [ids] : [])).map(String).filter(Boolean))); if (next.length) all[key] = next; else delete all[key]; this._write(all); return next; },
     remove(ids) { const remove = new Set((Array.isArray(ids) ? ids : [ids]).map(String)); const all = this._read(); let changed = false; Object.keys(all).forEach(key => { const current = Array.isArray(all[key]) ? all[key].map(String) : []; const next = current.filter(id => !remove.has(id)); if (next.length !== current.length) { changed = true; if (next.length) all[key] = next; else delete all[key]; } }); if (changed) this._write(all); return changed; },
   };
@@ -950,21 +950,14 @@
       }
       // One-time migration of existing external/AI connector metadata from this device
       // into the authenticated user's Supabase account. Local connector packages stay local.
-      let anonymousSession = false;
-      try {
-        const part = String(token).split('.')[1] || '';
-        const jwt = JSON.parse(atob(part.replace(/-/g,'+').replace(/_/g,'/')));
-        anonymousSession = jwt.is_anonymous === true;
-      } catch (_) {}
-      if (!anonymousSession) {
-        const unsynced = Store.all().filter(r => ['ext','ai'].includes(r.kind) && !r.cloud)
-          .sort((a,b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
-        let nextAiPriority = Math.max(90, ...Store.byKind('ai').map(r => Number(r.ai && r.ai.priority || 0))) + 10;
-        for (const rec of unsynced) {
-          if (rec.kind === 'ai' && !(Number(rec.ai && rec.ai.priority) > 0)) rec.ai.priority = nextAiPriority, nextAiPriority += 10;
-          try { await this.save(rec); seen.add(String(rec.id)); }
-          catch (error) { console.warn('[Nexus] Existing connector remains local because Supabase migration failed:', rec.name, error); }
-        }
+      // Guest sessions are first-class owners too: sync their local cloud connectors.
+      const unsynced = Store.all().filter(r => ['ext','ai'].includes(r.kind) && !r.cloud)
+        .sort((a,b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+      let nextAiPriority = Math.max(90, ...Store.byKind('ai').map(r => Number(r.ai && r.ai.priority || 0))) + 10;
+      for (const rec of unsynced) {
+        if (rec.kind === 'ai' && !(Number(rec.ai && rec.ai.priority) > 0)) rec.ai.priority = nextAiPriority, nextAiPriority += 10;
+        try { await this.save(rec); seen.add(String(rec.id)); }
+        catch (error) { console.warn('[Nexus] Existing connector remains local because Supabase migration failed:', rec.name, error); }
       }
       const aiRoutes = await this._request('/rest/v1/nexus_ai_provider_routes?select=connector_id,priority,enabled&order=priority.asc', { method:'GET' }).catch(() => []);
       const aiPriority = new Map((Array.isArray(aiRoutes) ? aiRoutes : []).map(route => [String(route.connector_id), route]));
@@ -1073,8 +1066,23 @@
   const FounderRoutes = {
     async list() {
       if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
-      const rows = await CloudStore._request('/rest/v1/nexus_founder_connector_routes?select=resource_kind,connector_id,revision,updated_by,updated_at&order=resource_kind',{method:'GET'});
+      const rows = await CloudStore._request('/rest/v1/nexus_founder_connector_routes?select=resource_kind,connector_id,revision,updated_at&order=resource_kind',{method:'GET'});
       return Array.isArray(rows) ? rows : [];
+    },
+    async resolve(kind) {
+      if (!['cpu','qpu','storage'].includes(kind)) throw NexusError('founder-route-kind','Unsupported Founder slot.');
+      if (!(await Community.init())) throw NexusError('founder-routes-config','Supabase is not configured.');
+      const token = await Assignments._accessToken();
+      const response = await fetch(Community._cfg.url + '/functions/v1/quolab-nexus-founder-routes',{
+        method:'POST',
+        headers:{apikey:Community._cfg.anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({action:'resolve',resource_kind:kind}),
+        signal:AbortSignal.timeout(15000)
+      });
+      const payload = await response.json().catch(()=>null);
+      if (response.status===404) throw NexusError('founder-route-missing','No Founder connector is configured in Supabase for '+kind.toUpperCase()+'. Set the Founder default in Nexus Connectors.');
+      if (!response.ok || !payload || !payload.connector) throw NexusError('founder-route-load',String(payload&&(payload.error||payload.message)||'Founder connector could not be resolved.'));
+      return payload.connector;
     },
     async set(kind, connectorId, expectedRevision, founderKey) {
       if (!['cpu','qpu','storage'].includes(kind)) throw NexusError('founder-route-kind','Unsupported Founder slot.');
@@ -1099,7 +1107,13 @@
     // prevented the module from advertising an otherwise valid assigned CPU.
     if (!(refreshOptions && refreshOptions.skipRefresh)) await Assignments.refresh();
     const assigned = Assignments.get(moduleId, kind);
-    if (assigned === 'founder') return { source:'founder', name:'Founder' };
+    if (assigned === 'founder') {
+      try {
+        const connector = await FounderRoutes.resolve(kind);
+        if (connector.auth_type && connector.auth_type !== 'none') return { source:'unavailable', reason:'Founder '+kind.toUpperCase()+' connector requires a protected credential and cannot be used by the guest fallback until the server-side proxy is configured.' };
+        return { source:'founder', name:connector.display_name || 'Founder', endpoint:connector.endpoint_url };
+      } catch (error) { return { source:'unavailable', reason:String(error && error.message || error) }; }
+    }
     const ids = Array.isArray(assigned) ? assigned : (assigned ? [assigned] : []);
     const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : kind === 'storage' ? 'storage' : '';
     if (!expected || !ids.length) return { source:'unavailable', reason:'No connector is assigned to this slot.' };
@@ -1144,12 +1158,32 @@
     const ids = Array.isArray(assigned) ? assigned : (assigned && assigned !== 'founder' ? [assigned] : []);
     const expected = kind === 'cpu' ? 'classical' : kind === 'qpu' ? 'quantum' : 'storage';
     const compatible = rec => rec && rec.kind === 'ext' && Policy.allowed(rec, tool) && rec.ext && rec.ext.category === expected;
-    if (assigned === 'founder') throw NexusError('founder-selected', 'This slot is assigned to Founder. Select a Nexus connector to use one.');
-    const allIds = ids;
-    const invalid = allIds.find(id => !compatible(Store.get(id)));
+
+    // A direct tool assignment always wins. Founder is only consulted when
+    // this exact tool/category slot has no connector of its own.
+    if (assigned === 'founder') {
+      if (o.connector) throw NexusError('not-assigned', 'The requested connector is not assigned to this tool slot.');
+      const connector = await FounderRoutes.resolve(kind);
+      if (!connector.enabled || connector.service_kind !== kind || !connector.endpoint_url) throw NexusError('founder-route-invalid','The Founder default for '+kind.toUpperCase()+' is disabled or incompatible.');
+      const authType = String(connector.auth_type || 'none').toLowerCase();
+      if (authType !== 'none') throw NexusError('founder-secret-required','The Founder connector requires a protected credential. Configure the Founder server-side execution proxy; the guest browser will not receive its secret.');
+      const rec = {
+        id:String(connector.id), kind:'ext', name:connector.display_name || 'Founder '+kind.toUpperCase(),
+        usage:'always', secrets:{},
+        ext:{
+          category:expected, baseUrl:String(connector.endpoint_url), auth:'none',
+          via:(connector.config && connector.config.via) || 'https',
+          timeout:Number(connector.config && connector.config.timeout || 30000),
+          method:(connector.config && connector.config.method) || 'POST'
+        }
+      };
+      const result = await ext._do(rec,{tool,kind,method:String(o.method||'GET').toUpperCase(),path:o.path,headers:o.headers,body:o.body,timeout:Math.min(Number(o.timeout)||30000,60000)});
+      return Object.assign({},result,{source:'founder',connector:rec.id,attempted:[]});
+    }
+    const invalid = ids.find(id => !compatible(Store.get(id)));
     if (invalid) throw NexusError('assigned-unavailable', 'The connector assigned to this slot is disabled, deleted, or incompatible. Reassign it in Nexus Connectors.');
-    if (o.connector && !allIds.includes(o.connector)) throw NexusError('not-assigned', 'The requested connector is not assigned to this tool slot.');
-    let candidates = allIds.map(id => Store.get(id)).filter(compatible);
+    if (o.connector && !ids.includes(o.connector)) throw NexusError('not-assigned', 'The requested connector is not assigned to this tool slot.');
+    let candidates = ids.map(id => Store.get(id)).filter(compatible);
     const max = (SLOT_RULES[tool] && SLOT_RULES[tool][kind]) ?? 1;
     if (candidates.length > max) throw NexusError('slot-overflow', tool + ' has more assigned connectors than its allowed slot count. Reconcile assignments in Nexus Connectors.');
     if (o.connector) candidates = candidates.slice().sort((a,b) => (a.id === o.connector ? -1 : 0) - (b.id === o.connector ? -1 : 0));
@@ -1176,8 +1210,7 @@
     }
     const details = failures.map(x => x.name + (x.status ? ' HTTP ' + x.status + (x.wrongService ? ' (QCOL Noise Lab is not a CPU motor; use the QCOL Motor CPU endpoint)' : (x.status === 404 ? ' at ' + x.path + ' (endpoint not found; verify the connector base URL and API route)' : '')) : ': ' + x.error)).join(' | ');
     throw NexusError('no-route', 'All compatible external APIs failed for ' + tool + ' (' + kind + '): ' + details + '. No connector was changed automatically.', { attempted:failures });
-  }
-  function describeRoutes() {
+  }  function describeRoutes() {
     const routes = [];
     Object.keys(TOOL_MODULE).forEach(tool => {
       const moduleId = TOOL_MODULE[tool], rule = SLOT_RULES[tool] || {};
