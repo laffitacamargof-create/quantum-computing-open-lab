@@ -109,7 +109,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--bl2)}
 @media(max-width:700px){main{padding:1rem 1rem 3rem}.two{grid-template-columns:1fr}header{padding:.6rem 1rem}.tag{display:none}}
 .tool-picker{display:flex;flex-wrap:wrap;gap:.35rem;margin:.55rem 0}.ai .seg{grid-template-columns:repeat(2,1fr)}.ai .seg button.on[data-v="always"]{background:var(--pu)}.ai .seg button.on[data-v="off"]{background:var(--rd);color:#fff}.tool-picker button{border:1px solid var(--b2);background:transparent;color:var(--mu);border-radius:99px;padding:.28rem .55rem;font:.58rem var(--mono);cursor:pointer}.tool-picker button.on{border-color:var(--cy);color:var(--cy);background:rgba(0,255,221,.08)}
 </style>
-<script>window.window.window.NEXUS_MODULE_BUILD = '20261207-quantum-public-founder-cpu-default';</script>
+<script>window.window.window.NEXUS_MODULE_BUILD = '20261207-quantum-publes-default-fallback-1';</script>
 <script>document.write('<script defer src="quolab-nexus-keyboard.js?v='+encodeURIComponent(window.NEXUS_MODULE_BUILD || new URLSearchParams(location.search).get('v') || 'dev')+'"><\/script>');</script>
 <script>
 /* NEXUS_BUILD_SYNC: every embedded tool reports its shell build before initialization. */
@@ -225,7 +225,7 @@ document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MOD
 'use strict';
 const NC=window.QuOLabNexusConnectors,$=id=>document.getElementById(id),S=NC.Store,P=NC.PROVIDERS;
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={open_lab:'Quantum Open Lab',notebook:'Quantum Notebook',apps:'Quantum Public',published_app:'Quantum Public',app_studio:'Quantum App Studio',chat:'QNexusAi'};
+const names={open_lab:'Quantum Open Lab',notebook:'Quantum Notebook',apps:'Quantum Publes',published_app:'Quantum Publes',app_studio:'Quantum App Studio',chat:'QNexusAi'};
 let user=null,bridge={state:'offline'},published=[],pending=[],founderRoutes=[],dbState='checking',editing=null,timer=null;
 function toast(msg,bad){const t=$('toast');t.textContent=msg;t.style.display='block';t.style.borderColor=bad?'var(--rd)':'var(--cy)';clearTimeout(timer);timer=setTimeout(()=>t.style.display='none',bad?6000:3200);}
 function fail(e){toast(e.message||String(e),true);}
@@ -402,7 +402,7 @@ async function installCommunity(id){const x=published.find(y=>y.id===id);if(!x)t
 async function refreshBridge(){bridge=await NC.Bridge.status();$('bBridge').textContent=bridge.state==='ok'?'BRIDGE · CONNECTED':bridge.state==='unpaired'?'BRIDGE · PAIR IT':'BRIDGE · OFFLINE';if($('brState')){$('brState').className='vmsg '+(bridge.state==='ok'?'ok':'bad');$('brState').textContent=bridge.state==='ok'?'✓ Connected and paired':bridge.state==='unpaired'?'Bridge found; enter pairing code':'Bridge is not responding on this device';}if($('brInfo'))$('brInfo').textContent=bridge.info?(bridge.info.platform+' · Python '+bridge.info.python):'';}
 function openBridge(){const c=NC.Bridge.cfg();$('brUrl').value=c.url;$('brTok').value=c.token||'';$('bridgeOv').classList.add('show');refreshBridge();}
 
-const ROUTE_TOOLS={open_lab:{module:'architect',name:'Quantum Open Lab',slots:['cpu','qpu','storage']},notebook:{module:'architect-pro',name:'Quantum Notebook',slots:['cpu','qpu','storage']},apps:{module:'quantum-puzzle',name:'Quantum Public',slots:['cpu','qpu','storage']},published_app:{module:'quantum-app',name:'Quantum Public',slots:['cpu','qpu','storage']},app_studio:{module:'quantum-app-studio',name:'Quantum App Studio',slots:['cpu','qpu','storage']}};
+const ROUTE_TOOLS={open_lab:{module:'architect',name:'Quantum Open Lab',slots:['cpu','qpu','storage']},notebook:{module:'architect-pro',name:'Quantum Notebook',slots:['cpu','qpu','storage']},apps:{module:'quantum-puzzle',name:'Quantum Publes',slots:['cpu','qpu','storage']},published_app:{module:'quantum-app',name:'Quantum Publes',slots:['cpu','qpu','storage']},app_studio:{module:'quantum-app-studio',name:'Quantum App Studio',slots:['cpu','qpu','storage']}};
 function founderOptInKey(moduleId,kind){return 'nexus_founder_fallback_v1:'+moduleId+':'+kind;}
 function founderAllowedHere(m,k){if(k==='cpu')return true;try{return localStorage.getItem(founderOptInKey(m,k))!=='0';}catch(_){return true;}}
 async function renderRouteWarnings(){
