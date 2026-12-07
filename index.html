@@ -537,7 +537,7 @@ body::before{content:'';position:fixed;inset:0;
     <div class="ai-msgs" id="ai-messages">
       <div class="ai-msg bot">
         <div class="ai-lbl">QNEXUSAI</div>
-        <div class="markdown-body" id="ai-welcome">Welcome to QuOLab Nexus. I am the single autonomous agent for QuOLab Nexus. I can operate Projects, Quantum Notebook, Quantum Open Lab, Quantum Public, Quantum App Studio and Help directly. I plan, execute, check results and continue until your task is verified or a concrete blocker is reached. Would you like a guided tour or help with something you are working on?</div>
+        <div class="markdown-body" id="ai-welcome">Welcome to QuOLab Nexus. I am the single autonomous agent for QuOLab Nexus. I can operate Projects, Quantum Notebook, Quantum Open Lab, Quantum Publes, Quantum App Studio and Help directly. I plan, execute, check results and continue until your task is verified or a concrete blocker is reached. Would you like a guided tour or help with something you are working on?</div>
       </div>
     </div>
     <div class="ai-loading" id="ai-loading">
@@ -802,7 +802,7 @@ body::before{content:'';position:fixed;inset:0;
     <div class="module-iframe-wrap" id="circuit-researcher-wrap"><div id="circuit-researcher-ph"></div></div>
   </div>
 
-  <!-- NEW MODULE: QUANTUM PUBLIC (formerly MODULE LAB) -->
+  <!-- NEW MODULE: QUANTUM PUBLES (formerly MODULE LAB) -->
   <div class="screen" id="screen-quantum-puzzle">
     <div class="screen-hdr">
       <button class="btn-back" onclick="QuOLabNexus.nav('home')">← MENU</button>
@@ -813,7 +813,7 @@ body::before{content:'';position:fixed;inset:0;
           <circle cx="12" cy="15" r="2" stroke="#ffd700" stroke-width="1.5"/>
           <path d="M4 20L12 15L20 20" stroke="#ffd700" stroke-width="1.5"/>
         </svg>
-        🧩 QUANTUM PUBLIC
+        🧩 QUANTUM PUBLES
       </div>
       <button class="hbtn ai-btn" onclick="QuOLabNexus.toggleAI()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="vertical-align:middle;margin-right:3px;">
@@ -1289,14 +1289,9 @@ class QuOLabNexusConfigSyncReader {
     // deleted connector. Never silently route to another connector or Founder.
     return value !== 'founder' && ordered.length > 0;
   }
-  // Founder route is the default for any tool slot that has no connector assigned.
-  // Only an explicit '0' (user pressed "Reassign"/disabled it) turns it off.
-  function founderFallbackAllowed(mod, kind) {
-    // CPU always uses the global Founder default when no tool assignment exists.
-    // Ignore the old local opt-out flag created by the previous confirmation UI.
-    if (kind === 'cpu') return true;
-    try { return localStorage.getItem('nexus_founder_fallback_v1:' + mod + ':' + kind) !== '0'; } catch (_) { return true; }
-  }
+  // Founder/Cofounder is a fallback only: it is used when this tool's Supabase
+  // slot has no explicit connector assignment. It never overrides a saved route.
+  function founderFallbackAllowed(mod, kind) { return true; }
   async function founderCloudRoute(kind) {
     const nx = NXC();
     if (!nx || !nx.FounderRoutes || typeof nx.FounderRoutes.resolve !== 'function') return null;
@@ -1454,10 +1449,10 @@ class QuOLabNexusConfigSyncReader {
           const assigned = nx.Assignments.get('quantum-app', slot);
           const assignedIds = assigned === 'founder' ? [] : (Array.isArray(assigned) ? assigned : [assigned]);
           if (assignedIds.length) {
-            if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Quantum Public slot.');
+            if (data.connector && !assignedIds.includes(data.connector)) throw new Error('This connector is not assigned to the Quantum Publes slot.');
             for (const connectorId of assignedIds) {
               const rec = nx.Store.get(connectorId);
-              if (!rec || rec.usage === 'off') throw new Error('An assigned Quantum Public connector is unavailable; reassign it before allowing this app.');
+              if (!rec || rec.usage === 'off') throw new Error('An assigned Quantum Publes connector is unavailable; reassign it before allowing this app.');
               // Each published app must obtain explicit per-connector consent before its first routed request.
               const consentKey = 'nexus_app_connector_consent_v1:' + encodeURIComponent(appId) + ':' + encodeURIComponent(connectorId);
               if (localStorage.getItem(consentKey) !== '1') {
@@ -1469,7 +1464,7 @@ class QuOLabNexusConfigSyncReader {
           } else {
             if (!founderFallbackAllowed(mod, slot)) throw new Error('Founder fallback is disabled for this published app slot.');
             const founder = await founderCloudRoute(slot);
-            if (!founder || !founder.connector_id) throw new Error('No automatic Founder default is configured in Supabase for Quantum Public (' + slot.toUpperCase() + ').');
+            if (!founder || !founder.connector_id) throw new Error('No automatic Founder default is configured in Supabase for Quantum Publes (' + slot.toUpperCase() + ').');
             if (data.connector && data.connector !== founder.connector_id) throw new Error('This app requested a connector that is not the configured Founder default.');
             // System CPU defaults do not require a manual Founder-key or app-consent step.
             // Explicit external connectors above retain their app-scoped consent check.
@@ -2427,7 +2422,7 @@ class QuOLabNexusConfigSyncReader {
       account:        { icon:'👤', title:'MY ACCOUNT',              desc:'Your profile and saved circuits.' },
       founder:        { icon:'👑', title:'FOUNDER PANEL',         desc:'Ecosystem configuration and management.' },
       help:           { icon:'❓', title:'HELP',                  desc:'Ecosystem usage guide.' },
-      'quantum-puzzle':{ icon:'🧩', title:'QUANTUM PUBLIC',        desc:'Quantum app store: run real programs on the compiler without installation.' },
+      'quantum-puzzle':{ icon:'🧩', title:'QUANTUM PUBLES',        desc:'Quantum app store: run real programs on the compiler without installation.' },
       'quantum-app-studio':{ icon:'🧪', title:'QUANTUM APP STUDIO', desc:'Create and manage specialized quantum applications.' },
       'circuit-researcher':{ icon:'⚛', title:'QUANTUM CIRCUIT RESEARCHER', desc:'Explore ideal quantum circuit evolution, Bloch vectors and mathematical operations step by step.' },
     };
@@ -2554,7 +2549,7 @@ class QuOLabNexusConfigSyncReader {
           <circle cx="12" cy="15" r="2" stroke="#ffd700" stroke-width="1.5"/>
           <path d="M4 20L12 15L20 20" stroke="#ffd700" stroke-width="1.5"/>
         </svg>`,
-        title:'🧩 QUANTUM PUBLIC', badge:'badge-new', badgeTxt:'APPS',
+        title:'🧩 QUANTUM PUBLES', badge:'badge-new', badgeTxt:'APPS',
         desc:'Quantum app store: run real programs on the compiler without installation. Create, share and run your own experiments.',
         delay:.4, show:true,
       },
@@ -2902,7 +2897,7 @@ class QuOLabNexusConfigSyncReader {
     if (Number(turn) > 0 && AI_SCREENS.includes(active)) return [active];
     const explicit = [
       ['quantum-app-studio', /\bquantum app studio\b|\bapp studio\b|\bstudio\b|\bstudio de aplicaciones\b|\beditor de app\b/],
-      ['quantum-puzzle', /\bquantum public\b|\bquantum puzzle\b|\bpuzzle\b|\bdesaf[ií]o\b|\bchallenge\b/],
+      ['quantum-puzzle', /\bquantum publes\b|\bquantum puzzle\b|\bpuzzle\b|\bdesaf[ií]o\b|\bchallenge\b/],
       ['nexus-connectors', /\bnexus connectors\b|\bconectores?\b|\bconnectors?\b|\bconector de ia\b/],
       ['architect-pro', /\bquantum notebook\b|\bnotebook\b|\bcuaderno\b|\bceldas?\b|\bipynb\b/],
       ['architect', /\bquantum open lab\b|\bquantum architect\b/],
@@ -3227,11 +3222,11 @@ CONTEXT (staged and size-limited): ${c}`;
             const openStudio = puzzleFrame && puzzleFrame.contentWindow && puzzleFrame.contentWindow.openQuantumAppStudio;
             if (typeof openStudio === 'function') {
               openStudio.call(puzzleFrame.contentWindow);
-              return { ok: true, message: 'Opened Quantum App Studio through its supported Quantum Public iframe route.' };
+              return { ok: true, message: 'Opened Quantum App Studio through its supported Quantum Publes iframe route.' };
             }
             await waitFor(150);
           }
-          return { ok: false, message: 'Quantum Public loaded, but its supported App Studio opener was not available.' };
+          return { ok: false, message: 'Quantum Publes loaded, but its supported App Studio opener was not available.' };
         }
         nav(a.screen);
         return { ok: true, message: 'Opened ' + a.screen + '.' };
