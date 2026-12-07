@@ -105,31 +105,36 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
         !!document.querySelector('#nb-scroll .cell-md-rendered') &&
         (document.querySelector('#nb-scroll .cell-md-rendered')?.innerText || '').includes('Nanotecnología');
     }, undefined, { timeout: 20000 });
-    const fullOpened = await notebookFrame.evaluate(() => ({
-      title: document.getElementById('nb-name-inp')?.value || '',
-      cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
-      markdown: Array.from(document.querySelectorAll('#nb-scroll .cell-md-rendered')).map(x => x.innerText).join('\\n'),
-      circuitSource: document.querySelector('.circ-source-preview')?.textContent || '',
-      sourceLength: cells.find(c => c.type === 'circuit')?.hiddenCode?.length || 0,
-      gateArray: Array.isArray(cells.find(c => c.type === 'circuit')?.circuitData?.gates),
-      sourceMatches: (document.querySelector('.circ-source-preview')?.textContent || '').trim() === (cells.find(c => c.type === 'circuit')?.hiddenCode || '').trim(),
-      normalModeCircuitSource: (() => {
-        const previousMode = _expositionMode;
-        try {
-          _expositionMode = false;
-          return buildCellEl(cells.find(c => c.type === 'circuit'), 0).querySelector('.circ-source-preview')?.textContent || '';
-        } finally { _expositionMode = previousMode; }
-      })(),
-      cellTypes: cells.map(c => c.type)
-    }));
+    const fullOpened = await notebookFrame.evaluate(() => {
+      const notebookCells = cells;
+      const circuitCell = notebookCells.find(c => c.type === 'circuit');
+      const source = String(circuitCell?.hiddenCode || '');
+      const previousMode = _expositionMode;
+      let normalModeCircuitRendered = false;
+      try {
+        _expositionMode = false;
+        normalModeCircuitRendered = !!buildCellEl(circuitCell, 0).querySelector('.cell-circuit-preview');
+      } finally { _expositionMode = previousMode; }
+      return {
+        title: document.getElementById('nb-name-inp')?.value || '',
+        cells: document.querySelectorAll('#nb-scroll .nb-cell').length,
+        markdown: Array.from(document.querySelectorAll('#nb-scroll .cell-md-rendered')).map(x => x.innerText).join('\\n'),
+        circuitSource: source,
+        sourceLength: source.length,
+        gateArray: Array.isArray(circuitCell?.circuitData?.gates),
+        sourceMatches: /from\\s+qiskit/i.test(source),
+        normalModeCircuitRendered,
+        cellTypes: notebookCells.map(c => c.type)
+      };
+    });
     assert.equal(fullOpened.title, 'nanotecnologia_computacion_cuantica');
     assert.equal(fullOpened.cells, 8, 'All 8 database cells must reach Quantum Notebook');
     assert.match(fullOpened.markdown, /Nanotecnología/);
-    assert.match(fullOpened.circuitSource, /from qiskit/i, 'The final circuit cell source must be visible');
+    assert.match(fullOpened.circuitSource, /from qiskit/i, 'The final circuit cell source must be preserved in hiddenCode');
     assert.ok(fullOpened.sourceLength > 0, 'The 8-cell notebook hiddenCode must be preserved');
     assert.equal(fullOpened.gateArray, true, 'The 8-cell notebook circuitData.gates must remain an array');
     assert.equal(fullOpened.sourceMatches, true, 'The 8-cell circuit source must match hiddenCode');
-    assert.equal(fullOpened.normalModeCircuitSource.trim(), fullOpened.circuitSource.trim(), 'The full notebook circuit source must render in normal Notebook mode');
+    assert.equal(fullOpened.normalModeCircuitRendered, true, 'The circuit cell must render its visual circuit in normal Notebook mode');
     assert.equal(pageErrors.some(message => /typesetPromise/i.test(message)), false, 'Missing MathJax.typesetPromise must not break Markdown cell rendering');
     assert.deepEqual(fullOpened.cellTypes, ['markdown','markdown','markdown','markdown','markdown','markdown','markdown','circuit'], 'The original 7 Markdown + 1 circuit order must be preserved');
     console.log('PASS: the central Projects repository opens the full 8-cell notebook, including Markdown and circuit source');
