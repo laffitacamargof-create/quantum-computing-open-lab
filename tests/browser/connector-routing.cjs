@@ -28,6 +28,17 @@ async function bootShell(page) {
   await page.waitForFunction(() => !!window.QuOLabNexusConnectors && document.querySelectorAll('#menu-grid .menu-card').length >= 5 &&
     document.getElementById('splash')?.classList.contains('hidden'), undefined, { timeout: 30000 });
   await page.waitForFunction(() => !!window.configSync && window.configSync.isReady === true, undefined, { timeout: 20000 });
+  await page.evaluate(async () => {
+    const NC=window.QuOLabNexusConnectors, url='https://rtkcfbnoqbivylejhspv.supabase.co';
+    NC.Community.configure({url,anon:'browser-test-key'});
+    NC.Assignments._headers=async()=>({apikey:'browser-test-key',Authorization:'Bearer browser-test-session','Content-Type':'application/json',Prefer:'return=representation'});
+    NC.Assignments.refresh=async()=>{
+      const response=await fetch(url+'/rest/v1/nexus_connector_routes?select=module_id,resource_kind,connector_ids,revision',{headers:await NC.Assignments._headers(),cache:'no-store'});
+      if(!response.ok)throw new Error('Mock route refresh failed: '+response.status);
+      NC.Assignments._shape(await response.json());NC.Assignments._ready=true;return true;
+    };
+    await NC.Assignments.refresh();
+  });
 }
 
 async function openModule(page, m) {
@@ -79,10 +90,32 @@ async function runProfile(browser, profile) {
   page.on('response', res => { try { const u = new URL(res.url()); if (u.hostname.endsWith('.test')) networkTrace.push({ event:'response', url:res.url(), status:res.status() }); } catch (_) {} });
 
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-  // Isolate the browser test from the user's live Supabase configuration.
-  // Empty cloud rows let the fixture set nexus_colab_url deterministically.
-  await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//, route =>
-    route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' }));
+  // Isolate connector routing from live Supabase while preserving real per-tool
+  // route persistence and revision checks inside the browser.
+  const mockRoutes = new Map();
+  await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//, async route => {
+    const req=route.request(),url=new URL(req.url());
+    if(url.pathname.endsWith('/rpc/nexus_set_connector_route')){
+      const body=JSON.parse(req.postData()||'{}'),key=body.p_module_id+'.'+body.p_resource_kind;
+      const old=mockRoutes.get(key),row={module_id:body.p_module_id,resource_kind:body.p_resource_kind,connector_ids:body.p_connector_ids||[],revision:Number(old&&old.revision||0)+1};
+      mockRoutes.set(key,row);
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(row)});
+    }
+    if(url.pathname.endsWith('/nexus_connector_routes')&&req.method()==='GET')
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(Array.from(mockRoutes.values()))});
+    // Founder defaults are cloud routes now; the legacy local engine URL is
+    // deliberately not treated as a substitute for a configured Founder slot.
+    if(url.pathname.endsWith('/nexus_founder_connector_routes')&&req.method()==='GET') {
+      const kind=(url.searchParams.get('resource_kind')||'').replace(/^eq\./,'');
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(kind==='cpu'?[{resource_kind:'cpu',connector_id:'founder-cpu',revision:1}]:[])});
+    }
+    if(url.pathname.endsWith('/functions/v1/quolab-nexus-connector-proxy')&&req.method()==='POST') {
+      const body=JSON.parse(req.postData()||'{}');
+      if(body.resource_kind==='cpu'&&body.module_id==='architect-pro'&&String(body.path||'').endsWith('/route-probe')) hits.founder++;
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:200,source:'founder',connector:'founder-cpu',headers:{'content-type':'application/json'},text:JSON.stringify({marker:'founder'})})});
+    }
+    return route.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'});
+  });
   await context.route(/^https:\/\/(a|b|founder)\.test\//, async route => {
     const req = route.request(), url = new URL(req.url()), who = url.hostname.split('.')[0];
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
@@ -130,10 +163,9 @@ async function runProfile(browser, profile) {
   await page.evaluate(id => window.QuOLabNexusConnectors.Assignments.unbind(id, 'notebook'), ids.a);
   resetHits();
   r = await call(page, NOTEBOOK, probe);
-  const founderTrace = networkTrace.filter(x => x.url.includes('founder.test')).slice(-2);
-  const effectiveEngineUrl = await page.evaluate(() => window.QuOLabNexusCore.getEngineUrl());
-  cases.caso2 = { source: r.source, marcador: marker(r), founderHits: hits.founder, engineUrl: effectiveEngineUrl, founderTrace };
-  check('caso2 usa Founder', r.ok && r.source === 'founder' && marker(r) === 'founder' && hits.founder === 1 && effectiveEngineUrl === FOUNDER, Object.assign({}, r, { founderHits: hits.founder, engineUrl: effectiveEngineUrl, founderTrace }));
+  const founderTrace = networkTrace.filter(x => x.url.includes('/quolab-nexus-connector-proxy')).slice(-2);
+  cases.caso2 = { source: r.source, marcador: marker(r), founderHits: hits.founder, founderTrace };
+  check('caso2 usa Founder cloud route', r.ok && r.source === 'founder' && marker(r) === 'founder' && hits.founder === 1, Object.assign({}, r, { founderHits: hits.founder, founderTrace }));
   check('caso2 no usa A', hits.a === 0, hits);
 
   // Caso 3: proveedores distintos por herramienta, sin mezclarse.

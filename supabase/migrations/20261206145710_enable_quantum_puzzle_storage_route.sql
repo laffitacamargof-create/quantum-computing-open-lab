@@ -1,0 +1,53 @@
+create or replace function public.nexus_set_connector_route(
+ p_module_id text,
+ p_resource_kind text,
+ p_connector_ids text[],
+ p_expected_revision bigint default 0
+)
+returns public.nexus_connector_routes
+language plpgsql
+set search_path=''
+as $function$
+declare
+ v_owner uuid:=auth.uid();
+ v_row public.nexus_connector_routes;
+ v_ids text[]:=coalesce(p_connector_ids,'{}'::text[]);
+ v_inserted integer:=0;
+begin
+ if v_owner is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,true) then
+  raise exception 'Registered authentication required to save connector routes' using errcode='42501';
+ end if;
+ if p_module_id not in ('architect','architect-pro','quantum-puzzle','quantum-app','quantum-app-studio') or p_resource_kind not in ('cpu','qpu','storage') then
+  raise exception 'Unsupported module or connector slot' using errcode='22023';
+ end if;
+ if p_module_id<>'quantum-puzzle' and cardinality(v_ids)>1 then
+  raise exception 'This module accepts only one connector per slot' using errcode='22023';
+ end if;
+ if cardinality(v_ids)>0 and array_position(v_ids,null) is not null then
+  raise exception 'Connector IDs cannot contain null values' using errcode='22023';
+ end if;
+ if exists(
+  select 1 from unnest(v_ids) as requested(id)
+  left join public.nexus_user_api_connections c on c.id::text=requested.id
+  where c.id is null or c.user_id<>v_owner or c.service_kind<>p_resource_kind or c.enabled is not true
+ ) then
+  raise exception 'A connector is missing, disabled, not owned by this user, or incompatible with the selected slot' using errcode='42501';
+ end if;
+ insert into public.nexus_connector_routes(owner_id,module_id,resource_kind,connector_ids,revision,updated_at)
+ values(v_owner,p_module_id,p_resource_kind,'{}'::text[],1,now())
+ on conflict(owner_id,module_id,resource_kind) do nothing;
+ get diagnostics v_inserted=row_count;
+ select * into v_row from public.nexus_connector_routes
+ where owner_id=v_owner and module_id=p_module_id and resource_kind=p_resource_kind
+ for update;
+ if v_inserted=0 and v_row.revision<>coalesce(p_expected_revision,0) then
+  raise exception 'Route changed in another session. Reload the latest route before saving.'
+  using errcode='40001',detail='expected_revision='||coalesce(p_expected_revision,0)||', current_revision='||v_row.revision;
+ end if;
+ update public.nexus_connector_routes
+ set connector_ids=v_ids,revision=v_row.revision+1,updated_at=now()
+ where owner_id=v_owner and module_id=p_module_id and resource_kind=p_resource_kind
+ returning * into v_row;
+ return v_row;
+end
+$function$;

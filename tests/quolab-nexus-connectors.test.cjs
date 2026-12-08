@@ -10,6 +10,8 @@ const sql = read('quolab-nexus-connectors.sql');
 const puzzle = read('quolab-nexus-quantum-puzzle.html');
 const studio = read('quolab-nexus-app-studio.html');
 const workflow = read('.github/workflows/validate-nexus-agent.yml');
+const proxy = read('supabase/functions/quolab-nexus-connector-proxy/index.ts');
+const guestOwnerGuard = read('supabase/migrations/20261207090435_allow_guest_connector_metadata_owner_guard.sql');
 
 assert.match(ui, /Nexus Connectors/);
 assert.match(ui, /id="bAddAI"/);
@@ -29,21 +31,28 @@ assert.doesNotMatch(ui, /function renderAssignments\(\)/);
 assert.doesNotMatch(ui, /id="ext-tools"|ASSIGN TO TOOLS \(REQUIRED\)|syncExtToolChoices/);
 assert.match(ui, /function toolPicker\(r\)/);
 assert.match(ui, /function normalizeExclusiveState\(\)/);
-assert.match(ui, /normalizeExclusiveState\(\);analyze\(\);render\(\)/);
+assert.match(ui, /NC\.Assignments\.init\(\)\.then\(async\(\)=>\{/);
+assert.match(ui, /normalizeExclusiveState\(\);\s*await loadFounderRoutes\(\);\s*analyze\(\);render\(\)/);
 assert.match(ui, /data-card-tool/);
 assert.match(ui, /function setCardTool\(id,tool,enabled\).*NC\.Assignments\.bind/s);
 assert.match(ui, /NC\.ai\.list\('chat'\)\.some/);
 assert.match(ui, /AI API activated for QNexusAi/);
-assert.match(ui, /keptAI/);
-assert.match(ui, /let keptAI=false;[\s\S]*?if\(keptAI\)S\.patch\(r\.id,x=>\{x\.usage='off';\}\);else keptAI=true;/);
-assert.match(core, /return kind === 'ai' \? records\.slice\(0, 1\) : records/);
-assert.match(ui, /if\(tool!==\x27apps\x27\)records\.filter/);
+assert.doesNotMatch(ui, /keptAI/);
+assert.doesNotMatch(ui, /let keptAI=false/);
+assert.match(core, /if \(kind === 'ai'\) records\.sort/);
+assert.match(core, /startAutoRefresh\(\)[\s\S]{0,2200}root\.setInterval\(refreshVisible, 10000\)/, 'Connector routes must poll Supabase every 10 seconds');
+assert.match(core, /await this\.flush\(\);\s*await this\.refresh\(\{ routesOnly:true \}\)/, 'Route polling must wait for pending writes before refreshing');
+assert.match(core, /Assignments\.flush\(\)\.then\(\(\) => Assignments\.refresh\(\{routesOnly:true\}\)\)/, 'Cross-tab route notifications must reconcile after queued writes');
+
+assert.match(ui, /NC\.Assignments\.bind\(id,tool,kind\)/);
+assert.match(ui, /const persistIds=new Set\(\[String\(id\),\.\.\.displaced\.map\(String\)\]\)/);
+assert.match(ui, /await NC\.Assignments\.flush\(\)/);
 assert.match(ui, /record\.kind==='ext'&&next!==\x27off\x27/);
 assert.match(ui, /snapshot\.filter\(r=>r\.kind==='ext'&&r\.id!==id/);
 assert.doesNotMatch(ui, /data-ext-create-tool|ext-create-tools/);
 assert.match(ui, /data-kind="\x27\+esc\(r\.kind\)/);
 assert.match(ui, /NC\.Assignments\.unbind/);
-assert.match(ui, /if\(tool!==\x27apps\x27\)/);
+assert.match(ui, /const moduleId=\(\{open_lab:'architect',notebook:'architect-pro',apps:'quantum-puzzle',published_app:'quantum-app',app_studio:'quantum-app-studio'\}\)\[tool\]/);
 assert.match(ui, /connected\?\[\x27once\x27,\x27always\x27\]:\[\x27once\x27,\x27always\x27,\x27off\x27\]/);
 const aiCreatePane = ui.slice(ui.indexOf('id="p-ai"'), ui.indexOf('id="p-ext"'));
 const extCreatePane = ui.slice(ui.indexOf('id="p-ext"'), ui.indexOf('id="p-loc"'));
@@ -69,11 +78,15 @@ assert.match(core, /setActive\(id, active\)/);
 assert.match(core, /open_lab:\{cpu:1,qpu:1,storage:1\}, notebook:\{cpu:1,qpu:1,storage:1\}/);
 assert.match(core, /replaced\.forEach\(oldId/);
 assert.match(core, /normalize\(\) \{/);
-assert.match(core, /All enabled AI connectors failed/);
-assert.match(core, /Promise\.any\(attempts\)/);
-assert.match(core, /parallel:true/);
-assert.match(core, /Request cancelled after another AI provider returned a response/);
-assert.match(ui, /Only one AI API can be active for QNexusAi/i);
+assert.match(core, /All enabled AI providers failed in priority order/);
+assert.match(core, /for \(const rec of connectors\)/);
+assert.match(core, /parallel:false/);
+assert.match(core, /Ordered failover/);
+assert.doesNotMatch(core, /Promise\.any\(attempts\)/);
+assert.doesNotMatch(core, /parallel:true/);
+assert.match(core, /ai\.priority/);
+
+assert.doesNotMatch(ui, /Only one AI API can be active for QNexusAi/i);
 assert.match(ui, /Assign it to a tool later using the selector on its connector card/i);
 assert.match(core, /mistral: \{ label: 'Mistral', url: 'https:\/\/api\.mistral\.ai\/v1\/chat\/completions'/);
 assert.match(core, /openai: \{ label: 'OpenAI', url: 'https:\/\/api\.openai\.com\/v1\/chat\/completions'/);
@@ -88,8 +101,9 @@ assert.match(core, /path: isQcolMotor \? 'health' : ''/);
 assert.match(ui, /bHFCPUPreset/);
 assert.match(ui, /https:\/\/francilaffita1027-qcol-motor\.hf\.space/);
 assert.match(ui, /option value="classical"/);
-assert.match(ui, /migrateQcolMotorCPUConnector/);
-assert.match(ui, /r\.ext\.auth='bearer'/);
+assert.doesNotMatch(ui, /migrateQcolMotorCPUConnector/);
+assert.doesNotMatch(ui, /r\.ext\.auth='bearer'/);
+assert.match(ui, /NC\.Assignments\.init\(\)\.then\(async\(\)=>\{/);
 assert.doesNotMatch(ui, /Inference Providers|Hugging Face Hub Preset|whoami-v2/);
 assert.match(ui, /option value="mistral"/);
 assert.match(ui, /option value="openai"/);
@@ -117,6 +131,35 @@ assert.match(index, /No provider switch was made; the selected connector remains
 assert.match(index, /founderFallbackApprovedForCurrentTask = false/);
 assert.match(index, /a\.provider = 'gateway';[\s\S]*?a\.model = 'auto'/);
 assert.match(index, /Use the selected external AI connector directly/);
+assert.match(core, /const CloudStore/);
+assert.match(core, /const FounderRoutes/);
+assert.match(core, /nexus_ai_provider_routes/);
+assert.match(core, /\/functions\/v1\/quolab-nexus-founder-routes/);
+assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /from\("nexus_founder_connector_routes"\)/);
+assert.match(proxy, /from\("nexus_founder_connector_routes"\)/);
+assert.doesNotMatch(core, /nexus_founder_connector_routes/,
+  'Global Founder route records must be resolved through the protected Edge Function, not direct browser table access.');
+assert.match(core, /quolab-nexus-connector-vault/);
+assert.match(core, /\/functions\/v1\/quolab-nexus-connector-proxy/);
+assert.match(index, /FounderRoutes\.request\(mod,kind/);
+assert.doesNotMatch(index, /nexus_founder_connector_routes/,
+  'The browser must not query global Founder route records directly; the Edge Function resolves them.');
+assert.match(core, /quolab-nexus-founder-routes/);
+assert.match(core, /published_app:\{cpu:1,qpu:1,storage:1\}/);
+assert.match(core, /published_app:'quantum-app'/);
+assert.match(ui, /published_app:'Quantum Publes'/);
+assert.match(ui, /SET FOUNDER/);
+assert.match(index, /const mod = appId \? 'quantum-app' : rootMod/);
+assert.match(index, /Assignments\.get\('quantum-app', slot\)/);
+assert.match(index, /QCOL_PUBLISH_READY/);
+assert.match(index, /QCOL_STUDIO_SYNC_CANCEL/);
+assert.match(index, /isNestedRelay/);
+assert.match(puzzle, /__nexusNestedStudioRelay/);
+assert.match(puzzle, /api\.request\('cpu'/);
+assert.match(puzzle, /__nexusPublishedAppRelay/);
+assert.match(puzzle, /quolab-nexus-tool-connector\.js\?v=20261206-app-runtime/);
+assert.match(studio, /nexusModule:'quantum-app'/);
+assert.match(studio, /No publication confirmation arrived/);
 assert.match(core, /nexus_submit_connector/);
 assert.match(protocol, /function brokerWindow/);
 assert.match(protocol, /NEXUS_API_REQUEST/);
@@ -132,8 +175,16 @@ assert.match(index, /slotInput === 'engine' \? 'cpu'/);
 assert.match(index, /slotInput === 'quantum' \? 'qpu'/);
 assert.match(index, /const key = apiMod \+ '\.' \+ slot/);
 assert.match(tool, /engineRequestInfo/);
+assert.ok(tool.includes("if (tool === 'nexus-connectors' && /^\\/health(?:\\/|$)/i.test(url.pathname)) return null;"),
+  'Nexus Connectors health probes must reach the target directly, not the runtime API broker');
+const guestWriteSql = read('supabase/migrations/20261207083857_restore_guest_connector_write_privileges.sql');
+assert.ok(guestWriteSql.toLowerCase().includes('grant insert, update on table public.nexus_user_api_connections to authenticated;'));
+assert.doesNotMatch(guestWriteSql, /grant .* to (?:anon|public)/i,
+  'Guest connector writes must remain authenticated-session and RLS protected');
 assert.match(tool, /nexusConnector/);
-assert.match(puzzle, /nexusSlot:\s*window\.__nexusSlot/);
+assert.match(puzzle, /api\.request\('cpu'/);
+assert.match(puzzle, /module:'quantum-app'/);
+assert.match(puzzle, /__nexusPublishedAppRelay:true/);
 assert.match(studio, /nexus-hardware-select/);
 assert.match(sql, /create schema if not exists private/i);
 assert.match(sql, /security invoker/i);
@@ -165,4 +216,75 @@ for (const page of [
 assert.doesNotMatch(read('quolab-nexus-quantum-notebook.html'), /brokerfix=/,
   'Quantum Notebook must use the same tool connector asset version as other modules');
 
+
+// Guest routing uses the existing anonymous Supabase session, not an application account.
+const guestRoutingSql = read('supabase/migrations/20261207080318_allow_anonymous_session_connector_routing.sql');
+assert.match(core, /return value == null \|\| value === 'founder'[\s\S]*?\? 'founder'/,
+  'An empty tool slot must resolve to the Founder default');
+assert.match(core, /Guest sessions are first-class owners too: sync their local cloud connectors/);
+assert.match(core, /cloudOwnerId:String\(row\.user_id \|\| ''\)/);
+assert.match(core, /Previous guest connector could not be migrated to the shared browser session/);
+
+assert.match(core, /localStorage\.getItem\(key\) \|\| sessionStorage\.getItem\(key\)/,
+  'Every QuOLab tool tab must share one persistent anonymous session');
+assert.doesNotMatch(core.slice(core.indexOf('async _accessToken()'), core.indexOf('async _headers()')), /sessionStorage\.setItem\(key/,
+  'The guest token must persist in browser-wide localStorage, not per-tab sessionStorage');
+
+assert.match(core, /async resolve\(kind\)[\s\S]*?action:'resolve'/);
+assert.match(core, /if \(assigned === 'founder'\)[\s\S]*?FounderRoutes\.request\(moduleId,kind/,
+  'Founder must be executed as the fallback when the tool has no direct assignment');
+assert.match(core, /A direct tool assignment always wins/);
+assert.match(ui, /await NC\.CloudStore\.save\(S\.get\(id\)\);\s*NC\.Assignments\.bind\(id,tool,kind\)/,
+  'Connector metadata must be saved before the route RPC validates its ID');
+assert.match(guestRoutingSql, /create policy "Session owners create own API connections"[\s\S]*?user_id=\(select auth\.uid\(\)\)/);
+assert.match(guestRoutingSql, /create policy "Session owners read own connector routes"/);
+assert.doesNotMatch(guestRoutingSql, /is_anonymous|registered authentication required|nexus_oauth_client_has_permission/);
+assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /if\(action==="resolve"\)/);
+assert.doesNotMatch(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /registered_user_required|active_account_required/);
+assert.doesNotMatch(read('supabase/functions/quolab-nexus-connector-vault/index.ts'), /registered_user_required/);
+assert.ok(!proxy.includes('user.is_anonymous===true') && !proxy.includes('registered_user_required'),
+  'The Founder CPU proxy must support anonymous Supabase guest sessions');
+assert.ok(proxy.includes('function withinRateLimit'), 'Anonymous CPU proxy calls must be rate-limited per session');
+assert.ok(proxy.includes('if(authType!=="none")'), 'No-auth Founder connectors must not require Vault credentials');
+assert.ok(ui.includes('option value="none">No authentication</option>'));
+assert.ok(ui.includes("auth!=='none'"), 'The QCOL Motor preset must save without an API token');
+assert.ok(ui.includes('function askFounderKey'));
+assert.ok(ui.includes('AUTHORIZE & SET FOUNDER'));
+assert.ok(guestOwnerGuard.includes("auth.uid() <> new.user_id"),
+  'Connector metadata writes must remain strictly owned by the current auth.uid()');
+assert.ok(guestOwnerGuard.includes("if v_is_anonymous then") && guestOwnerGuard.includes("return new;"),
+  'Anonymous Supabase sessions must be allowed without an application profile');
+assert.ok(guestOwnerGuard.includes("active_user_profile_required"),
+  'Registered sessions must still require an active QuOLab profile');
+const founderCpuDefaultSql = read('supabase/migrations/20261207092742_nexus_founder_cpu_system_default.sql');
+assert.match(founderCpuDefaultSql, /https:\/\/francilaffita1027-qcol-motor\.hf\.space/);
+assert.match(founderCpuDefaultSql, /where public\.nexus_founder_connector_routes\.connector_id is null/);
+assert.match(read('supabase/functions/quolab-nexus-founder-routes/index.ts'), /system-default-cpu/);
+assert.match(read('supabase/functions/quolab-nexus-connector-proxy/index.ts'), /system-default-cpu/);
+assert.match(index, /if \(kind === 'cpu'\) return true/);
+assert.doesNotMatch(index, /SET FOUNDER CPU.*Founder key/);
+assert.match(index, /\bQUANTUM PUBLES\b/);
+
+
+
+
+// A missing Founder default is configuration state, never a browser network failure.
+assert.match(core, /NexusError\(missing\?'founder-route-missing'/,
+  'The shared Founder broker must classify a missing Supabase default as configuration, not network failure.');
+assert.match(index, /code === 'founder-route-missing' \? 'configuration'/);
+assert.match(protocol, /if \(data\.code\) error\.code = String\(data\.code\)/);
+assert.match(tool, /configurationFailure \? 'route_config_error' : 'network_error'/);
+assert.match(index, /No existe un valor predeterminado Founder para \*\*' \+ missingSlot/);
+assert.match(index, /No Founder default exists in Supabase for \*\*' \+ missingSlot/);
+assert.match(index, /dedupeWindow = isFounderRouteMissing \? 120000/);
+
+assert.match(index, /function hasNexusRoute\(mod, kind, requested\)[\s\S]*?return value !== 'founder' && ordered.length > 0/);
+assert.match(index, /if \(value !== 'founder'\)[\s\S]*?validateAssignedRoute\(mod, kind/);
+assert.match(index, /if \(founderFallbackAllowed\(apiMod, slot\)\)[\s\S]*?requestFounderFallback\(apiMod, slot/);
+assert.match(index, /An explicit slot assignment is authoritative[\s\S]*?Never silently route to another connector or Founder/);
+assert.match(index, /QUANTUM PUBLES/);
+assert.match(puzzle, /<title>QuOLab Nexus — Quantum Publes<\/title>/);
+assert.match(puzzle, /window\.NEXUS_MODULE_BUILD/);
+assert.doesNotMatch(puzzle, /window\.window\.window/);
+assert.match(core, /apps: 'Quantum Publes'/);
 console.log('QuOLab Nexus connectors checks passed.');

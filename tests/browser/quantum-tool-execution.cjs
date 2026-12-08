@@ -13,6 +13,17 @@ async function bootShell(page){
   await page.goto(BASE,{waitUntil:'domcontentloaded',timeout:45000});
   await page.waitForFunction(()=>!!window.QuOLabNexusConnectors&&document.querySelectorAll('#menu-grid .menu-card').length>=5&&document.getElementById('splash')?.classList.contains('hidden'),undefined,{timeout:45000});
   await page.waitForFunction(()=>!!window.configSync&&window.configSync.isReady===true,undefined,{timeout:30000});
+  await page.evaluate(async()=>{
+    const NC=window.QuOLabNexusConnectors,url='https://rtkcfbnoqbivylejhspv.supabase.co';
+    NC.Community.configure({url,anon:'browser-test-key'});
+    NC.Assignments._headers=async()=>({apikey:'browser-test-key',Authorization:'Bearer browser-test-session','Content-Type':'application/json',Prefer:'return=representation'});
+    NC.Assignments.refresh=async()=>{
+      const response=await fetch(url+'/rest/v1/nexus_connector_routes?select=module_id,resource_kind,connector_ids,revision',{headers:await NC.Assignments._headers(),cache:'no-store'});
+      if(!response.ok)throw new Error('Mock route refresh failed: '+response.status);
+      NC.Assignments._shape(await response.json());NC.Assignments._ready=true;return true;
+    };
+    await NC.Assignments.refresh();
+  });
 }
 async function openModule(page,m){
   const active=await page.locator('.screen.active').first().getAttribute('id').catch(()=>null);
@@ -47,9 +58,23 @@ async function waitForPyCall(frame,iframeId){
     browser=await chromium.launch({headless:true,args:['--no-sandbox']});
     const context=await browser.newContext({viewport:{width:1440,height:900}});
     const page=await context.newPage();
+    // CI explicitly approves the same per-app connector-consent prompt that a real user must accept.
+    await page.addInitScript(()=>{window.confirm=()=>true;});
     const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};
     const hits={a:0,b:0,c:0,d:0};
-    await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//,r=>r.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'}));
+    const mockRoutes=new Map();
+    await context.route(/^https:\/\/rtkcfbnoqbivylejhspv\.supabase\.co\//,async route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(url.pathname.endsWith('/rpc/nexus_set_connector_route')){
+        const body=JSON.parse(req.postData()||'{}'),key=body.p_module_id+'.'+body.p_resource_kind,old=mockRoutes.get(key);
+        const row={module_id:body.p_module_id,resource_kind:body.p_resource_kind,connector_ids:body.p_connector_ids||[],revision:Number(old&&old.revision||0)+1};
+        mockRoutes.set(key,row);
+        return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(row)});
+      }
+      if(url.pathname.endsWith('/nexus_connector_routes')&&req.method()==='GET')
+        return route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify(Array.from(mockRoutes.values()))});
+      return route.fulfill({status:200,headers:cors,contentType:'application/json',body:'[]'});
+    });
     await context.route(/^https:\/\/(a|b|c|d)\.test\//,async route=>{
       const req=route.request(),host=new URL(req.url()).hostname.split('.')[0],path=new URL(req.url()).pathname;
       if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
@@ -67,7 +92,7 @@ async function waitForPyCall(frame,iframeId){
     await page.evaluate(()=>['nexus_colab_url','openq_colab_url','qcol_colab_url'].forEach(k=>localStorage.removeItem(k)));
     const ids=await page.evaluate(async()=>{
       const NC=window.QuOLabNexusConnectors,out={};
-      for(const [key,tool] of [['a','open_lab'],['b','notebook'],['c','apps'],['d','app_studio']]){
+      for(const [key,tool] of [['a','open_lab'],['b','notebook'],['c','published_app'],['d','app_studio']]){
         const rec=await NC.Make.ext({name:'EXEC '+key.toUpperCase(),category:'classical',baseUrl:'https://'+key+'.test/v1',auth:'apikey',secret:'dummy-test-key',usage:'always',tools:[]});
         NC.Store.upsert(rec);NC.Assignments.bind(rec.id,tool,'cpu');out[key]=rec.id;
       }
@@ -114,7 +139,7 @@ async function waitForPyCall(frame,iframeId){
         id:'ci-puzzle-execution',title:'CPU route test',name:'CPU route test',desc:'Automated runner check',
         python_code:'def ping():\n    return "PUZZLE_CPU_OK"',
         html_code:'<!doctype html><html><head><meta charset="utf-8"></head><body><button id="run" onclick="window.pyCall(\'ping\').then(v=>document.body.dataset.result=String(v)).catch(e=>document.body.dataset.error=e.message)">Run</button></body></html>',
-        server_url:'',nexusSlot:'cpu',nexusConnectorId:connectorId,nexusModule:'quantum-puzzle'
+        server_url:'',nexusSlot:'cpu',nexusConnectorId:connectorId,nexusModule:'quantum-app'
       };
       window.quantumSync=window.quantumSync||{};
       window.quantumSync.publishedApps=[app];

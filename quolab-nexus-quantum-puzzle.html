@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.window.window.NEXUS_MODULE_BUILD = '20261205-circuit-source-hidden-1';
+window.NEXUS_MODULE_BUILD = '20261207-quantum-publes-default-fallback-1';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -27,7 +27,7 @@ window.addEventListener('message', function nexusStudioBuildRelay(event) {
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-<title>QuOLab Nexus — Quantum Puzzle</title>
+<title>QuOLab Nexus — Quantum Publes</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;800&family=JetBrains+Mono:wght@400;500&family=Exo+2:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -614,6 +614,9 @@ document.addEventListener('DOMContentLoaded', async function initQuantumSync() {
         
         console.log('📌 quantumSync creado:', window.quantumSync);
         await window.quantumSync.init();
+        if (window.quantumSync.isReady && window.parent !== window) {
+            try { window.parent.postMessage({ type:'QCOL_PUBLISH_READY', ready:true }, window.location.origin); } catch (_) {}
+        }
         
         console.log('📌 quantumSync.isReady:', window.quantumSync.isReady);
         
@@ -804,10 +807,11 @@ function resolvePuzzleServerUrl(appUrl) {
     }
     // An assigned Nexus CPU connector is itself a usable route. The virtual
     // URL is only a transport marker; the parent shell resolves the connector.
-    // This keeps Quantum Puzzle independent of a separately configured Founder URL.
-    const nc = window.QuOLabNexusConnectors;
-    const assigned = nc && nc.Policy && nc.Policy.pick('ext', 'apps');
-    if (assigned && assigned.ext && assigned.ext.category === 'classical') {
+    // This keeps Quantum Publes independent of a separately configured Founder URL.
+    // The shell broker owns the authoritative assignment. The child iframe's
+    // local connector cache may not be hydrated yet; the virtual endpoint is a
+    // transport marker and the broker will reject an unconfigured slot safely.
+    if (window.QuOLabNexusAPI || window.QuOLabNexusReady) {
         return 'https://nexus-connectors.invalid';
     }
     return '';
@@ -822,7 +826,7 @@ function acceptPuzzleCompilerUrl(value) {
         localStorage.setItem('openq_colab_url', compilerUrl);
         localStorage.setItem('qcol_colab_url', compilerUrl);
         localStorage.setItem('nexus_colab_url', compilerUrl);
-    } catch (e) { console.warn('[Quantum Puzzle] Could not persist CPU server URL:', e); }
+    } catch (e) { console.warn('[Quantum Publes] Could not persist CPU server URL:', e); }
     return true;
 }
 
@@ -834,7 +838,7 @@ let pendingCompileRequest = null;
 // ============================================================
 
 async function getPublishedApps() {
-    // Quantum Puzzle is the PUBLIC repository: show only apps loaded from
+    // Quantum Publes is the PUBLIC repository: show only apps loaded from
     // Supabase (or its cache of that same public repository).
     // Private Quantum App Studio projects must never be read or merged here.
     if (window.quantumSync && Array.isArray(window.quantumSync.publishedApps)) {
@@ -847,7 +851,7 @@ async function getPublishedApps() {
         const cached = JSON.parse(localStorage.getItem('quolab_nexus_published_apps_cache') || '[]');
         return Array.isArray(cached) ? cached : [];
     } catch (e) {
-        console.warn('[Quantum Puzzle] Public repository cache is invalid:', e);
+        console.warn('[Quantum Publes] Public repository cache is invalid:', e);
         return [];
     }
 }
@@ -1143,10 +1147,12 @@ async function previewPendingApp(appId) {
     const apps = await getPendingApps();
     const app = apps.find(item => String(item.id) === String(appId));
     if (!app) { showNotification('Pending app not found'); return; }
+    window.__QUANTUM_ACTIVE_APP_ID = String(app.id);
     const frame = document.getElementById('previewIframe');
     const modal = document.getElementById('previewAppModal');
     if (!frame || !modal) { showNotification('Preview panel unavailable'); return; }
-    frame.srcdoc = _buildAppBlob(app.python_code || app.pythonCode || '', app.html_code || app.htmlCode || '', app.server_url || app.serverUrl || compilerUrl || '', { slot:app.nexusSlot || app.nexus_slot || 'cpu', connector:app.nexusConnectorId || app.nexus_connector_id || '', module:app.nexusModule || app.nexus_module || 'quantum-puzzle' });
+    frame.dataset.appId = String(app.id);
+    frame.srcdoc = _buildAppBlob(app.python_code || app.pythonCode || '', app.html_code || app.htmlCode || '', app.server_url || app.serverUrl || compilerUrl || '', { slot:'cpu', connector:'', module:'quantum-app' }, app.id);
     modal.classList.add('open');
 }
 window.previewPendingApp = previewPendingApp;
@@ -1204,14 +1210,14 @@ function executeQuantumApp(appId) {
         const modal = document.getElementById('execAppModal');
         const titleSpan = document.getElementById('execAppTitle');
         if (!modal || !titleSpan) {
-            showNotification('Quantum Puzzle runner interface is incomplete.');
+            showNotification('Quantum Publes runner interface is incomplete.');
             return;
         }
         titleSpan.textContent = `⚛️ ${app.title || app.name || 'Quantum App'}`;
         modal.classList.add('open');
         executeWithStudio({ ...app, python_code: pythonCode, html_code: htmlCode, server_url: app.server_url || app.serverUrl || '' });
     }).catch(error => {
-        console.error('[Quantum Puzzle] Could not load app for execution:', error);
+        console.error('[Quantum Publes] Could not load app for execution:', error);
         showNotification('No se pudo cargar la Quantum App: ' + String(error?.message || error).slice(0, 260), 6000);
     });
 }
@@ -1234,8 +1240,10 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
     const d = ev.data;
     if (!d || d.type !== 'pyCall') return;
     const iframe = document.getElementById('execIframe');
-    if (!iframe || ev.source !== iframe.contentWindow || (ev.origin !== location.origin && ev.origin !== 'null')) return;
-    const { id, func, args, serverUrl: appUrl, pythonCode, nexusSlot, nexusConnector, nexusModule } = d;
+    const previewFrame = document.getElementById('previewIframe');
+    const validAppFrame = (iframe && ev.source === iframe.contentWindow) || (previewFrame && ev.source === previewFrame.contentWindow);
+    if (!validAppFrame || (ev.origin !== location.origin && ev.origin !== 'null')) return;
+    const { id, func, args, serverUrl: appUrl, pythonCode, nexusSlot, nexusConnector, nexusModule, appId:requestAppId } = d;
     const src = ev.source;
     // Match Studio's callable-name support: quantum apps may invoke object methods
     // such as simulator.run(...) or backend.execute(...), not only bare functions.
@@ -1245,7 +1253,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/.test(func) &&
         Array.isArray(args) && args.length <= 100;
     if (!validCall) {
-        try { src.postMessage({ type: 'pyResult', id, error: 'Quantum Puzzle rechazó una llamada Python no válida. Comprueba el nombre de la función y sus argumentos.' }, '*'); } catch(e) {}
+        try { src.postMessage({ type: 'pyResult', id, error: 'Quantum Publes rechazó una llamada Python no válida. Comprueba el nombre de la función y sus argumentos.' }, '*'); } catch(e) {}
         return;
     }
 
@@ -1258,7 +1266,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         try {
             pending.src.postMessage({ type: 'pyResult', id, error: 'La ejecución agotó el tiempo máximo (195 s). El servidor puede estar dormido o no disponible; revisa /health y vuelve a intentar.' }, '*');
         } catch (postError) {
-            console.error('[Quantum Puzzle] Could not return pyResult timeout:', postError);
+            console.error('[Quantum Publes] Could not return pyResult timeout:', postError);
         }
     }, 195000);
     _execPyCalls.set(id, { src, tid });
@@ -1268,7 +1276,8 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         if (!serverUrl) throw new Error('No se encontró un servidor CPU válido. Comprueba la configuración del motor QuOLab Nexus.');
         // Keep the exact Python wrapper used by Quantum App Studio.
         const fullCode = `${pythonCode}\nimport json\n_result = ${func}(*${JSON.stringify(args)})\nprint(json.dumps(_result, ensure_ascii=False))`;
-        const output = await _runPythonRemote(fullCode, serverUrl, { slot:nexusSlot, connector:nexusConnector, module:nexusModule });
+        const activeAppId = String(requestAppId || window.__QUANTUM_ACTIVE_APP_ID || '');
+        const output = await _runPythonRemote(fullCode, serverUrl, { slot:'cpu', connector:'', module:'quantum-app', appId:activeAppId });
         const pending = _execPyCalls.get(id);
         if (!pending) return; // timed out already; ignore a late server response
         clearTimeout(pending.tid);
@@ -1282,7 +1291,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         try {
             src.postMessage({ type: 'pyResult', id, result: result }, '*');
         } catch (postError) {
-            console.error('[Quantum Puzzle] Could not return pyResult success:', postError);
+            console.error('[Quantum Publes] Could not return pyResult success:', postError);
         }
     } catch(err) {
         const pending = _execPyCalls.get(id);
@@ -1293,7 +1302,7 @@ window.addEventListener('message', async function _execPyCallHandler(ev) {
         try {
             src.postMessage({ type: 'pyResult', id, error: message }, '*');
         } catch (postError) {
-            console.error('[Quantum Puzzle] Could not return pyResult error:', postError);
+            console.error('[Quantum Publes] Could not return pyResult error:', postError);
         }
     }
 });
@@ -1349,78 +1358,62 @@ async function _waitForQuantumServer(base, isHF) {
 }
 
 async function _runPythonRemote(code, serverUrl, nexusRoute) {
-    // Mismo mecanismo directo de Quantum App Studio: enviar el código al
-    // endpoint de ejecución, sin bloquearlo con una consulta previa de salud.
-    if (!serverUrl) throw new Error('No hay URL del servidor configurada.');
-    const base = serverUrl.trim().replace(/\/+$/, '');
-    let parsedUrl;
-    try { parsedUrl = new URL(base); }
-    catch (_) { throw new Error('La URL del servidor CPU no es válida.'); }
-    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
-        throw new Error('La URL del servidor CPU debe usar HTTP o HTTPS.');
-    }
-
-    const isHF = base.includes('hf.space') || base.includes('huggingface') || base.includes('nexus-connectors.invalid');
-
-    // Execute directly against the same endpoint used by Quantum App Studio.
-    // Do not gate POST /run/predict behind a separate /health probe: on Docker
-    // Spaces the health route can be served by a different startup/proxy path,
-    // while the execution route itself is the authoritative readiness check.
-    const url = isHF ? base + '/run/predict' : base + '/run';
-    const body = isHF
-        ? JSON.stringify({ data: [code], fn_index: 0 })
-        : JSON.stringify({ code: code, lib: 'python' });
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 120000) : null;
-
-    let raw;
-    try {
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body,
-            nexusSlot: nexusRoute && nexusRoute.slot || 'cpu',
-            nexusConnector: nexusRoute && nexusRoute.connector || '',
-            nexusModule: nexusRoute && nexusRoute.module || 'quantum-puzzle',
-            ...(controller ? { signal: controller.signal } : {})
+    const api = window.QuOLabNexusCore && window.QuOLabNexusCore.api;
+    if (!api || typeof api.request !== 'function') throw new Error('El broker de conectores QuOLab Nexus no está disponible.');
+    const route = nexusRoute || {};
+    const moduleId = String(route.module || 'quantum-app');
+    const appId = String(route.appId || window.__QUANTUM_ACTIVE_APP_ID || '');
+    if (!appId) throw new Error('No se pudo identificar la aplicación publicada que solicita CPU.');
+    // The connector assignment, not a legacy project URL, selects the backend.
+    const attempts = [{ path:'/run', body:{ code, lib:'python' } }, { path:'/run/predict', body:{ data:[code], fn_index:0 } }];
+    let lastError = null;
+    for (const attempt of attempts) {
+        const response = await api.request('cpu', {
+            module:moduleId,
+            appId,
+            __nexusPublishedAppRelay:true,
+            connector:String(route.connector || ''),
+            method:'POST',
+            path:attempt.path,
+            headers:{ 'Content-Type':'application/json', 'Accept':'application/json' },
+            body:JSON.stringify(attempt.body),
+            timeout:120000
         });
-        if (!response.ok) {
-            const detail = await response.text().catch(() => '');
-            throw new Error('Servidor CPU HTTP ' + response.status + ': ' + (detail || response.statusText).slice(0, 500));
+        if (!response || response.ok !== true) {
+            lastError = new Error('Servidor CPU HTTP ' + String(response && response.status || 0) + ': ' + String(response && response.text || 'No se pudo ejecutar la solicitud.').slice(0,500));
+            if (response && [404,405,422].includes(Number(response.status))) continue;
+            throw lastError;
         }
-        try { raw = await response.json(); }
+        let raw;
+        try { raw = JSON.parse(response.text || '{}'); }
         catch (_) { throw new Error('El servidor CPU respondió con un formato no JSON.'); }
-    } catch (error) {
-        if (error && error.name === 'AbortError') {
-            throw new Error('El servidor CPU no respondió en 120 segundos.');
-        }
-        if (/^Servidor CPU HTTP |^El servidor CPU respondió/.test(error.message || '')) throw error;
-        throw new Error('No se pudo conectar con el servidor CPU (' + parsedUrl.hostname + '): ' + (error?.message || error));
-    } finally {
-        if (timeoutId) clearTimeout(timeoutId);
+        const data = attempt.path === '/run/predict' && raw && Array.isArray(raw.data) ? raw.data[0] : raw;
+        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El servidor CPU devolvió una respuesta no válida.');
+        if (data.success === false) throw new Error(data.output || data.error || 'El servidor rechazó la ejecución.');
+        if (!Object.prototype.hasOwnProperty.call(data,'output') && !Object.prototype.hasOwnProperty.call(data,'result')) throw new Error('El servidor CPU no devolvió ningún campo output o result.');
+        let output = data.output ?? data.result ?? '';
+        if (typeof output !== 'string') output = JSON.stringify(output);
+        if (typeof decodeUnicode === 'function') output = decodeUnicode(output);
+        return output;
     }
-
-    const data = isHF && raw && Array.isArray(raw.data) ? raw.data[0] : raw;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-        throw new Error('El servidor CPU devolvió una respuesta no válida.');
-    }
-    if (data.success === false) throw new Error(data.output || data.error || 'El servidor rechazó la ejecución.');
-    if (!Object.prototype.hasOwnProperty.call(data, 'output') && !Object.prototype.hasOwnProperty.call(data, 'result')) {
-        throw new Error('El servidor CPU no devolvió ningún campo output o result.');
-    }
-    let output = data.output ?? data.result ?? '';
-    if (typeof output !== 'string') output = JSON.stringify(output);
-    if (typeof decodeUnicode === 'function') output = decodeUnicode(output);
-    return output;
+    throw lastError || new Error('No existe un endpoint de ejecución compatible en el conector CPU asignado.');
 }
 
-function _buildAppBlob(pythonCode, htmlCode, serverUrl, nexusRoute) {
+function _buildAppBlob(pythonCode, htmlCode, serverUrl, nexusRoute, appId) {
+    const coreUrl = new URL('quolab-nexus-core.js?v=20261206-app-runtime', location.href).href;
+    const connectorUrl = new URL('quolab-nexus-tool-connector.js?v=20261206-app-runtime', location.href).href;
     const bridge = `<script>
+window.__QUOLAB_NEXUS_MODULE = 'quantum-app';
+window.__QUOLAB_NEXUS_TOOL = 'quantum-app';
+window.__QUANTUM_APP_ID = ${JSON.stringify(String(appId || ''))};
+window.__parentOrigin = ${JSON.stringify(location.origin)};
+<\/script><script src="${coreUrl}"><\/script><script src="${connectorUrl}"><\/script><script>
 (function(){
     window.__serverUrl = ${JSON.stringify(serverUrl || '')};
     window.__nexusSlot = ${JSON.stringify(nexusRoute && nexusRoute.slot || 'cpu')};
     window.__nexusConnector = ${JSON.stringify(nexusRoute && nexusRoute.connector || '')};
-    window.__nexusModule = ${JSON.stringify(nexusRoute && nexusRoute.module || 'quantum-puzzle')};
+    window.__nexusModule = 'quantum-app';
+    window.__QUANTUM_APP_ID = ${JSON.stringify(String(appId || ''))};
     window.__parentOrigin = ${JSON.stringify(location.origin)};
     window.__pyCode = ${JSON.stringify(pythonCode || '')};
     window.pyCall = function(funcName) {
@@ -1448,11 +1441,11 @@ function _buildAppBlob(pythonCode, htmlCode, serverUrl, nexusRoute) {
             window.parent.postMessage({
                 type: 'pyCall', id: msgId, func: funcName, args: args,
                 serverUrl: window.__serverUrl, pythonCode: window.__pyCode,
-                nexusSlot: window.__nexusSlot, nexusConnector: window.__nexusConnector, nexusModule: window.__nexusModule
+                nexusSlot: 'cpu', nexusConnector: '', nexusModule: 'quantum-app', appId:window.__QUANTUM_APP_ID
             }, '*');
         });
     };
-    // Report application startup failures to Quantum Puzzle without blocking HTML rendering.
+    // Report application startup failures to Quantum Publes without blocking HTML rendering.
     function reportRuntimeError(message) {
         try { window.parent.postMessage({ type: 'QNEXUS_APP_RUNTIME_ERROR', message: String(message || 'Unknown application error').slice(0, 1200) }, '*'); } catch (e) {}
     }
@@ -1477,14 +1470,15 @@ function executeWithStudio(app) {
     const loadingDiv = document.getElementById('execLoading');
     const iframe     = document.getElementById('execIframe');
     if (!loadingDiv || !iframe) {
-        showNotification('Quantum Puzzle runner is missing required elements.');
+        showNotification('Quantum Publes runner is missing required elements.');
         return;
     }
 
     loadingDiv.style.display = 'flex';
 
     const serverUrl = resolvePuzzleServerUrl(app.server_url || app.serverUrl || '');
-    const nexusRoute = { slot:app.nexusSlot || app.nexus_slot || 'cpu', connector:app.nexusConnectorId || app.nexus_connector_id || '', module:app.nexusModule || app.nexus_module || 'quantum-puzzle' };
+    const nexusRoute = { slot:'cpu', connector:'', module:'quantum-app', appId:String(app.id || '') };
+    window.__QUANTUM_ACTIVE_APP_ID = String(app.id || '');
 
     // ✅ Verificación mejorada
     if (!app.python_code && !app.html_code && !app.pythonCode && !app.htmlCode) {
@@ -1532,7 +1526,7 @@ function closeExecModal() {
     const iframe = document.getElementById('execIframe');
     if (iframe) { iframe.removeAttribute('srcdoc'); iframe.src = 'about:blank'; delete iframe.dataset.appId; }
     currentExecutingApp = null;
-    try { parent.postMessage({ type: 'OPENQ_SET_ROUTE', hash: 'quantum-puzzle', title: 'Quantum Puzzle' }, '*'); } catch (e) {}
+    try { parent.postMessage({ type: 'OPENQ_SET_ROUTE', hash: 'quantum-puzzle', title: 'Quantum Publes' }, '*'); } catch (e) {}
 }
 
 const _execPyCalls = new Map();
@@ -1547,7 +1541,7 @@ if (studioIframe) {
 
 function openQuantumAppStudio() {
     if (!studioModal) {
-        console.error('Quantum Puzzle: studio modal element is missing.');
+        console.error('Quantum Publes: studio modal element is missing.');
         showNotification('Quantum App Studio cannot open: its panel is missing.');
         return;
     }
@@ -1628,73 +1622,62 @@ window.addEventListener('message', async function(e) {
         return;
     }
 
-    if (data.type === 'QCOL_STUDIO_SYNC_APP') {
-        const { appId, appData } = data;
-        
-        if (window.quantumSync && window.quantumSync.isReady) {
-            try {
-                const result = await window.quantumSync.submitApp({
-                    id: appData.id || appId,
-                    name: appData.name || appData.title || 'Untitled',
-                    title: appData.title || appData.name || 'Untitled',
-                    description: appData.description || '',
-                    tags: appData.tags || '',
-                    pythonCode: appData.pythonCode || '',
-                    htmlCode: appData.htmlCode || '',
-                    serverUrl: appData.serverUrl || '',
-                    duration: appData.duration || 8
-                });
-                
-                showNotification(`☁️ App "${result.title}" sincronizada con la nube (pendiente)`);
-                
-                await window.renderPendingList();
-                window.renderTagFilters();
-                await window.renderPublishedApps();
-                
-                if (e.source) {
-                    e.source.postMessage({
-                        type: 'QCOL_STUDIO_SYNC_CONFIRMED',
-                        appId: appId,
-                        success: true,
-                        title: result.title
-                    }, e.origin);
-                }
-            } catch (error) {
-                console.error('❌ Error sincronizando desde Studio:', error);
-                showNotification('❌ Error al sincronizar: ' + error.message);
-                
-                if (e.source) {
-                    e.source.postMessage({
-                        type: 'QCOL_STUDIO_SYNC_CONFIRMED',
-                        appId: appId,
-                        success: false,
-                        error: error.message
-                    }, e.origin);
-                }
-            }
-        } else {
-            console.warn('⚠️ Quantum Sync no disponible, guardando localmente');
-            const pending = JSON.parse(localStorage.getItem('qcol_pending_quantum_apps') || '[]');
-            const existing = pending.find(p => p.id === appId);
-            if (existing) {
-                Object.assign(existing, appData);
-            } else {
-                pending.push(appData);
-            }
-            localStorage.setItem('qcol_pending_quantum_apps', JSON.stringify(pending));
-            showNotification(`📦 App "${appData.title}" guardada localmente`);
-            
-            await window.renderPendingList();
-            
-            if (e.source) {
-                e.source.postMessage({
-                    type: 'QCOL_STUDIO_SYNC_CONFIRMED',
-                    appId: appId,
-                    success: true,
-                    local: true
-                }, e.origin);
-            }
+    if (data.type === 'QCOL_STUDIO_SYNC_CANCEL' || data.type === 'QCOL_STUDIO_SYNC_APP') {
+        if (e.origin !== location.origin) return;
+        // Nested Studio events are validated here, then sent through the shell's
+        // broker so both Studio entry points use the same publisher and ACK path.
+        if (studioIframe && e.source === studioIframe.contentWindow) {
+            try { window.parent.postMessage({ type:'NEXUS_STUDIO_EVENT', message:Object.assign({}, data, { __nexusNestedStudioRelay:true }) }, location.origin); } catch (_) {}
+            return;
         }
+        // The shell validates the Studio source and marks this one-hop relay.
+        if (e.source !== window.parent || data.__nexusStudioRelay !== true) return;
+        if (data.type === 'QCOL_STUDIO_SYNC_CANCEL') return;
+        const requestId = typeof data.requestId === 'string' ? data.requestId : null;
+        const appId = String(data.appId || (data.appData && data.appData.id) || '');
+        const appData = data.appData && typeof data.appData === 'object' ? data.appData : null;
+        const respond = payload => {
+            try { window.parent.postMessage(Object.assign({ type:'QCOL_STUDIO_SYNC_CONFIRMED', requestId, appId }, payload), location.origin); } catch (_) {}
+        };
+        if (!requestId || !appId || !appData || !String(appData.name || appData.title || '').trim() || !String(appData.htmlCode || appData.html_code || '').trim()) {
+            respond({ success:false, error:'Invalid publication request: request ID, app ID, name and HTML are required.' });
+            return;
+        }
+        if (!window.quantumSync || !window.quantumSync.isReady || typeof window.quantumSync.publishApp !== 'function') {
+            respond({ success:false, error:'The shared Quantum Publish service is not ready. No local-only success was reported.' });
+            return;
+        }
+        try {
+            const publicationPayload = Object.assign({}, appData, {
+                id:appId,
+                name:String(appData.name || appData.title).trim(),
+                title:String(appData.title || appData.name).trim(),
+                nexusModule:'quantum-app',
+                nexus_module:'quantum-app',
+                nexusSlot:'cpu',
+                nexus_slot:'cpu',
+                nexusConnectorId:'',
+                nexus_connector_id:'',
+                serverUrl:'',
+                server_url:''
+            });
+            const result = await window.quantumSync.publishApp(publicationPayload, { approve:canManageApps() });
+            cachedPublishedApps = cachedPublishedHTML = cachedPendingApps = cachedPendingHTML = cachedTags = null;
+            await window.quantumSync.syncAll();
+            await renderPendingList();
+            renderTagFilters();
+            await renderPublishedApps();
+            const status = result.publicationStatus === 'published' ? 'published' : 'pending';
+            showNotification(status === 'published'
+                ? 'Application published through the shared Quantum Publish service.'
+                : 'Application submitted to Quantum Publish for founder review.');
+            respond({ success:true, status, title:result.title || result.name || publicationPayload.title, warning:result.publicationWarning || '' });
+        } catch (error) {
+            console.error('Quantum App publication failed:', error);
+            respond({ success:false, error:String(error && error.message || error) });
+            showNotification('Publication failed: ' + String(error && error.message || error));
+        }
+        return;
     }
 });
 
@@ -1712,7 +1695,7 @@ window.addEventListener('message', (e) => {
         const url = resolvePuzzleServerUrl('');
         if (url) {
             try { studioIframe.contentWindow.postMessage({ type: 'QCOL_COMPILER_URL', url }, location.origin); } catch (error) {
-                console.warn('[Quantum Puzzle] Could not send CPU URL to Studio:', error);
+                console.warn('[Quantum Publes] Could not send CPU URL to Studio:', error);
             }
         } else {
             showNotification('No está configurada la URL del servidor CPU.', 3500);
@@ -1723,7 +1706,7 @@ window.addEventListener('message', (e) => {
         if (acceptPuzzleCompilerUrl(data.url)) {
             showNotification('Quantum server configured', 1500);
         } else {
-            console.warn('[Quantum Puzzle] Ignored invalid compiler URL:', data.url);
+            console.warn('[Quantum Publes] Ignored invalid compiler URL:', data.url);
             showNotification('La URL del servidor CPU recibida no es válida.', 3500);
         }
         return;
@@ -1787,7 +1770,7 @@ async function publishPendingApp(appId) {
     }
     
     try {
-        const published = await window.quantumSync.approveApp(appId, currentUser?.id);
+        const published = await window.quantumSync.publishApp(String(appId));
         showNotification(`✅ App "${published.title}" publicada en la nube`);
         
         await window.quantumSync.syncPendingApps();

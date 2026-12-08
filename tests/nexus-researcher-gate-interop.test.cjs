@@ -28,6 +28,24 @@ const ry = normalizeGate({ g: 'RY', t: [0], p: [Math.PI / 3] }, 1, []);
 assert.equal(ry.base, 'RY');
 assert(Math.abs(ry.params[0] - Math.PI / 3) < 1e-12);
 
+// Analytic Bloch-vector checks for the three parameterized rotations.
+const close = (a, b, label) => assert(Math.abs(a - b) < 1e-10, label + ': expected ' + b + ', got ' + a);
+for (const [gate, angle, expected] of [
+  ['RX', Math.PI / 3, [0, -Math.sin(Math.PI / 3), Math.cos(Math.PI / 3)]],
+  ['RY', Math.PI / 4, [Math.sin(Math.PI / 4), 0, Math.cos(Math.PI / 4)]],
+  ['RZ', Math.PI / 5, [0, 0, 1]]
+]) {
+  const sim = buildSim({ n:1, init:['0'], gates:[{g:gate,t:[0],p:[angle]}] });
+  const q = sim.an.at(-1).qubits[0];
+  close(q.x, expected[0], gate + ' Bloch x');
+  close(q.y, expected[1], gate + ' Bloch y');
+  close(q.z, expected[2], gate + ' Bloch z');
+  close(q.r, 1, gate + ' preserves pure-state Bloch radius');
+}
+const phase = buildSim({ n:1, init:['+'], gates:[{g:'RZ',t:[0],p:[Math.PI/3]}] }).an.at(-1).qubits[0];
+close(phase.x, 0.5, 'RZ changes relative phase x');
+close(phase.y, Math.sqrt(3)/2, 'RZ changes relative phase y');
+close(phase.z, 0, 'RZ preserves equatorial z');
 const u2 = normalizeGate({ g: 'U2', t: [0], p: [0, 0] }, 1, []);
 assert.equal(u2.base, 'U');
 assert(Math.abs(u2.params[0] - Math.PI / 2) < 1e-12);
@@ -67,6 +85,37 @@ const rzz = buildSim({ n: 2, gates: [{ g: 'RZZ', t: [0, 1], p: [Math.PI] }] });
 assert(Math.abs(rzz.states.at(-1).im[0] + 1) < 1e-12);
 assert.throws(() => normalizeGate({ g: 'RXX', t: [0, 1] }, 2, []), /needs one finite angle parameter/);
 
+// Exhaustive norm-preservation smoke coverage for every supported single-qubit
+// primitive and the controlled/two-qubit families exposed by the importer.
+const normOf = state => Array.from(state.re).reduce((sum, re, i) => sum + re*re + state.im[i]*state.im[i], 0);
+const singleCases = [
+  ['I',[]],['X',[]],['Y',[]],['Z',[]],['H',[]],['S',[]],['SDG',[]],
+  ['T',[]],['TDG',[]],['SX',[]],['SXDG',[]],['RX',[0.37]],['RY',[-0.61]],
+  ['RZ',[1.13]],['P',[0.29]],['U',[0.7,-0.2,0.4]],['U2',[0.3,-0.8]],['U3',[0.4,0.2,-0.5]]
+];
+for (const [gate,p] of singleCases) {
+  const sim=buildSim({n:1,init:['+'],gates:[{g:gate,t:[0],p}]});
+  assert(Math.abs(normOf(sim.states.at(-1))-1)<1e-10,gate+' must preserve state norm');
+  assert(Math.abs(sim.an.at(-1).qubits[0].r-1)<1e-9,gate+' must preserve a pure one-qubit Bloch radius');
+}
+const controlledCases = [
+  ['CX',[0],[1],[]],['CY',[0],[1],[]],['CZ',[0],[1],[]],['CH',[0],[1],[]],
+  ['CP',[0],[1],[0.4]],['CRX',[0],[1],[0.4]],['CRY',[0],[1],[-0.3]],
+  ['CRZ',[0],[1],[0.8]],['CSX',[0],[1],[]],['CU2',[0],[1],[0.2,0.4]],
+  ['CU3',[0],[1],[0.6,-0.2,0.3]],['CU',[0],[1],[0.6,-0.2,0.3,0.4]],
+  ['CCX',[0,1],[2],[]],['CCZ',[0,1],[2],[]],['MCX',[0,1],[2],[]],
+  ['MCZ',[0,1],[2],[]],['CSWAP',[0],[1,2],[]]
+];
+for (const [gate,controls,targets,p] of controlledCases) {
+  const n=(controls.length===2||gate==='CSWAP')?3:2;
+  const sim=buildSim({n,init:Array(n).fill('1'),gates:[{g:gate,c:controls,t:targets,p}]});
+  assert(Math.abs(normOf(sim.states.at(-1))-1)<1e-10,gate+' must preserve global state norm');
+}
+for (const gate of ['SWAP','ISWAP','RXX','RYY','RZZ']) {
+  const p=gate==='RXX'||gate==='RYY'||gate==='RZZ'?[0.73]:[];
+  const sim=buildSim({n:2,init:['+','i'],gates:[{g:gate,t:[0,1],p}]});
+  assert(Math.abs(normOf(sim.states.at(-1))-1)<1e-10,gate+' must preserve global state norm');
+}
 const matrixX = [[0, 1], [1, 0]];
 const matrixRun = buildSim({ n: 1, gates: [{ g: 'UNITARY', t: [0], matrix: matrixX }] });
 assert(Math.abs(matrixRun.states.at(-1).re[1] - 1) < 1e-12, 'Arbitrary unitary matrix must be simulated');

@@ -25,7 +25,7 @@ async function exerciseProfile(browser, profile) {
   });
   const page = await context.newPage();
   const pageErrors = [];
-  page.on('pageerror', error => pageErrors.push({ message: error.message, stack: error.stack }));
+  page.on('pageerror', error => pageErrors.push({ message: error.message, stack: error.stack, file:error.fileName||error.filename||'', line:error.lineNumber||error.lineno||0, column:error.columnNumber||error.colno||0 }));
 
   if (profile.blockEditorCDN) {
     await page.route('https://esm.sh/**', route => route.abort());

@@ -35,8 +35,8 @@
       limits: 'The dedicated notebook bridge supports add_cell (circuit or Markdown only), set_markdown, set_code (writes hidden Qiskit source into a circuit cell), open_circuit_editor is not an agent editing operation; use set_code. The user opens Quantum Open Lab by clicking the circuit preview., run and noise. There are no visible Python/Qiskit cells. A dispatch receipt is not proof of a completed edit or execution; verify hiddenCode acceptance, refreshed circuitData/visual gates, changed execution count and fresh non-error output. If unsupported Qiskit operations cannot be drawn, report the visual warning while preserving and executing the complete hidden source. Scientific results come from the configured Qiskit engine, not the language model.'
     },
     'quantum-puzzle': {
-      name: 'Quantum Puzzle',
-      purpose: 'Quantum challenge browser, published application catalogue, pending publication review and launcher for embedded apps.',
+      name: 'Quantum Publes',
+      purpose: 'Quantum Publes challenge browser, published application catalogue, pending publication review and launcher for embedded apps.',
       workflow: 'Inspect search, tag filters and published cards; locate exact challenge/app; open preview or run; verify app loaded and outputs. The same screen opens the nested Quantum App Studio editor and pending-app review.',
       capabilities: ['browse-challenges','search-apps','filter-tags','preview-app','run-published-app','copy-app-link','open-app-studio','review-pending','publish-pending','reject-pending','delete-published-app'],
       controls: 'Search #searchInput; cards expose Run Program, Preview and Copy Link. #studioModalReal contains the nested #studioIframe. Pending manager uses #pendingModal and #pendingListContainer; app preview uses #previewAppModal; execution uses #execAppModal and #execIframe. Studio opens via Open Quantum App Studio.',

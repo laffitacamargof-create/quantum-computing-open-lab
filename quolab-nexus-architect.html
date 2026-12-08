@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.window.window.NEXUS_MODULE_BUILD = '20261205-circuit-source-hidden-1';
+window.NEXUS_MODULE_BUILD = '20261207-quantum-publes-default-fallback-1';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-tool-connector.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -3093,8 +3093,13 @@ function drawBloch() {
     ctx.beginPath(); ctx.moveTo(cx - r*1.1, cy); ctx.lineTo(cx + r*1.1, cy); ctx.moveTo(cx, cy - r*1.1); ctx.lineTo(cx, cy + r*1.1); ctx.strokeStyle = 'rgba(0,200,255,0.2)'; ctx.stroke();
     const state = blochStates[currentBlochQubit] || { theta: 0, phi: 0 };
     const theta = state.theta, phi = state.phi;
-    const x = r * Math.sin(theta) * Math.cos(phi);
-    const y = -r * Math.cos(theta);
+    // Project all three Bloch coordinates (x,y,z); the depth component is
+    // slightly skewed so phase-only rotations remain visible on the canvas.
+    const bx = Math.sin(theta) * Math.cos(phi);
+    const by = Math.sin(theta) * Math.sin(phi);
+    const bz = Math.cos(theta);
+    const x = r * (bx + by * 0.32);
+    const y = -r * (bz - by * 0.20);
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + x, cy + y); ctx.strokeStyle = '#00ffdd'; ctx.lineWidth = 2.5; ctx.stroke();
     ctx.beginPath(); ctx.arc(cx + x, cy + y, 6, 0, Math.PI*2); ctx.fillStyle = '#00ffdd'; ctx.fill();
     ctx.font = '10px monospace'; ctx.fillStyle = '#8aa0c4';
@@ -3103,6 +3108,8 @@ function drawBloch() {
     document.getElementById('bloch-info').innerHTML = `<span>Qubit ${currentBlochQubit}</span><br>θ=${Math.round(theta*180/Math.PI)}° φ=${Math.round(phi*180/Math.PI)}°<br>P0=${(prob0*100).toFixed(1)}% P1=${(prob1*100).toFixed(1)}%`;
 }
 
+// Measurement probabilities determine z/theta only; they do not contain relative-phase information.
+// Keep the last phase estimate rather than fabricating a new one from counts.
 function updateBlochFromProbs(probs) {
     const n = circuit.qubits;
     for (let qi = 0; qi < n; qi++) {
@@ -3118,20 +3125,41 @@ function updateBlochFromProbs(probs) {
     updateBlochSelector();
 }
 
-function applyBlochGate(gate) {
-    let state = blochStates[currentBlochQubit] || { theta: 0, phi: 0 };
-    switch (gate) {
-        case 'H': state.theta = Math.PI/2; state.phi = 0; break;
-        case 'X': state.theta = Math.PI - state.theta; break;
-        case 'Y': state.theta = Math.PI - state.theta; state.phi = (state.phi + Math.PI) % (2*Math.PI); break;
-        case 'Z': state.phi = (state.phi + Math.PI) % (2*Math.PI); break;
-        case 'SX': state.theta = Math.PI/2; state.phi = 0; break;
-        case 'RX': state.theta = Math.PI/4; state.phi = 0; break;
-        case 'RY': state.theta = Math.PI/4; state.phi = Math.PI/2; break;
-        case 'RZ': state.phi = (state.phi + Math.PI/4) % (2*Math.PI); break;
-        case 'reset': state.theta = 0; state.phi = 0; break;
+function applyBlochGate(gate, angle) {
+    const current = blochStates[currentBlochQubit] || { theta: 0, phi: 0 };
+    const theta = Number(current.theta) || 0, phi = Number(current.phi) || 0;
+    let x = Math.sin(theta) * Math.cos(phi);
+    let y = Math.sin(theta) * Math.sin(phi);
+    let z = Math.cos(theta);
+    const a = Number.isFinite(Number(angle)) ? Number(angle) : Math.PI / 4;
+    const rotateX = (v=a) => { const co=Math.cos(v), si=Math.sin(v), ny=y*co-z*si, nz=y*si+z*co; y=ny; z=nz; };
+    const rotateY = (v=a) => { const co=Math.cos(v), si=Math.sin(v), nx=x*co+z*si, nz=-x*si+z*co; x=nx; z=nz; };
+    const rotateZ = (v=a) => { const co=Math.cos(v), si=Math.sin(v), nx=x*co-y*si, ny=x*si+y*co; x=nx; y=ny; };
+    switch (String(gate || '').toUpperCase()) {
+        case 'I': break;
+        case 'H': { const nx=z, ny=-y, nz=x; x=nx; y=ny; z=nz; break; }
+        case 'X': y=-y; z=-z; break;
+        case 'Y': x=-x; z=-z; break;
+        case 'Z': x=-x; y=-y; break;
+        case 'S': rotateZ(Math.PI/2); break;
+        case 'SDG': rotateZ(-Math.PI/2); break;
+        case 'T': rotateZ(Math.PI/4); break;
+        case 'TDG': rotateZ(-Math.PI/4); break;
+        case 'P': rotateZ(a); break;
+        case 'SX': rotateX(Math.PI/2); break;
+        case 'SXDG': rotateX(-Math.PI/2); break;
+        case 'RX': rotateX(); break;
+        case 'RY': rotateY(); break;
+        case 'RZ': rotateZ(); break;
+        case 'reset': x=0; y=0; z=1; break;
+        default: return;
     }
-    blochStates[currentBlochQubit] = state;
+    const norm = Math.hypot(x,y,z) || 1;
+    x/=norm; y/=norm; z/=norm;
+    blochStates[currentBlochQubit] = {
+        theta: Math.acos(Math.max(-1,Math.min(1,z))),
+        phi: ((Math.atan2(y,x) % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI)
+    };
     drawBloch();
     updateBlochSelector();
 }
@@ -3388,7 +3416,7 @@ function init() {
     document.querySelectorAll('.lib-btn').forEach(btn => btn.onclick = () => setLib(btn.dataset.lib));
     document.querySelectorAll('.mode-btn').forEach(btn => btn.onclick = () => setMode(btn.dataset.mode));
     document.querySelectorAll('.rtab').forEach(btn => btn.onclick = () => setTab(btn.dataset.tab));
-    document.querySelectorAll('.gb').forEach(btn => btn.onclick = () => applyBlochGate(btn.dataset.gate));
+    document.querySelectorAll('.gb').forEach(btn => btn.onclick = () => applyBlochGate(btn.dataset.gate, btn.dataset.angle));
 
     document.getElementById('bloch-q-select').onchange = (e) => { currentBlochQubit = parseInt(e.target.value); drawBloch(); };
 
@@ -3610,16 +3638,34 @@ async function checkEngine() {
     notify('❌ Could not connect after 3 attempts');
 }
 
-function useNexusExternalEngine(){
-    const nc=window.QuOLabNexusConnectors;
-    const rec=nc&&nc.Policy&&nc.Policy.pick('ext','open_lab');
-    if(!rec||!rec.ext||rec.ext.category!=='classical')return false;
-    engineURL='https://nexus-connectors.invalid';engineOK=true;
+async function useNexusExternalEngine(){
+    // The iframe's local connector store is not authoritative. The shell owns
+    // Supabase routes, so ask its broker for this module's effective CPU route.
     const badge=document.getElementById('eng-badge');
     const status=document.getElementById('compiler-status');
-    if(badge){badge.textContent='● NEXUS CONNECTOR ACTIVE';badge.className='badge badge-on';}
-    if(status){status.textContent='● NEXUS CONNECTOR ACTIVE';status.className='compiler-status active';}
-    return true;
+    const setRouteStatus=(label,active)=>{
+        if(badge){badge.textContent=label;badge.className='badge '+(active?'badge-on':'badge-off');}
+        if(status){status.textContent=label;status.className='compiler-status '+(active?'active':'waiting');}
+    };
+    try{
+        const api=window.QuOLabNexusAPI||(window.QuOLabNexusReady?await window.QuOLabNexusReady:null);
+        if(!api||typeof api.getRoutes!=='function')throw new Error('Nexus API route broker is not ready.');
+        const result=await api.getRoutes('architect');
+        const cpu=result&&result.routes&&result.routes.cpu;
+        if(!cpu||!['nexus','founder'].includes(cpu.source)){
+            engineOK=false;
+            setRouteStatus('● CPU ROUTE UNAVAILABLE',false);
+            return false;
+        }
+        engineURL='https://nexus-connectors.invalid';engineOK=true;
+        setRouteStatus(cpu.source==='nexus'?'● NEXUS CONNECTOR ACTIVE':'● FOUNDER CPU ACTIVE',true);
+        return true;
+    }catch(error){
+        engineOK=false;
+        setRouteStatus('● ROUTE CHECK FAILED',false);
+        console.warn('[Open Lab] Could not resolve the authoritative CPU route:',error);
+        return false;
+    }
 }
 
 // ── Opción de ruido (usa quolab-nexus-noise.js) ──

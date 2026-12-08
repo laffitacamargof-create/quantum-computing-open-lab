@@ -3,7 +3,7 @@
   'use strict';
   if (global.QuOLabNexusToolConnector) return;
 
-  const VERSION = '1.9.0';
+  const VERSION = '1.9.1';
   const TOOL_BY_FILE = {
     'quolab-nexus-projects.html': 'projects',
     'quolab-nexus-architect.html': 'architect',
@@ -131,6 +131,8 @@
     try {
       const url = new URL(typeof rawUrl === 'string' ? rawUrl : (rawUrl && rawUrl.url) || '', global.location.href);
       if (!/\/(?:run|health)(?:\/|$)/i.test(url.pathname)) return null;
+      // Connector management performs a direct, read-only health probe; it is not a runtime CPU call.
+      if (tool === 'nexus-connectors' && /^\/health(?:\/|$)/i.test(url.pathname)) return null;
       const engineUrl = global.QuOLabNexusCore && global.QuOLabNexusCore.getEngineUrl ? global.QuOLabNexusCore.getEngineUrl() : '';
       const saved = engineUrl ? [engineUrl] : [];
       const known = saved.some(value => { try { return new URL(value).origin === url.origin; } catch (_) { return false; } });
@@ -156,7 +158,8 @@
       'architect-pro': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
       'notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
       'quantum-notebook': { slots:['cpu','qpu','storage'], tool:'architect-pro' },
-      'quantum-puzzle': { slots:['cpu','qpu'], tool:'quantum-puzzle' },
+      'quantum-puzzle': { slots:['cpu','qpu','storage'], tool:'quantum-puzzle' },
+      'quantum-app': { slots:['cpu','qpu','storage'], tool:'quantum-app' },
       'app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' },
       'quantum-app-studio': { slots:['cpu','qpu','storage'], tool:'quantum-app-studio' }
     };
@@ -205,7 +208,17 @@
           const response = new Response(result.text || '', { status: result.status || 200, headers: result.headers || {} });
           send('response', { method, url: safeUrl(url), status: response.status, ok: response.ok, body: responseBodyAllowed(url) ? sanitize(result.text || '', '', 0) : '[NOT_ALLOWLISTED]' });
           return response;
-        }).catch(error => { send('network_error', { method, url: safeUrl(url), message: error.message || 'Nexus route failed' }); throw error; });
+        }).catch(error => {
+          const message = String(error && error.message || 'Nexus route failed');
+          const code = String(error && error.code || '');
+          const configurationFailure = code === 'founder-route-missing' || /No Founder connector is configured in Supabase for/i.test(message);
+          send(configurationFailure ? 'route_config_error' : 'network_error', {
+            method, url:safeUrl(url), message, code,
+            category:configurationFailure ? 'configuration' : String(error && error.category || 'network'),
+            retryable:configurationFailure ? false : (typeof (error && error.retryable) === 'boolean' ? error.retryable : true)
+          });
+          throw error;
+        });
       }
       return originalFetch(input, init).then(response => {
         if (telemetryEnabled && !response.ok) send('http_error',{method,url:safeUrl(url),status:response.status,statusText:String(response.statusText||'').slice(0,120)});

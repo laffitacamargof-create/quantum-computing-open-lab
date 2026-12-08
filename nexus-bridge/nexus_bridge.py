@@ -25,7 +25,7 @@ import ipaddress, json, os, platform, queue, re, secrets, shutil, socket, socket
 import subprocess, sys, threading, time, urllib.parse, uuid
 
 VERSION = "1.0.0"
-TOOLS = {"open_lab", "notebook", "apps", "app_studio", "chat"}
+TOOLS = {"open_lab", "notebook", "apps", "app_studio", "published_app", "chat"}
 PERMS = {"ble.scan", "ble.link", "ble.read", "ble.write", "ble.notify", "proc.run", "file.read", "file.write", "net.http"}
 # which declared permission a ctx operation needs
 OP_PERM = {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script>
-window.window.window.NEXUS_MODULE_BUILD = '20261205-circuit-source-hidden-1';
+window.NEXUS_MODULE_BUILD = '20261207-quantum-publes-default-fallback-1';
 window.__QUOLAB_NEXUS_TOOL='architect-pro';
 document.write('<script src="quolab-nexus-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
 document.write('<script src="quolab-nexus-connectors-core.js?v='+window.NEXUS_MODULE_BUILD+'"><\/script>');
@@ -927,14 +927,22 @@ async function checkEngine(){
     else throw new Error('HTTP '+r.status);
   }catch(e){engineOK=false;badge.textContent='● NO COMPILER';badge.className='eng-pill';}
 }
-function useNexusExternalEngine(){
-  const nc=window.QuOLabNexusConnectors;
-  const rec=nc&&nc.Policy&&nc.Policy.pick('ext','notebook');
-  if(!rec||!rec.ext||rec.ext.category!=='classical')return false;
-  engineURL='https://nexus-connectors.invalid';engineOK=true;
+async function useNexusExternalEngine(){
   const badge=document.getElementById('eng-badge');
-  if(badge){badge.textContent='● NEXUS CONNECTOR ACTIVE';badge.className='eng-pill on';}
-  return true;
+  try{
+    const api=window.QuOLabNexusAPI||(window.QuOLabNexusReady?await window.QuOLabNexusReady:null);
+    if(!api||typeof api.getRoutes!=='function')throw new Error('Nexus API route broker is not ready.');
+    const result=await api.getRoutes('architect-pro'),cpu=result&&result.routes&&result.routes.cpu;
+    if(!cpu||!['nexus','founder'].includes(cpu.source)){
+      engineOK=false;if(badge){badge.textContent='● CPU ROUTE UNAVAILABLE';badge.className='eng-pill';}return false;
+    }
+    engineURL='https://nexus-connectors.invalid';engineOK=true;
+    if(badge){badge.textContent=cpu.source==='nexus'?'● NEXUS CONNECTOR ACTIVE':'● FOUNDER CPU ACTIVE';badge.className='eng-pill on';}
+    return true;
+  }catch(error){
+    engineOK=false;if(badge){badge.textContent='● ROUTE CHECK FAILED';badge.className='eng-pill';}
+    console.warn('[Quantum Notebook] Could not resolve the authoritative CPU route:',error);return false;
+  }
 }
 function persistEngineURL(url){const value=String(url||'').trim();if(!value)return '';['openq_colab_url','qcol_colab_url','nexus_colab_url'].forEach(key=>localStorage.setItem(key,value));return value;}
 function setEngineURL(url){engineURL=persistEngineURL(url);checkEngine();notify('🌐 Engine updated');}
